@@ -1,0 +1,23 @@
+{
+  "name": "@prism/sync",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing/node-db.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@prism/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "better-sqlite3": "13.2.0",
+    "fast-check": "5.0.1",
+    "uuidv7": "1.2.1"
+  }
+}

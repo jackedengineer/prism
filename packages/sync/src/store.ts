@@ -1,0 +1,164 @@
+import {
+  type Change,
+  ClientOp,
+  type MessageRow,
+  type Snapshot,
+  type ThreadRow,
+} from "@prism/protocol";
+import type { SqlDb, SqlTx, SqlValue } from "./db";
+import { applyOp } from "./reducer";
+import { DATA_TABLES, migrate } from "./schema";
+
+/** Unsent changes sort after every confirmed one. */
+const PENDING_SEQ = Number.MAX_SAFE_INTEGER;
+
+export class GapError extends Error {
+  constructor(
+    readonly expected: number,
+    readonly got: number,
+  ) {
+    super(`change log gap: expected ${expected}, got ${got}`);
+    this.name = "GapError";
+  }
+}
+
+/**
+ * The device's copy of a workspace. Tables hold exactly what the server confirmed; unsent
+ * changes live in the outbox and are applied on top at read time, inside a transaction that
+ * is always rolled back. A rejected change therefore never leaves anything to undo.
+ */
+export class LocalStore {
+  private constructor(private readonly db: SqlDb) {}
+
+  static async open(db: SqlDb): Promise<LocalStore> {
+    await db.transaction((tx) => migrate(tx));
+    return new LocalStore(db);
+  }
+
+  // ---- sync position ----
+
+  async position(): Promise<{ lastSeq: number; epoch: number }> {
+    const rows = await this.db.all<{ key: string; value: string }>(
+      "SELECT key, value FROM sync_meta",
+    );
+    const get = (k: string, d: number) => Number(rows.find((r) => r.key === k)?.value ?? d);
+    return { lastSeq: get("last_seq", 0), epoch: get("epoch", 1) };
+  }
+
+  // ---- outbox ----
+
+  /** Saves a change the user just made. The screen can show it as soon as this resolves. */
+  async enqueue(op: ClientOp): Promise<void> {
+    const valid = ClientOp.parse(op);
+    await this.db.transaction(async (tx) => {
+      await tx.run(
+        `INSERT OR IGNORE INTO outbox (op_id, position, op, created_at)
+         VALUES (?, (SELECT COALESCE(MAX(position), 0) + 1 FROM outbox), ?, ?)`,
+        [valid.opId, JSON.stringify(valid), valid.at],
+      );
+    });
+  }
+
+  async pending(): Promise<ClientOp[]> {
+    const rows = await this.db.all<{ op: string }>("SELECT op FROM outbox ORDER BY position");
+    return rows.map((r) => JSON.parse(r.op) as ClientOp);
+  }
+
+  async drop(opId: string): Promise<void> {
+    await this.db.run("DELETE FROM outbox WHERE op_id = ?", [opId]);
+  }
+
+  // ---- confirmed changes ----
+
+  /**
+   * Applies server changes in order, removing the matching outbox entries in the same
+   * transaction so a change is never shown twice or not at all. Throws GapError on a hole.
+   */
+  async applyConfirmed(changes: Change[]): Promise<number> {
+    if (changes.length === 0) return 0;
+    return this.db.transaction(async (tx) => {
+      let { lastSeq } = await positionIn(tx);
+      let applied = 0;
+      for (const c of changes) {
+        if (c.seq <= lastSeq) continue;
+        if (c.seq !== lastSeq + 1) throw new GapError(lastSeq + 1, c.seq);
+        await applyOp(tx, c.op, { deviceId: c.deviceId, at: c.at, seq: c.seq });
+        if (c.opId) await tx.run("DELETE FROM outbox WHERE op_id = ?", [c.opId]);
+        lastSeq = c.seq;
+        applied++;
+      }
+      await setMeta(tx, "last_seq", lastSeq);
+      return applied;
+    });
+  }
+
+  /** Replaces everything with a fresh copy. The outbox is kept and replayed afterwards (§8). */
+  async loadSnapshot(snap: Snapshot): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      for (const t of DATA_TABLES) await tx.run(`DELETE FROM ${t}`);
+      for (const r of snap.threads) await insertRow(tx, "threads", r);
+      for (const r of snap.messages) await insertRow(tx, "messages", r);
+      for (const r of snap.runs) await insertRow(tx, "runs", r);
+      for (const r of snap.drafts) await insertRow(tx, "drafts", r);
+      for (const [key, value] of Object.entries(snap.settings)) {
+        await tx.run("INSERT INTO settings (key, value) VALUES (?, ?)", [key, value]);
+      }
+      await setMeta(tx, "last_seq", snap.seq);
+      await setMeta(tx, "epoch", snap.epoch);
+    });
+  }
+
+  // ---- reading ----
+
+  /** Reads the workspace as the user should see it: confirmed state plus unsent changes. */
+  async read<T>(fn: (tx: SqlTx) => Promise<T>): Promise<T> {
+    const pending = await this.pending();
+    if (pending.length === 0) return fn(this.db);
+    return this.db.scratch(async (tx) => {
+      for (const op of pending)
+        await applyOp(tx, op, { deviceId: op.deviceId, at: op.at, seq: PENDING_SEQ });
+      return fn(tx);
+    });
+  }
+
+  threads(): Promise<ThreadRow[]> {
+    return this.read((tx) =>
+      tx.all<ThreadRow>(
+        "SELECT * FROM threads WHERE deleted_at IS NULL ORDER BY pinned DESC, last_activity_at DESC",
+      ),
+    );
+  }
+
+  messages(threadId: string): Promise<MessageRow[]> {
+    return this.read((tx) =>
+      tx.all<MessageRow>("SELECT * FROM messages WHERE thread_id = ? ORDER BY created_seq", [
+        threadId,
+      ]),
+    );
+  }
+
+  /** Confirmed state only, for comparing with the server in tests. */
+  confirmed<T>(fn: (tx: SqlTx) => Promise<T>): Promise<T> {
+    return fn(this.db);
+  }
+}
+
+async function positionIn(tx: SqlTx): Promise<{ lastSeq: number }> {
+  const [r] = await tx.all<{ value: string }>("SELECT value FROM sync_meta WHERE key = 'last_seq'");
+  return { lastSeq: Number(r?.value ?? 0) };
+}
+
+async function setMeta(tx: SqlTx, key: string, value: number): Promise<void> {
+  await tx.run(
+    "INSERT INTO sync_meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+    [key, String(value)],
+  );
+}
+
+async function insertRow(tx: SqlTx, table: string, row: Record<string, SqlValue>): Promise<void> {
+  const cols = Object.keys(row);
+  await tx.run(
+    `INSERT INTO ${table} (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`,
+    cols.map((c) => row[c] ?? null),
+  );
+}
