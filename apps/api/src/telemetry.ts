@@ -1,18 +1,54 @@
 import {
   consoleSink,
   createLogger,
+  type ErrorReporter,
   type Level,
   type Logger,
   type Metrics,
   noopMetrics,
 } from "@prism/observability";
+import * as Sentry from "@sentry/cloudflare";
 import type { AppEnv } from "./env";
 
 const LEVELS = new Set<Level>(["debug", "info", "warn", "error"]);
 
 export function makeLogger(env: AppEnv, service: string): Logger {
   const level = LEVELS.has(env.LOG_LEVEL as Level) ? (env.LOG_LEVEL as Level) : "info";
-  return createLogger({ service, sink: consoleSink, level }).child({ env: env.ENVIRONMENT });
+  return createLogger({ service, sink: consoleSink, level, reporter: sentryReporter }).child({
+    env: env.ENVIRONMENT,
+  });
+}
+
+/** Sends to Sentry when the Worker was started with a DSN; otherwise does nothing. */
+const sentryReporter: ErrorReporter = {
+  capture(err, context = {}) {
+    const tags: Record<string, string> = {};
+    for (const k of ["event", "service", "route", "model", "status", "code"]) {
+      const v = context[k];
+      if (typeof v === "string") tags[k] = v;
+    }
+    Sentry.captureException(err, { tags, extra: context });
+  },
+};
+
+/**
+ * Sentry options. Errors only: tracing stays in Workers observability. No bodies, user
+ * details, headers, cookies or query strings leave the Worker (CONSTRAINTS.md).
+ */
+export function sentryOptions(env: AppEnv) {
+  return {
+    dsn: env.SENTRY_DSN,
+    enabled: Boolean(env.SENTRY_DSN),
+    environment: env.ENVIRONMENT,
+    tracesSampleRate: 0,
+    dataCollection: {
+      userInfo: false,
+      httpBodies: [],
+      httpHeaders: false,
+      cookies: false,
+      urlQueryParams: false,
+    },
+  };
 }
 
 /**

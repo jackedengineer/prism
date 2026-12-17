@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "claude/**"]
   pull_request:
 
 concurrency:
@@ -29,3 +29,7 @@ jobs:
         env:
           # Property-based sync tests run fewer cases in CI; 10,000 locally before a release.
           PRISM_FC_RUNS: "500"
+      - name: End-to-end against wrangler dev
+        run: |
+          cp apps/api/.dev.vars.example apps/api/.dev.vars
+          pnpm -F @prism/testing test:e2e

@@ -59,6 +59,28 @@ describe("logger", () => {
   });
 });
 
+describe("error reporting", () => {
+  it("sends error lines with an exception to the reporter, with redacted context", () => {
+    const captured: { err: unknown; context: unknown }[] = [];
+    const log = createLogger({
+      service: "api",
+      sink: memorySink(),
+      reporter: { capture: (err, context) => captured.push({ err, context }) },
+    });
+    const err = new Error("boom");
+    log.error("run.crashed", { err, runId: "r1", text: "private" });
+    log.warn("run.slow", { err });
+    expect(captured).toHaveLength(1);
+    expect(captured[0]?.err).toBe(err);
+    expect(captured[0]?.context).toEqual({
+      event: "run.crashed",
+      service: "api",
+      runId: "r1",
+      text: "[redacted]",
+    });
+  });
+});
+
 describe("redact", () => {
   it("keeps safe scalar fields untouched", () => {
     expect(redact({ seq: 1, code: "x", ok: true })).toEqual({ seq: 1, code: "x", ok: true });

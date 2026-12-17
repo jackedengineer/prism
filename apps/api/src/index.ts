@@ -7,16 +7,22 @@ import {
   type TraceContext,
 } from "@prism/observability";
 import { ClientOp, Id, MAX_OPS_PER_PUSH } from "@prism/protocol";
+import * as Sentry from "@sentry/cloudflare";
 import { uuidv7 } from "uuidv7";
 import { z } from "zod";
 import { authenticate, issueToken, type Principal, requireWorkspace } from "./auth";
 import type { AppEnv } from "./env";
 import { errorResponse, fail, HttpError } from "./http";
-import { makeLogger, makeMetrics } from "./telemetry";
+import { RunObject as RunObjectBase } from "./run/object";
+import { makeLogger, makeMetrics, sentryOptions } from "./telemetry";
 import type { Caller } from "./workspace/object";
+import { WorkspaceObject as WorkspaceObjectBase } from "./workspace/object";
 
-export { RunObject } from "./run/object";
-export { WorkspaceObject } from "./workspace/object";
+export const WorkspaceObject = Sentry.instrumentDurableObjectWithSentry(
+  sentryOptions,
+  WorkspaceObjectBase,
+);
+export const RunObject = Sentry.instrumentDurableObjectWithSentry(sentryOptions, RunObjectBase);
 
 interface Ctx {
   request: Request;
@@ -100,7 +106,7 @@ route("GET", "/v1/runs/:id/events", async (ctx, { id }) => {
   );
 });
 
-export default {
+export default Sentry.withSentry(sentryOptions, {
   async fetch(request: Request, env: AppEnv): Promise<Response> {
     const started = performance.now();
     const url = new URL(request.url);
@@ -148,7 +154,7 @@ export default {
       headers,
     });
   },
-} satisfies ExportedHandler<AppEnv>;
+} satisfies ExportedHandler<AppEnv>);
 
 // ---- helpers ----
 

@@ -1,3 +1,4 @@
+import type { ErrorReporter } from "./errors";
 import { redact } from "./redact";
 
 export type Level = "debug" | "info" | "warn" | "error";
@@ -24,6 +25,8 @@ export interface LoggerOptions {
   sink: Sink;
   level?: Level;
   now?: () => number;
+  /** Error-level lines that carry an `err` are also sent here, such as Sentry. */
+  reporter?: ErrorReporter;
 }
 
 export function createLogger(opts: LoggerOptions, context: Fields = {}): Logger {
@@ -34,6 +37,10 @@ export function createLogger(opts: LoggerOptions, context: Fields = {}): Logger 
     const safe = redact({ ...context, ...fields }) as Fields;
     try {
       opts.sink.write({ ts: now(), level, service: opts.service, event, ...safe });
+      if (level === "error" && fields.err !== undefined && opts.reporter) {
+        const { err: _err, ...rest } = safe;
+        opts.reporter.capture(fields.err, { event, service: opts.service, ...rest });
+      }
     } catch {
       // Logging must never break the request it describes.
     }
