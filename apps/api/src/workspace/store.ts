@@ -5,10 +5,12 @@ import {
   type Message,
   type MessagePart,
   type RunStatus,
+  Snapshot,
   TERMINAL_RUN_STATUSES,
   type Usage,
 } from "@prism/protocol";
 import { isKnownModel } from "../models";
+import type { Sql, SqlVal } from "./sql";
 
 type ServerOp = Change["op"];
 
@@ -36,17 +38,7 @@ interface ThreadRow {
   id: string;
   head_message_id: string | null;
   deleted_at: number | null;
-  [key: string]: SqlStorageValue;
-}
-
-export interface Snapshot {
-  epoch: number;
-  seq: number;
-  threads: Record<string, SqlStorageValue>[];
-  messages: Message[];
-  runs: Record<string, SqlStorageValue>[];
-  drafts: Record<string, SqlStorageValue>[];
-  settings: Record<string, string>;
+  [key: string]: SqlVal;
 }
 
 export interface RunRecord {
@@ -65,7 +57,7 @@ export interface RunRecord {
  */
 export class WorkspaceStore {
   constructor(
-    private readonly sql: SqlStorage,
+    private readonly sql: Sql,
     private readonly transact: <T>(fn: () => T) => T,
     private readonly now: () => number = Date.now,
   ) {}
@@ -112,9 +104,10 @@ export class WorkspaceStore {
     try {
       return this.transact(() => {
         const effects: Effect[] = [];
-        const outcome = this.applyInner(op, effects, traceparent);
+        const now = this.now();
+        const outcome = this.applyInner(op, effects, traceparent, now);
         if (outcome.kind === "noop") return { ok: true, seq: outcome.seq, change: null, effects };
-        const change = this.log(op.opId, op.deviceId, op);
+        const change = this.log(op.opId, op.deviceId, op, now);
         if (op.type === "run.start") {
           this.sql.exec("UPDATE runs SET start_seq = ? WHERE id = ?", change.seq, op.runId);
         }
@@ -133,8 +126,8 @@ export class WorkspaceStore {
     op: ClientOp,
     effects: Effect[],
     traceparent: string | null,
+    now: number,
   ): { kind: "applied" } | { kind: "noop"; seq: number } {
-    const now = this.now();
     switch (op.type) {
       case "thread.create": {
         if (this.findThread(op.threadId)) reject("conflict", "That thread already exists.");
@@ -331,22 +324,28 @@ export class WorkspaceStore {
     return this.transact(() => {
       const run = this.findRun(runId);
       if (!run || TERMINAL_RUN_STATUSES.has(run.status) || run.status === status) return null;
+      const now = this.now();
       this.sql.exec(
         "UPDATE runs SET status = ?, usage = COALESCE(?, usage), error = COALESCE(?, error), updated_at = ? WHERE id = ?",
         status,
         extra.usage ? JSON.stringify(extra.usage) : null,
         extra.error ?? null,
-        this.now(),
+        now,
         runId,
       );
-      return this.log(null, null, {
-        type: "run.update",
-        runId,
-        threadId: run.threadId,
-        status,
-        ...(extra.usage ? { usage: extra.usage } : {}),
-        ...(extra.error ? { error: extra.error } : {}),
-      });
+      return this.log(
+        null,
+        null,
+        {
+          type: "run.update",
+          runId,
+          threadId: run.threadId,
+          status,
+          ...(extra.usage ? { usage: extra.usage } : {}),
+          ...(extra.error ? { error: extra.error } : {}),
+        },
+        now,
+      );
     });
   }
 
@@ -361,6 +360,7 @@ export class WorkspaceStore {
     return this.transact(() => {
       const run = this.findRun(runId);
       if (!run || TERMINAL_RUN_STATUSES.has(run.status)) return [];
+      const now = this.now();
       const out: Change[] = [];
       const thread = this.findThread(run.threadId);
       if (thread && !thread.deleted_at && result.parts.length > 0) {
@@ -373,25 +373,30 @@ export class WorkspaceStore {
           runId,
         };
         this.insertMessage(message);
-        out.push(this.log(null, null, { type: "message.append", message }));
+        out.push(this.log(null, null, { type: "message.append", message }, now));
       }
       this.sql.exec(
         "UPDATE runs SET status = ?, usage = ?, error = ?, updated_at = ? WHERE id = ?",
         result.status,
         result.usage ? JSON.stringify(result.usage) : null,
         result.error ?? null,
-        this.now(),
+        now,
         runId,
       );
       out.push(
-        this.log(null, null, {
-          type: "run.update",
-          runId,
-          threadId: run.threadId,
-          status: result.status,
-          ...(result.usage ? { usage: result.usage } : {}),
-          ...(result.error ? { error: result.error } : {}),
-        }),
+        this.log(
+          null,
+          null,
+          {
+            type: "run.update",
+            runId,
+            threadId: run.threadId,
+            status: result.status,
+            ...(result.usage ? { usage: result.usage } : {}),
+            ...(result.error ? { error: result.error } : {}),
+          },
+          now,
+        ),
       );
       return out;
     });
@@ -460,24 +465,16 @@ export class WorkspaceStore {
 
   snapshot(): Snapshot {
     const settings: Record<string, string> = {};
-    for (const s of this.sql.exec<{ key: string; value: string }>("SELECT * FROM settings")) {
-      settings[s.key] = s.value;
+    for (const r of this.sql.exec<{ key: string; value: string }>(
+      "SELECT key, value FROM settings",
+    )) {
+      settings[r.key] = r.value;
     }
-    return {
+    return Snapshot.parse({
       epoch: this.epoch(),
       seq: this.headSeq(),
       threads: this.sql.exec("SELECT * FROM threads").toArray(),
-      messages: this.sql
-        .exec<{
-          id: string;
-          thread_id: string;
-          parent_id: string | null;
-          role: string;
-          parts: string;
-          run_id: string | null;
-        }>("SELECT * FROM messages ORDER BY created_seq")
-        .toArray()
-        .map(rowToMessage),
+      messages: this.sql.exec("SELECT * FROM messages ORDER BY created_seq").toArray(),
       runs: this.sql
         .exec(
           "SELECT id, thread_id, prompt_message_id, answer_message_id, model_id, status, usage, error FROM runs",
@@ -485,13 +482,12 @@ export class WorkspaceStore {
         .toArray(),
       drafts: this.sql.exec("SELECT * FROM drafts").toArray(),
       settings,
-    };
+    });
   }
 
   // ---- helpers ----
 
-  private log(opId: string | null, deviceId: string | null, op: ServerOp): Change {
-    const at = this.now();
+  private log(opId: string | null, deviceId: string | null, op: ServerOp, at: number): Change {
     const row = this.sql
       .exec<{ seq: number }>(
         "INSERT INTO ops (op_id, device_id, at, op) VALUES (?, ?, ?, ?) RETURNING seq",

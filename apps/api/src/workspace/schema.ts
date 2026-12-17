@@ -1,3 +1,5 @@
+import type { Sql } from "./sql";
+
 /**
  * Workspace tables (architecture §7, step 1 subset). Each migration runs once, in order,
  * inside the object's constructor. Never edit a shipped migration; add a new one.
@@ -73,7 +75,7 @@ export const MIGRATIONS: readonly string[] = [
   `,
 ];
 
-export function migrate(sql: SqlStorage): number {
+export function migrate(sql: Sql): number {
   sql.exec("CREATE TABLE IF NOT EXISTS _migrations (version INTEGER PRIMARY KEY)");
   const row = sql.exec<{ v: number | null }>("SELECT MAX(version) AS v FROM _migrations").one();
   const current = row.v ?? 0;

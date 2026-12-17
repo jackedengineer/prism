@@ -13,6 +13,7 @@
   "dependencies": {
     "@prism/observability": "workspace:*",
     "@prism/protocol": "workspace:*",
+    "@sentry/cloudflare": "11.28.0",
     "jose": "6.3.1",
     "uuidv7": "1.2.1",
     "zod": "4.6.7"
@@ -21,5 +22,8 @@
     "@cloudflare/vitest-plugin": "1.12.1",
     "vitest": "4.1.12",
     "wrangler": "4.175.0"
+  },
+  "exports": {
+    "./workspace": "./src/workspace/index.ts"
   }
 }
