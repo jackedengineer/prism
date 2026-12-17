@@ -11,6 +11,8 @@ export default defineConfig({
           SIM_TOKEN_DELAY_MS: "0",
           RUN_STALL_MS: "200",
           LOG_LEVEL: "warn",
+          ENVIRONMENT: "development",
+          ALLOWED_ORIGINS: "http://localhost:5173",
         },
       },
     }),

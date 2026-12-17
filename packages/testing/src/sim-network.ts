@@ -141,6 +141,7 @@ export class SimNetwork {
     return {
       deviceId: link.deviceId,
       ready: link.ready,
+      expiresAt: Number.POSITIVE_INFINITY,
       markReady: () => {
         link.ready = true;
       },

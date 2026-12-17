@@ -25,6 +25,24 @@ const append = (
   message: { id, threadId, parentId, role: "user", parts: [{ type: "text", text: "hi" }] },
 });
 
+const startRun = (
+  deviceId: string,
+  threadId: string,
+  promptMessageId: string,
+  runId = uuidv7(),
+  answerMessageId = uuidv7(),
+): ClientOp => ({
+  opId: uuidv7(),
+  deviceId,
+  at: at(),
+  type: "run.start",
+  runId,
+  threadId,
+  promptMessageId,
+  answerMessageId,
+  modelId: "sim/echo",
+});
+
 describe("sync client", () => {
   it("shows a change the moment it is made, before the server has seen it", async () => {
     const net = new SimNetwork();
@@ -135,5 +153,81 @@ describe("sync client", () => {
     await SimDevice.settle(net, [phone]);
     expect(phone.fatal[0]?.code).toBe("unsupported_protocol");
     expect(phone.status).toBe("stopped");
+  });
+
+  it("clears a repeated change from the outbox when the server already had it", async () => {
+    const net = new SimNetwork();
+    const phone = await SimDevice.create(net);
+    phone.client.start();
+    const threadId = uuidv7();
+    const q = uuidv7();
+    await phone.client.mutate(createThread(phone.deviceId, threadId));
+    await phone.client.mutate(append(phone.deviceId, threadId, null, q));
+    const first = startRun(phone.deviceId, threadId, q);
+    await phone.client.mutate(first);
+    await SimDevice.settle(net, [phone]);
+    // A second tap sends the same answer request under a new change id.
+    if (first.type !== "run.start") throw new Error("unreachable");
+    await phone.client.mutate({ ...first, opId: uuidv7() });
+    await SimDevice.settle(net, [phone]);
+    expect(await phone.store.pending()).toEqual([]);
+  });
+
+  it("moves the thread on at once when a follow-up replies to the latest answer", async () => {
+    const net = new SimNetwork();
+    const phone = await SimDevice.create(net);
+    phone.client.start();
+    const threadId = uuidv7();
+    const q = uuidv7();
+    const answerId = uuidv7();
+    const runId = uuidv7();
+    await phone.client.mutate(createThread(phone.deviceId, threadId));
+    await phone.client.mutate(append(phone.deviceId, threadId, null, q));
+    await phone.client.mutate(startRun(phone.deviceId, threadId, q, runId, answerId));
+    await SimDevice.settle(net, [phone]);
+    net.completeRun(runId, { status: "done", parts: [{ type: "text", text: "answer" }] });
+    await SimDevice.settle(net, [phone]);
+    net.cut(phone.deviceId);
+    const followUp = uuidv7();
+    await phone.client.mutate(append(phone.deviceId, threadId, answerId, followUp));
+    const [t] = await phone.store.threads();
+    expect(t?.head_message_id).toBe(followUp);
+  });
+
+  it("reconnects instead of stopping when the server says the session expired", async () => {
+    const net = new SimNetwork();
+    const phone = await SimDevice.create(net);
+    phone.client.start();
+    await SimDevice.settle(net, [phone]);
+    const link = (net as unknown as { links: Map<string, { toClient: string[] }> }).links.get(
+      phone.deviceId,
+    );
+    link?.toClient.push(
+      JSON.stringify({
+        type: "error",
+        error: { code: "unauthorized", message: "expired", retryable: true, action: "sign_in" },
+      }),
+    );
+    await SimDevice.settle(net, [phone]);
+    expect(phone.fatal).toEqual([]);
+    expect(phone.status).toBe("live");
+  });
+
+  it("sends a device that is behind the kept history a fresh copy", async () => {
+    const net = new SimNetwork();
+    const phone = await SimDevice.create(net);
+    const laptop = await SimDevice.create(net);
+    phone.client.start();
+    laptop.client.start();
+    await phone.client.mutate(createThread(phone.deviceId));
+    await SimDevice.settle(net, [phone, laptop]);
+    net.cut(laptop.deviceId);
+    await phone.client.mutate(createThread(phone.deviceId));
+    await phone.client.mutate(createThread(phone.deviceId));
+    await SimDevice.settle(net, [phone]);
+    expect(net.store.prune(0).ops).toBe(2);
+    await SimDevice.settle(net, [phone, laptop]);
+    expect(await laptop.store.threads()).toHaveLength(3);
+    expect(await laptop.store.position()).toMatchObject({ lastSeq: 3 });
   });
 });

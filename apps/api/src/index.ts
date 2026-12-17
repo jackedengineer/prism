@@ -75,6 +75,7 @@ route("GET", "/v1/workspaces/:id/sync", async (ctx, { id }) => {
   headers.set("x-prism-user", caller.userId);
   headers.set("x-prism-device", caller.deviceId);
   headers.set("x-prism-workspace", caller.workspaceId);
+  headers.set("x-prism-exp", String(caller.expiresAt));
   headers.set("traceparent", formatTraceparent(ctx.trace));
   return env.WORKSPACE.getByName(caller.workspaceId).fetch(new Request(request, { headers }));
 });
@@ -166,6 +167,7 @@ async function callerFor(ctx: Ctx, workspaceId: string): Promise<Caller> {
     deviceId: p.deviceId,
     workspaceId,
     traceparent: formatTraceparent(ctx.trace),
+    expiresAt: p.expiresAt ?? Number.POSITIVE_INFINITY,
   };
 }
 

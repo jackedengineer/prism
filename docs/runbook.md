@@ -35,6 +35,14 @@ How to tell whether Prism is healthy, and what to do when it isn't. Step 1 has n
    - `run.started` but no `run.finished`: the Run object restarted mid-answer. Its alarm marks it `interrupted` on the next run; look for `run.interrupted_by_restart`.
    - `run.finished` but no `run.saved`: look for `run.workspace_unreachable`. The Run object retries every 5 s until the Workspace accepts it.
 
+## Housekeeping and expiry
+
+- Each workspace runs housekeeping once a day on its alarm: changes and Recovered messages older than 30 days are removed. Look for `workspace.housekept` (`ops`, `recovered` counts). Devices further behind than that get a fresh copy (`sync.reset`, reason `too_far_behind`).
+- A finished answer's stream is kept for an hour after it is saved in the workspace, then deleted, leaving a marker so it can't run again. Deleting a thread deletes its streams at once and marks unfinished answers `stopped` (`run.purge_failed` if the delete call failed; the answer is still marked stopped).
+- A socket whose token has expired gets no more changes; it is closed with code 4401 on its next message or the next change for it (`socket.token_expired`). The app reconnects with a fresh token (`sync.token_expired` on the device).
+- A stop or delete that lands while an answer is being handed to its Run object shows as `run.cancelled_after_dispatch`.
+- A change that fails for an unexpected reason is rejected on its own with code `internal` and logged as `sync.apply_failed` (error level, reaches Sentry). The rest of the batch still applies.
+
 ## Alerts
 
 Symptom-based, two severities. Set up at the first deploy (Cloudflare notifications on Analytics Engine queries, and Sentry alert rules).
@@ -45,7 +53,7 @@ Symptom-based, two severities. Set up at the first deploy (Cloudflare notificati
 | API errors | Page | `http_request` 5xx above 1% for 5 min | `http.unhandled` logs and Sentry, grouped by `route` |
 | Slow first word | Ticket | p95 `run_first_text` minus provider time above 150 ms for 1 h | `queuedMs` on `run.started`: high means dispatch is slow |
 | Sync rejections | Ticket | `sync_apply` non-`ok` outcomes above 2% for 1 h | Group `sync.rejected` by `code` and `type`. A jump after an app release suggests a client bug |
-| Resets | Ticket | `sync.reset` more than 20 per hour | `reason`: `restored` is expected after a restore; `unknown_position` means a client claims a position the server never had |
+| Resets | Ticket | `sync.reset` more than 20 per hour | `reason`: `new_device` and `too_far_behind` are normal (a new sign-in, or a device offline longer than the 30-day history); `restored` is expected after a restore; `unknown_position` means a client claims a position the server never had |
 | Cross-workspace access | Page | Any `forbidden` from `sync.rejected` or a token for one workspace used on another | Treat as a security incident |
 
 ## Local development

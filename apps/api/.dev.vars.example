@@ -1,3 +1,6 @@
 # Copy to .dev.vars for local development. Never commit real values.
 AUTH_SECRET=at-least-32-characters-of-random-text
 # SENTRY_DSN=
+ENVIRONMENT=development
+LOG_LEVEL=debug
+ALLOWED_ORIGINS=http://localhost:5173

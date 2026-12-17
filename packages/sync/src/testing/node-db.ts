@@ -12,7 +12,9 @@ export function nodeDb(path = ":memory:"): SqlDb & { close(): void } {
     },
     async all<T>(sql: string, params: readonly SqlValue[] = []) {
       const stmt = db.prepare(sql);
-      return (stmt.reader ? stmt.all(...params) : (stmt.run(...params), [])) as T[];
+      if (stmt.reader) return stmt.all(...params) as T[];
+      stmt.run(...params);
+      return [] as T[];
     },
   };
   // Calls are serialised so an async transaction can't interleave with another one.

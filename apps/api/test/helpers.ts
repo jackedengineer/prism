@@ -1,5 +1,10 @@
 import { exports } from "cloudflare:workers";
-import { type ClientOp, PROTOCOL_VERSION, type ServerMessage } from "@prism/protocol";
+import {
+  type ClientOp,
+  PROTOCOL_VERSION,
+  type ServerMessage,
+  type Snapshot,
+} from "@prism/protocol";
 import { uuidv7 } from "uuidv7";
 
 export const BASE = "https://api.test";
@@ -63,9 +68,26 @@ export class Device {
   async hello(lastSeq = 0, epoch = 1): Promise<void> {
     const done = this.next(
       (m) => (m.type === "changes" && m.caughtUp) || m.type === "reset" || m.type === "error",
+      3000,
+      this.received.length,
     );
     this.send({ type: "hello", protocol: PROTOCOL_VERSION, lastSeq, epoch });
-    await done;
+    const reply = await done;
+    // A device the server can't catch up loads a fresh copy and says hello again, as the app does.
+    if (reply.type === "reset") {
+      const snap = await this.snapshot();
+      await this.hello(snap.seq, snap.epoch);
+    }
+  }
+
+  async snapshot(): Promise<Snapshot> {
+    const res = await exports.default.fetch(
+      `${BASE}/v1/workspaces/${this.session.workspaceId}/snapshot`,
+      {
+        headers: { Authorization: `Bearer ${this.session.token}` },
+      },
+    );
+    return res.json<Snapshot>();
   }
 
   /** Sends changes and resolves with the ack or reject for each, in order. */
@@ -77,8 +99,9 @@ export class Device {
     return Promise.all(replies);
   }
 
-  next(pred: (m: ServerMessage) => boolean, timeoutMs = 3000): Promise<ServerMessage> {
-    const seen = this.received.find(pred);
+  /** Resolves with the first message matching `pred`, looking only at messages from index `from`. */
+  next(pred: (m: ServerMessage) => boolean, timeoutMs = 3000, from = 0): Promise<ServerMessage> {
+    const seen = this.received.slice(from).find(pred);
     if (seen) return Promise.resolve(seen);
     return new Promise((resolve, reject) => {
       const t = setTimeout(() => reject(new Error("timed out waiting for a message")), timeoutMs);

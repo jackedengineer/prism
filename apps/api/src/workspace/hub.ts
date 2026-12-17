@@ -22,6 +22,8 @@ const MAX_FRAME = 4_000_000;
 export interface Peer {
   readonly deviceId: string;
   readonly ready: boolean;
+  /** When the token this connection was opened with expires, in ms. */
+  readonly expiresAt: number;
   markReady(): void;
   send(msg: ServerMessage): void;
   close(code: number, reason: string): void;
@@ -29,6 +31,7 @@ export interface Peer {
 
 export interface HubDeps {
   store: WorkspaceStore;
+  now?: () => number;
   peers: () => Peer[];
   onEffects: (effects: Effect[]) => void;
   log: Logger;
@@ -40,6 +43,20 @@ export interface HubDeps {
  * rejections, and broadcasting changes. The Durable Object wires it to hibernating sockets;
  * tests run it in-process with the same store.
  */
+/**
+ * Sent before closing a socket whose token has expired. Idle sockets get no frames from the
+ * server after expiry either: the next change sent to them closes them instead.
+ */
+const EXPIRED: ServerMessage = {
+  type: "error",
+  error: {
+    code: "unauthorized",
+    message: "Your session expired. Reconnecting.",
+    retryable: true,
+    action: "sign_in",
+  },
+};
+
 export class SyncHub {
   constructor(private readonly deps: HubDeps) {}
 
@@ -51,6 +68,12 @@ export class SyncHub {
       entryPoint: "socket",
       deviceId: peer.deviceId,
     });
+    if (this.expired(peer)) {
+      log.info("socket.token_expired");
+      peer.send(EXPIRED);
+      peer.close(4401, "token expired");
+      return;
+    }
     let msg: ClientMessage;
     try {
       if (typeof raw !== "string" || raw.length > MAX_FRAME) throw new Error("bad frame");
@@ -107,7 +130,17 @@ export class SyncHub {
   broadcast(changes: Change[]): void {
     if (changes.length === 0) return;
     const msg: ServerMessage = { type: "changes", changes, caughtUp: true };
-    for (const p of this.deps.peers()) if (p.ready) p.send(msg);
+    for (const p of this.deps.peers()) {
+      if (!p.ready) continue;
+      if (this.expired(p)) {
+        p.send(EXPIRED);
+        p.close(4401, "token expired");
+      } else p.send(msg);
+    }
+  }
+
+  private expired(peer: Peer): boolean {
+    return (this.deps.now ?? Date.now)() >= peer.expiresAt;
   }
 
   private hello(peer: Peer, msg: Extract<ClientMessage, { type: "hello" }>, log: Logger): void {
@@ -127,8 +160,17 @@ export class SyncHub {
     }
     const epoch = store.epoch();
     const head = store.headSeq();
-    if (msg.epoch !== epoch || msg.lastSeq > head) {
-      const reason = msg.epoch !== epoch ? "restored" : "unknown_position";
+    const reason =
+      msg.epoch !== epoch
+        ? "restored"
+        : msg.lastSeq > head
+          ? "unknown_position"
+          : msg.lastSeq === 0 && head > 0
+            ? "new_device"
+            : msg.lastSeq < store.logFloor()
+              ? "too_far_behind"
+              : null;
+    if (reason) {
       log.warn("sync.reset", { reason, clientEpoch: msg.epoch, epoch });
       peer.send({ type: "reset", epoch, reason });
       return;
@@ -138,11 +180,12 @@ export class SyncHub {
     let pages = 0;
     for (;;) {
       const changes = store.changesAfter(after, CATCH_UP_PAGE);
-      const caughtUp = changes.length < CATCH_UP_PAGE;
-      if (changes.length > 0 || pages === 0) peer.send({ type: "changes", changes, caughtUp });
-      pages++;
       const last = changes.at(-1);
-      if (!last || caughtUp) break;
+      const caughtUp = !last || last.seq >= head;
+      // The last page always goes out, even if empty, so the device knows it is up to date.
+      if (changes.length > 0 || caughtUp) peer.send({ type: "changes", changes, caughtUp });
+      pages++;
+      if (caughtUp || !last) break;
       after = last.seq;
     }
     peer.markReady();
@@ -176,8 +219,10 @@ export class SyncHub {
       { durationMs },
     );
     if (!r.ok) {
-      log.info("sync.rejected", { opId: op.opId, type: op.type, code: r.error.code, durationMs });
-      return r;
+      if (r.cause) log.error("sync.apply_failed", { opId: op.opId, type: op.type, err: r.cause });
+      else
+        log.info("sync.rejected", { opId: op.opId, type: op.type, code: r.error.code, durationMs });
+      return { ok: false, error: r.error };
     }
     log.debug("sync.applied", {
       opId: op.opId,

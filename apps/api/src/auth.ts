@@ -14,23 +14,30 @@ export interface Principal {
   userId: string;
   deviceId: string;
   workspaceIds: string[];
+  /** When the token stops being valid, in ms since the epoch. A socket gets nothing after it and closes on its next frame. */
+  expiresAt?: number;
 }
 
-const Claims = z.object({ sub: Id, did: Id, wss: z.array(Id).min(1).max(50) });
+const Claims = z.object({ sub: Id, did: Id, wss: z.array(Id).min(1).max(50), exp: z.number() });
 
 function key(secret: string): Uint8Array {
   if (secret.length < 32) throw new Error("AUTH_SECRET must be at least 32 characters");
   return new TextEncoder().encode(secret);
 }
 
-export async function issueToken(secret: string, p: Principal, now = Date.now()): Promise<string> {
+export async function issueToken(
+  secret: string,
+  p: Principal,
+  now = Date.now(),
+  ttlSeconds = TOKEN_TTL_SECONDS,
+): Promise<string> {
   return new SignJWT({ did: p.deviceId, wss: p.workspaceIds })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(p.userId)
     .setIssuer(ISSUER)
     .setAudience(AUDIENCE)
     .setIssuedAt(Math.floor(now / 1000))
-    .setExpirationTime(Math.floor(now / 1000) + TOKEN_TTL_SECONDS)
+    .setExpirationTime(Math.floor(now / 1000) + ttlSeconds)
     .sign(key(secret));
 }
 
@@ -42,7 +49,7 @@ export async function verifyToken(secret: string, token: string): Promise<Princi
       algorithms: ["HS256"],
     });
     const c = Claims.parse(payload);
-    return { userId: c.sub, deviceId: c.did, workspaceIds: c.wss };
+    return { userId: c.sub, deviceId: c.did, workspaceIds: c.wss, expiresAt: c.exp * 1000 };
   } catch {
     throw fail("unauthorized", "Please sign in again.", { action: "sign_in" });
   }

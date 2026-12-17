@@ -203,8 +203,17 @@ export class SyncClient {
     switch (msg.type) {
       case "welcome":
       case "pong":
-      case "ack":
         return;
+      case "ack": {
+        // An ack for a change this device already holds means the server had it before (a
+        // repeat). No new change will arrive to clear it, so clear it here.
+        const { lastSeq } = await this.opts.store.position();
+        if (msg.seq <= lastSeq) {
+          await this.opts.store.drop(msg.opId);
+          this.emit({ type: "changed" });
+        }
+        return;
+      }
       case "changes": {
         try {
           const applied = await this.opts.store.applyConfirmed(msg.changes);
@@ -238,6 +247,12 @@ export class SyncClient {
         return;
       }
       case "error": {
+        // An expired token is retryable: the next connection asks getToken for a fresh one.
+        if (msg.error.code === "unauthorized" && msg.error.retryable) {
+          this.opts.log?.info("sync.token_expired", {});
+          this.reconnectNow("token_expired");
+          return;
+        }
         if (msg.error.code === "unsupported_protocol" || msg.error.code === "unauthorized") {
           this.emit({ type: "fatal", error: msg.error });
           this.stop();

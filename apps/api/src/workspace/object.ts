@@ -6,14 +6,15 @@ import {
   newTraceContext,
   parseTraceparent,
 } from "@prism/observability";
-import type {
-  ClientOp,
-  MessagePart,
-  PushResult,
-  RunStatus,
-  ServerMessage,
-  Snapshot,
-  Usage,
+import {
+  type ClientOp,
+  type MessagePart,
+  type PushResult,
+  type RunStatus,
+  type ServerMessage,
+  type Snapshot,
+  TERMINAL_RUN_STATUSES,
+  type Usage,
 } from "@prism/protocol";
 import { SOCKET_PROTOCOL } from "../auth";
 import type { AppEnv } from "../env";
@@ -23,6 +24,9 @@ import { migrate } from "./schema";
 import { type Effect, WorkspaceStore } from "./store";
 
 const DISPATCH_RETRY_MS = 2_000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Change log and Recovered list are kept this long (architecture §8). */
+const HISTORY_KEEP_MS = 30 * DAY_MS;
 const PING = JSON.stringify({ type: "ping" });
 const PONG = JSON.stringify({ type: "pong" });
 
@@ -32,6 +36,8 @@ interface Attachment {
   deviceId: string;
   traceId: string;
   ready: boolean;
+  /** Token expiry (ms). The socket is closed on the first frame after it. */
+  expiresAt: number;
 }
 
 export interface Caller {
@@ -39,6 +45,8 @@ export interface Caller {
   deviceId: string;
   workspaceId: string;
   traceparent: string | null;
+  /** Token expiry (ms). Infinity for internal callers. */
+  expiresAt: number;
 }
 
 /**
@@ -89,6 +97,7 @@ export class WorkspaceObject extends DurableObject<AppEnv> {
       deviceId: caller.deviceId,
       traceId: trace.traceId,
       ready: false,
+      expiresAt: caller.expiresAt,
     } satisfies Attachment);
     this.log.info("socket.opened", {
       traceId: trace.traceId,
@@ -174,9 +183,14 @@ export class WorkspaceObject extends DurableObject<AppEnv> {
 
   // ---- Runs ----
 
-  /** Starting a Run is an outside call: a timer is set first so a crash can't lose it (§9). */
+  /**
+   * One alarm does two jobs: retrying Run dispatch (every 2 s while any is pending; a timer is
+   * set before the outside call so a crash can't lose it, §9) and daily housekeeping.
+   */
   override async alarm(): Promise<void> {
     await this.dispatchPending();
+    this.housekeep();
+    await this.scheduleAlarm();
   }
 
   private async dispatchPending(): Promise<void> {
@@ -189,7 +203,8 @@ export class WorkspaceObject extends DurableObject<AppEnv> {
       const log = this.log.child({ traceId: trace.traceId, runId: run.id, model: run.modelId });
       try {
         const context = this.store.pathTo(run.promptMessageId);
-        await this.env.RUN.getByName(run.id).start({
+        const stub = this.env.RUN.getByName(run.id);
+        await stub.start({
           runId: run.id,
           workspaceId,
           modelId: run.modelId,
@@ -198,11 +213,42 @@ export class WorkspaceObject extends DurableObject<AppEnv> {
         });
         this.store.markDispatched(run.id);
         log.info("run.dispatched", { contextMessages: context.length });
+        // Stopped or deleted while the call was in flight: the stop or purge may have reached
+        // the Run object before it existed, so repeat it now.
+        if (this.store.isThreadDeleted(run.threadId)) {
+          await stub.purge();
+          log.info("run.cancelled_after_dispatch", { reason: "deleted" });
+        } else if (TERMINAL_RUN_STATUSES.has(this.store.findRun(run.id)?.status ?? "stopped")) {
+          await stub.stop();
+          log.info("run.cancelled_after_dispatch", { reason: "stopped" });
+        }
       } catch (err) {
         log.warn("run.dispatch_failed", { err });
       }
     }
-    if (this.store.undispatchedRuns().length === 0) await this.ctx.storage.deleteAlarm();
+    await this.scheduleAlarm();
+  }
+
+  private housekeep(): void {
+    const next = Number(this.meta("next_housekeeping") ?? 0);
+    if (Date.now() < next) return;
+    const pruned = this.store.prune(HISTORY_KEEP_MS);
+    this.setMeta("next_housekeeping", String(Date.now() + DAY_MS));
+    this.log.info("workspace.housekept", pruned);
+  }
+
+  /** Dispatch retry if a Run is waiting, otherwise the next housekeeping time. */
+  private async scheduleAlarm(): Promise<void> {
+    if (this.store.undispatchedRuns().length > 0) {
+      await this.ctx.storage.setAlarm(Date.now() + DISPATCH_RETRY_MS);
+      return;
+    }
+    let next = Number(this.meta("next_housekeeping") ?? 0);
+    if (!next) {
+      next = Date.now() + DAY_MS;
+      this.setMeta("next_housekeeping", String(next));
+    }
+    await this.ctx.storage.setAlarm(next);
   }
 
   private async stopRun(runId: string): Promise<void> {
@@ -220,20 +266,50 @@ export class WorkspaceObject extends DurableObject<AppEnv> {
     }
   }
 
+  /** The thread was deleted: the answer's stream goes too, so its text doesn't outlive it. */
+  private async purgeRun(runId: string): Promise<void> {
+    try {
+      await this.env.RUN.getByName(runId).purge();
+    } catch (err) {
+      this.log.warn("run.purge_failed", { runId, err });
+    }
+    // A purged Run never reports back, so settle it here. No-op if it already finished.
+    await this.completeRun(runId, { status: "stopped", parts: [] });
+  }
+
   // ---- helpers ----
+
+  private meta(key: string): string | undefined {
+    return this.ctx.storage.sql
+      .exec<{ value: string }>("SELECT value FROM meta WHERE key = ?", key)
+      .toArray()[0]?.value;
+  }
+
+  private setMeta(key: string, value: string): void {
+    this.ctx.storage.sql.exec(
+      "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      key,
+      value,
+    );
+  }
 
   private runEffects(effects: Effect[]): void {
     for (const e of effects) {
       if (e.kind === "dispatchRun") this.ctx.waitUntil(this.dispatchPending());
-      else this.ctx.waitUntil(this.stopRun(e.runId));
+      else if (e.kind === "stopRun") this.ctx.waitUntil(this.stopRun(e.runId));
+      else this.ctx.waitUntil(this.purgeRun(e.runId));
     }
   }
 
+  /** First contact also starts the housekeeping alarm. */
   private rememberWorkspaceId(id: string): void {
-    this.ctx.storage.sql.exec(
-      "INSERT OR IGNORE INTO meta (key, value) VALUES ('workspace_id', ?)",
-      id,
-    );
+    if (!this.meta("workspace_id")) this.setMeta("workspace_id", id);
+    this.ctx.waitUntil(this.ensureAlarm());
+  }
+
+  /** Workspaces created before housekeeping existed get their alarm on next contact. */
+  private async ensureAlarm(): Promise<void> {
+    if ((await this.ctx.storage.getAlarm()) === null) await this.scheduleAlarm();
   }
 
   private workspaceId(): string {
@@ -249,6 +325,7 @@ function socketPeer(ws: WebSocket, att: Attachment): Peer {
   return {
     deviceId: att.deviceId,
     ready: att.ready,
+    expiresAt: att.expiresAt ?? Number.POSITIVE_INFINITY,
     markReady: () => ws.serializeAttachment({ ...att, ready: true } satisfies Attachment),
     send: (msg) => send(ws, msg),
     close: (code, reason) => ws.close(code, reason),
@@ -270,5 +347,12 @@ function callerFrom(request: Request): Caller {
   const deviceId = h.get("x-prism-device");
   const workspaceId = h.get("x-prism-workspace");
   if (!userId || !deviceId || !workspaceId) throw new Error("caller headers missing");
-  return { userId, deviceId, workspaceId, traceparent: h.get("traceparent") };
+  const exp = Number(h.get("x-prism-exp"));
+  return {
+    userId,
+    deviceId,
+    workspaceId,
+    traceparent: h.get("traceparent"),
+    expiresAt: Number.isFinite(exp) && exp > 0 ? exp : Number.POSITIVE_INFINITY,
+  };
 }

@@ -16,6 +16,21 @@ import { SimProvider } from "./sim";
 const FLUSH_MS = 50;
 const REPORT_RETRY_MS = 5_000;
 const HEARTBEAT_MS = 15_000;
+/** After the answer is saved in the workspace, its stream is kept this long for late readers. */
+const KEEP_AFTER_REPORT_MS = 60 * 60 * 1000;
+/** Key-value marker left by forget(). */
+const GONE = "gone";
+
+const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS run (
+    id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, model_id TEXT NOT NULL,
+    status TEXT NOT NULL, provider_called INTEGER NOT NULL DEFAULT 0,
+    stop_requested INTEGER NOT NULL DEFAULT 0, reported INTEGER NOT NULL DEFAULT 0,
+    context TEXT NOT NULL, trace TEXT NOT NULL, error TEXT, usage TEXT,
+    created_at INTEGER NOT NULL, first_text_at INTEGER
+  );
+  CREATE TABLE IF NOT EXISTS events (offset INTEGER PRIMARY KEY, event TEXT NOT NULL);
+`;
 
 export interface StartArgs {
   runId: string;
@@ -51,31 +66,34 @@ export class RunObject extends DurableObject<AppEnv> {
   private readonly metrics: Metrics;
   private readonly listeners = new Set<WritableStreamDefaultWriter<Uint8Array>>();
   private abort: AbortController | null = null;
+  /** Set by purge(): an execution still unwinding must not write anything. */
+  private purged = false;
   private heartbeat: ReturnType<typeof setInterval> | null = null;
 
   constructor(ctx: DurableObjectState, env: AppEnv) {
     super(ctx, env);
     this.log = makeLogger(env, "run");
     this.metrics = makeMetrics(env);
-    ctx.blockConcurrencyWhile(async () => {
-      ctx.storage.sql.exec(`
-        CREATE TABLE IF NOT EXISTS run (
-          id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, model_id TEXT NOT NULL,
-          status TEXT NOT NULL, provider_called INTEGER NOT NULL DEFAULT 0,
-          stop_requested INTEGER NOT NULL DEFAULT 0, reported INTEGER NOT NULL DEFAULT 0,
-          context TEXT NOT NULL, trace TEXT NOT NULL, error TEXT, usage TEXT,
-          created_at INTEGER NOT NULL, first_text_at INTEGER
-        );
-        CREATE TABLE IF NOT EXISTS events (offset INTEGER PRIMARY KEY, event TEXT NOT NULL);
-      `);
-    });
+    // Tables are made in start(), so reading an unknown run id stores nothing.
   }
 
   // ---- RPC ----
 
-  /** Idempotent: a second start for the same run does nothing. */
+  /**
+   * Idempotent. A repeat start for a finished run reports the answer again: the workspace asks
+   * again only when it lost the result, for example after a restore.
+   */
   async start(args: StartArgs): Promise<void> {
-    if (this.row()) return;
+    // A purged or cleaned-up run never starts again: that would call the provider twice.
+    if (await this.ctx.storage.get<boolean>(GONE)) return;
+    const existing = this.row();
+    if (existing) {
+      if (existing.workspace_id !== args.workspaceId)
+        throw new Error("run belongs to another workspace");
+      if (TERMINAL_RUN_STATUSES.has(existing.status)) await this.report(existing);
+      return;
+    }
+    this.ctx.storage.sql.exec(SCHEMA);
     this.ctx.storage.sql.exec(
       `INSERT INTO run (id, workspace_id, model_id, status, context, trace, created_at)
        VALUES (?, ?, ?, 'queued', ?, ?, ?)`,
@@ -98,6 +116,23 @@ export class RunObject extends DurableObject<AppEnv> {
     else if (!run.provider_called) await this.finish(run, "stopped");
   }
 
+  /** The thread was deleted: forget everything, including text not yet saved anywhere else. */
+  async purge(): Promise<void> {
+    this.purged = true;
+    this.abort?.abort(new StopRequested());
+    for (const w of this.listeners) void w.close().catch(() => {});
+    this.listeners.clear();
+    this.stopHeartbeat();
+    await this.forget();
+  }
+
+  /** Deletes everything but a marker, so a late or repeated start() can't run it again. */
+  private async forget(): Promise<void> {
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+    await this.ctx.storage.put(GONE, true);
+  }
+
   // ---- Reading the stream ----
 
   override async fetch(request: Request): Promise<Response> {
@@ -111,9 +146,10 @@ export class RunObject extends DurableObject<AppEnv> {
     }
     const url = new URL(request.url);
     const lastEventId = request.headers.get("Last-Event-ID");
-    const fromParam =
-      url.searchParams.get("offset") ?? (lastEventId ? String(Number(lastEventId) + 1) : "0");
-    const from = Math.max(0, Math.floor(Number(fromParam) || 0));
+    // A browser reconnecting sends Last-Event-ID but repeats the original URL, so the later wins.
+    const fromUrl = Math.floor(Number(url.searchParams.get("offset")) || 0);
+    const fromHeader = lastEventId ? Math.floor(Number(lastEventId) + 1) || 0 : 0;
+    const from = Math.max(0, fromUrl, fromHeader);
 
     const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
     const writer = writable.getWriter();
@@ -142,6 +178,7 @@ export class RunObject extends DurableObject<AppEnv> {
     if (!run) return;
     if (TERMINAL_RUN_STATUSES.has(run.status)) {
       if (!run.reported) await this.report(run);
+      else await this.forget(); // Saved in the workspace an hour ago.
       return;
     }
     if (run.provider_called) {
@@ -209,10 +246,12 @@ export class RunObject extends DurableObject<AppEnv> {
         }
       }
       flush();
+      if (this.purged) return;
       if (usage) this.append({ type: "usage", usage });
       await this.finish(this.mustRow(), "done", undefined, usage);
     } catch (err) {
       flush();
+      if (this.purged) return; // Thread deleted: the workspace has already settled this run.
       const reason = controller.signal.reason;
       if (reason instanceof StopRequested) {
         await this.finish(this.mustRow(), "stopped");
@@ -239,6 +278,7 @@ export class RunObject extends DurableObject<AppEnv> {
     } finally {
       clearTimeout(total);
       clearTimeout(idle);
+      if (flushTimer) clearTimeout(flushTimer);
       this.abort = null;
     }
   }
@@ -249,7 +289,7 @@ export class RunObject extends DurableObject<AppEnv> {
     error?: string,
     usage?: Usage,
   ): Promise<void> {
-    if (TERMINAL_RUN_STATUSES.has(this.mustRow().status)) return;
+    if (this.purged || TERMINAL_RUN_STATUSES.has(this.mustRow().status)) return;
     this.ctx.storage.sql.exec(
       "UPDATE run SET status = ?, error = ?, usage = ?",
       status,
@@ -295,6 +335,7 @@ export class RunObject extends DurableObject<AppEnv> {
     );
     if (ok) {
       this.ctx.storage.sql.exec("UPDATE run SET reported = 1");
+      await this.ctx.storage.setAlarm(Date.now() + KEEP_AFTER_REPORT_MS);
     } else {
       await this.ctx.storage.setAlarm(Date.now() + REPORT_RETRY_MS);
     }
@@ -320,6 +361,7 @@ export class RunObject extends DurableObject<AppEnv> {
   }
 
   private append(e: NewEvent): void {
+    if (this.purged) return;
     const offset = this.ctx.storage.sql
       .exec<{ n: number }>("SELECT COUNT(*) AS n FROM events")
       .one().n;
@@ -343,6 +385,10 @@ export class RunObject extends DurableObject<AppEnv> {
   }
 
   private row(): RunRow | null {
+    const exists = this.ctx.storage.sql
+      .exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'run'")
+      .toArray().length;
+    if (!exists) return null;
     return this.ctx.storage.sql.exec<RunRow>("SELECT * FROM run").toArray()[0] ?? null;
   }
 

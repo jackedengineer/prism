@@ -302,7 +302,17 @@ describe("convergence", () => {
           ),
         async ([n, actions]) => run(n, actions),
       ),
-      { numRuns: RUNS },
+      {
+        numRuns: RUNS,
+        // Replay a failure: PRISM_FC_SEED and PRISM_FC_PATH from the failure report.
+        ...(process.env.PRISM_FC_SEED
+          ? {
+              seed: Number(process.env.PRISM_FC_SEED),
+              path: process.env.PRISM_FC_PATH ?? "",
+              endOnFailure: true,
+            }
+          : {}),
+      },
     );
   }, 600_000);
 });

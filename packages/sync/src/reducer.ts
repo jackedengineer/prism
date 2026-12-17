@@ -71,10 +71,10 @@ export async function applyOp(tx: SqlTx, op: Op, meta: ApplyMeta): Promise<boole
       );
       if (!t[0]) return false;
       if (t[0].deleted_at !== null) return true;
-      await tx.run("UPDATE threads SET deleted_at = ?, title = NULL WHERE id = ?", [
-        meta.at,
-        op.threadId,
-      ]);
+      await tx.run(
+        "UPDATE threads SET deleted_at = ?, title = NULL, title_source = 'auto' WHERE id = ?",
+        [meta.at, op.threadId],
+      );
       await tx.run("UPDATE messages SET parts = '[]' WHERE thread_id = ?", [op.threadId]);
       await tx.run("DELETE FROM drafts WHERE thread_key = ?", [op.threadId]);
       return true;
@@ -97,8 +97,9 @@ export async function applyOp(tx: SqlTx, op: Op, meta: ApplyMeta): Promise<boole
           meta.seq,
         ],
       );
-      // Only a user's message can become the open end, and only if its parent still is (§7, §8).
-      if (m.role === "user" && t.head === m.parentId) {
+      // Only a user's message can become the open end, and only if it continues from it: its
+      // parent is the open end, or the answer to it (§7, §8). Mirrors the server's rule.
+      if (m.role === "user" && (await continuesHead(tx, t.head, m.parentId))) {
         await tx.run("UPDATE threads SET head_message_id = ?, last_activity_at = ? WHERE id = ?", [
           m.id,
           meta.at,
@@ -153,4 +154,18 @@ export async function applyOp(tx: SqlTx, op: Op, meta: ApplyMeta): Promise<boole
       return true;
     }
   }
+}
+
+async function continuesHead(
+  tx: SqlTx,
+  head: string | null,
+  parentId: string | null,
+): Promise<boolean> {
+  if (head === parentId) return true;
+  if (head === null || parentId === null) return false;
+  const rows = await tx.all(
+    "SELECT 1 FROM messages WHERE id = ? AND role = 'assistant' AND parent_id = ?",
+    [parentId, head],
+  );
+  return rows.length > 0;
 }

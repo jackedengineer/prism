@@ -19,11 +19,12 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["WorkspaceObject", "RunObject"] }],
   "analytics_engine_datasets": [{ "binding": "METRICS", "dataset": "prism_metrics" }],
   "vars": {
-    "ENVIRONMENT": "development",
-    "LOG_LEVEL": "debug",
+    // Safe defaults for a deploy. Local development overrides these in .dev.vars.
+    "ENVIRONMENT": "production",
+    "LOG_LEVEL": "info",
     "SIM_TOKEN_DELAY_MS": "30",
     "RUN_STALL_MS": "60000",
     "RUN_MAX_MS": "600000",
-    "ALLOWED_ORIGINS": "http://localhost:5173"
+    "ALLOWED_ORIGINS": ""
   }
 }

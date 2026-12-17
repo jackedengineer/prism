@@ -14,11 +14,16 @@ import type { Sql, SqlVal } from "./sql";
 
 type ServerOp = Change["op"];
 
-export type Effect = { kind: "dispatchRun"; runId: string } | { kind: "stopRun"; runId: string };
+export type Effect =
+  | { kind: "dispatchRun"; runId: string }
+  | { kind: "stopRun"; runId: string }
+  /** Delete the answer's stored stream, after its thread was deleted. */
+  | { kind: "purgeRun"; runId: string };
 
 export type ApplyResult =
   | { ok: true; seq: number; change: Change | null; effects: Effect[] }
-  | { ok: false; error: ErrorBody };
+  /** `cause` is set when the change failed unexpectedly, for logging. */
+  | { ok: false; error: ErrorBody; cause?: unknown };
 
 /** Thrown inside a transaction to reject a change; the transaction rolls back. */
 class Reject extends Error {
@@ -72,6 +77,50 @@ export class WorkspaceStore {
     return this.sql.exec<{ s: number | null }>("SELECT MAX(seq) AS s FROM ops").one().s ?? 0;
   }
 
+  isThreadDeleted(threadId: string): boolean {
+    return Boolean(this.findThread(threadId)?.deleted_at);
+  }
+
+  /** Changes up to and including this seq have been pruned; devices behind it need a fresh copy. */
+  logFloor(): number {
+    const row = this.sql
+      .exec<{ value: string }>("SELECT value FROM meta WHERE key = 'log_floor'")
+      .toArray()[0];
+    return row ? Number(row.value) : 0;
+  }
+
+  /**
+   * Keeps the change log and Recovered list to `keepMs` (30 days in production, §8). The newest
+   * change is always kept so the log's head is known.
+   */
+  prune(keepMs: number): { ops: number; recovered: number } {
+    return this.transact(() => {
+      const cutoff = this.now() - keepMs;
+      const last = this.sql
+        .exec<{ s: number | null }>(
+          "SELECT MAX(seq) AS s FROM ops WHERE at < ? AND seq < (SELECT MAX(seq) FROM ops)",
+          cutoff,
+        )
+        .one().s;
+      let ops = 0;
+      if (last !== null) {
+        ops = this.sql
+          .exec<{ n: number }>("SELECT COUNT(*) AS n FROM ops WHERE seq <= ?", last)
+          .one().n;
+        this.sql.exec("DELETE FROM ops WHERE seq <= ?", last);
+        this.sql.exec(
+          "INSERT INTO meta (key, value) VALUES ('log_floor', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+          String(last),
+        );
+      }
+      const recovered = this.sql
+        .exec<{ n: number }>("SELECT COUNT(*) AS n FROM recovered WHERE recovered_at < ?", cutoff)
+        .one().n;
+      this.sql.exec("DELETE FROM recovered WHERE recovered_at < ?", cutoff);
+      return { ops, recovered };
+    });
+  }
+
   changesAfter(seq: number, limit: number): Change[] {
     return this.sql
       .exec<{
@@ -118,7 +167,12 @@ export class WorkspaceStore {
         if (err.afterRollback) this.transact(err.afterRollback);
         return { ok: false, error: err.body };
       }
-      throw err;
+      // One broken change must never block the ones queued behind it.
+      return {
+        ok: false,
+        error: { code: "internal", message: "This change couldn't be saved.", retryable: false },
+        cause: err,
+      };
     }
   }
 
@@ -184,19 +238,22 @@ export class WorkspaceStore {
         if (t?.deleted_at) return { kind: "applied" };
         // Deletion clears content but keeps ids, so late changes can be recognised (§7).
         this.sql.exec(
-          "UPDATE threads SET deleted_at = ?, title = NULL WHERE id = ?",
+          "UPDATE threads SET deleted_at = ?, title = NULL, title_source = 'auto' WHERE id = ?",
           now,
           op.threadId,
         );
         this.sql.exec("UPDATE messages SET parts = '[]' WHERE thread_id = ?", op.threadId);
         this.sql.exec("DELETE FROM drafts WHERE thread_key = ?", op.threadId);
+        this.scrubHistory(op.threadId);
         for (const r of this.sql
-          .exec<{ id: string }>(
-            "SELECT id FROM runs WHERE thread_id = ? AND status IN ('queued','running')",
+          .exec<{ id: string; status: string }>(
+            "SELECT id, status FROM runs WHERE thread_id = ?",
             op.threadId,
           )
           .toArray()) {
-          effects.push({ kind: "stopRun", runId: r.id });
+          if (r.status === "queued" || r.status === "running")
+            effects.push({ kind: "stopRun", runId: r.id });
+          effects.push({ kind: "purgeRun", runId: r.id });
         }
         return { kind: "applied" };
       }
@@ -222,14 +279,15 @@ export class WorkspaceStore {
               ),
           );
         }
-        if (this.messageExists(m.id)) reject("conflict", "That message already exists.");
+        if (this.messageExists(m.id) || this.answerIdReserved(m.id)) {
+          reject("conflict", "That message already exists.");
+        }
         if (m.parentId !== null && !this.messageInThread(m.parentId, m.threadId)) {
           reject("not_found", "The message this replies to isn't in this thread.");
         }
         this.insertMessage({ ...m, runId: null });
-        // Becomes the open end only if its parent still is; otherwise it is kept as a branch (§8).
-        const head = t?.head_message_id ?? null;
-        if (head === m.parentId) {
+        // Becomes the open end only if it continues from it; otherwise it is kept as a branch (§8).
+        if (this.continuesHead(t?.head_message_id ?? null, m.parentId)) {
           this.sql.exec(
             "UPDATE threads SET head_message_id = ?, last_activity_at = ? WHERE id = ?",
             m.id,
@@ -285,7 +343,7 @@ export class WorkspaceStore {
             "This thread changed on another device, so your message was kept as a branch. Answer it from there if you still want to.",
           );
         }
-        if (this.messageExists(op.answerMessageId)) {
+        if (this.messageExists(op.answerMessageId) || this.answerIdReserved(op.answerMessageId)) {
           reject("conflict", "That answer id is already used.");
         }
         this.sql.exec(
@@ -363,7 +421,12 @@ export class WorkspaceStore {
       const now = this.now();
       const out: Change[] = [];
       const thread = this.findThread(run.threadId);
-      if (thread && !thread.deleted_at && result.parts.length > 0) {
+      if (
+        thread &&
+        !thread.deleted_at &&
+        result.parts.length > 0 &&
+        !this.messageExists(run.answerMessageId)
+      ) {
         const message: Message = {
           id: run.answerMessageId,
           threadId: run.threadId,
@@ -523,6 +586,52 @@ export class WorkspaceStore {
     return t;
   }
 
+  /** True if a run has claimed this id for its answer, even if the answer isn't written yet. */
+  private answerIdReserved(id: string): boolean {
+    return this.sql.exec("SELECT 1 FROM runs WHERE answer_message_id = ?", id).toArray().length > 0;
+  }
+
+  /**
+   * A new message continues the thread if it replies to the open end, or to the answer to the
+   * open end. Replying to an answer is the normal follow-up, and it is the user's action, so a
+   * finishing answer still never moves the open end by itself (§7).
+   */
+  private continuesHead(head: string | null, parentId: string | null): boolean {
+    if (head === parentId) return true;
+    if (parentId === null || head === null) return false;
+    return (
+      this.sql
+        .exec(
+          "SELECT 1 FROM messages WHERE id = ? AND role = 'assistant' AND parent_id = ?",
+          parentId,
+          head,
+        )
+        .toArray().length > 0
+    );
+  }
+
+  /**
+   * Deleted content must stay deleted (§8), including in the change history that devices
+   * catch up from. Changes keep their place in the log, with content replaced by placeholders
+   * that still pass validation.
+   */
+  private scrubHistory(threadId: string): void {
+    const rows = this.sql
+      .exec<{ seq: number; op: string }>(
+        `SELECT seq, op FROM ops
+         WHERE json_extract(op, '$.threadId') = ? OR json_extract(op, '$.message.threadId') = ?`,
+        threadId,
+        threadId,
+      )
+      .toArray();
+    for (const row of rows) {
+      const op = JSON.parse(row.op) as ServerOp;
+      const scrubbed = scrubOp(op);
+      if (scrubbed)
+        this.sql.exec("UPDATE ops SET op = ? WHERE seq = ?", JSON.stringify(scrubbed), row.seq);
+    }
+  }
+
   private messageExists(id: string): boolean {
     return this.sql.exec("SELECT 1 FROM messages WHERE id = ?", id).toArray().length > 0;
   }
@@ -532,6 +641,27 @@ export class WorkspaceStore {
       this.sql.exec("SELECT 1 FROM messages WHERE id = ? AND thread_id = ?", id, threadId).toArray()
         .length > 0
     );
+  }
+}
+
+function scrubOp(op: ServerOp): ServerOp | null {
+  switch (op.type) {
+    case "message.append":
+      return {
+        ...op,
+        message: {
+          ...op.message,
+          parts: op.message.role === "user" ? [{ type: "text", text: "" }] : [],
+        },
+      } as ServerOp;
+    case "thread.create":
+      return { ...op, title: null };
+    case "thread.rename":
+      return { ...op, title: "Deleted" };
+    case "draft.upsert":
+      return { ...op, text: "" };
+    default:
+      return null;
   }
 }
 
