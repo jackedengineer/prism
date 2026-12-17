@@ -1,0 +1,215 @@
+import {
+  formatTraceparent,
+  type Logger,
+  newTraceContext,
+  parseTraceparent,
+  statusClass,
+  type TraceContext,
+} from "@prism/observability";
+import { ClientOp, Id, MAX_OPS_PER_PUSH } from "@prism/protocol";
+import { uuidv7 } from "uuidv7";
+import { z } from "zod";
+import { authenticate, issueToken, type Principal, requireWorkspace } from "./auth";
+import type { AppEnv } from "./env";
+import { errorResponse, fail, HttpError } from "./http";
+import { makeLogger, makeMetrics } from "./telemetry";
+import type { Caller } from "./workspace/object";
+
+export { RunObject } from "./run/object";
+export { WorkspaceObject } from "./workspace/object";
+
+interface Ctx {
+  request: Request;
+  env: AppEnv;
+  url: URL;
+  trace: TraceContext;
+  log: Logger;
+}
+
+type Handler = (ctx: Ctx, params: Record<string, string>) => Promise<Response>;
+
+/** Route templates double as low-cardinality metric labels. */
+const ROUTES: { method: string; template: string; pattern: URLPattern; handler: Handler }[] = [];
+function route(method: string, template: string, handler: Handler) {
+  ROUTES.push({ method, template, pattern: new URLPattern({ pathname: template }), handler });
+}
+
+route("GET", "/health", async ({ env }) => Response.json({ ok: true, env: env.ENVIRONMENT }));
+
+const DevTokenBody = z.object({
+  userId: Id.optional(),
+  deviceId: Id.optional(),
+  workspaceId: Id.optional(),
+});
+/** Development only: real sign-in arrives in Phase 1. */
+route("POST", "/dev/token", async ({ request, env }) => {
+  if (env.ENVIRONMENT !== "development") throw fail("not_found", "Not found.");
+  const body = DevTokenBody.parse(await readJson(request, true));
+  const p: Principal = {
+    userId: body.userId ?? uuidv7(),
+    deviceId: body.deviceId ?? uuidv7(),
+    workspaceIds: [body.workspaceId ?? uuidv7()],
+  };
+  const token = await issueToken(env.AUTH_SECRET, p);
+  return Response.json({
+    token,
+    userId: p.userId,
+    deviceId: p.deviceId,
+    workspaceId: p.workspaceIds[0],
+  });
+});
+
+route("GET", "/v1/workspaces/:id/sync", async (ctx, { id }) => {
+  const { request, env } = ctx;
+  if (request.headers.get("Upgrade") !== "websocket") {
+    throw fail("bad_request", "Expected a WebSocket upgrade.");
+  }
+  const caller = await callerFor(ctx, workspaceParam(id));
+  const headers = new Headers(request.headers);
+  headers.set("x-prism-user", caller.userId);
+  headers.set("x-prism-device", caller.deviceId);
+  headers.set("x-prism-workspace", caller.workspaceId);
+  headers.set("traceparent", formatTraceparent(ctx.trace));
+  return env.WORKSPACE.getByName(caller.workspaceId).fetch(new Request(request, { headers }));
+});
+
+const PushBody = z.object({ ops: z.array(ClientOp).min(1).max(MAX_OPS_PER_PUSH) });
+route("POST", "/v1/workspaces/:id/changes", async (ctx, { id }) => {
+  const caller = await callerFor(ctx, workspaceParam(id));
+  const body = PushBody.parse(await readJson(ctx.request));
+  const result = await ctx.env.WORKSPACE.getByName(caller.workspaceId).push(caller, body.ops);
+  return Response.json(result);
+});
+
+route("GET", "/v1/workspaces/:id/snapshot", async (ctx, { id }) => {
+  const caller = await callerFor(ctx, workspaceParam(id));
+  const snap = await ctx.env.WORKSPACE.getByName(caller.workspaceId).snapshot(caller);
+  return Response.json(snap, { headers: { "Cache-Control": "no-store" } });
+});
+
+route("GET", "/v1/runs/:id/events", async (ctx, { id }) => {
+  const p = await authenticate(ctx.request, ctx.env.AUTH_SECRET);
+  const runId = Id.safeParse(id);
+  if (!runId.success) throw fail("not_found", "That answer doesn't exist.");
+  const headers = new Headers();
+  headers.set("x-prism-workspaces", p.workspaceIds.join(","));
+  const lastEventId = ctx.request.headers.get("Last-Event-ID");
+  if (lastEventId) headers.set("Last-Event-ID", lastEventId);
+  return ctx.env.RUN.getByName(runId.data).fetch(
+    new Request(`https://run${ctx.url.pathname}${ctx.url.search}`, { headers }),
+  );
+});
+
+export default {
+  async fetch(request: Request, env: AppEnv): Promise<Response> {
+    const started = performance.now();
+    const url = new URL(request.url);
+    const trace = parseTraceparent(request.headers.get("traceparent")) ?? newTraceContext();
+    const log = makeLogger(env, "api").child({ traceId: trace.traceId, entryPoint: "http" });
+    const cors = corsHeaders(request, env);
+    let template = "unmatched";
+    let response: Response;
+
+    if (request.method === "OPTIONS" && cors) {
+      return new Response(null, { status: 204, headers: cors });
+    }
+    try {
+      const match = ROUTES.find((r) => r.method === request.method && r.pattern.test(url));
+      if (!match) throw fail("not_found", "Not found.");
+      template = match.template;
+      const params = match.pattern.exec(url)?.pathname.groups ?? {};
+      response = await match.handler(
+        { request, env, url, trace, log },
+        params as Record<string, string>,
+      );
+    } catch (err) {
+      response = toErrorResponse(err, log, template);
+    }
+
+    const durationMs = Math.round(performance.now() - started);
+    makeMetrics(env).record(
+      "http_request",
+      { route: template, method: request.method, status: statusClass(response.status) },
+      { durationMs },
+    );
+    log.info("http.request", {
+      method: request.method,
+      route: template,
+      status: response.status,
+      durationMs,
+    });
+    if (response.status === 101) return response;
+    const headers = new Headers(response.headers);
+    headers.set("traceparent", formatTraceparent(trace));
+    if (cors) for (const [k, v] of Object.entries(cors)) headers.set(k, v);
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  },
+} satisfies ExportedHandler<AppEnv>;
+
+// ---- helpers ----
+
+async function callerFor(ctx: Ctx, workspaceId: string): Promise<Caller> {
+  const p = await authenticate(ctx.request, ctx.env.AUTH_SECRET);
+  requireWorkspace(p, workspaceId);
+  return {
+    userId: p.userId,
+    deviceId: p.deviceId,
+    workspaceId,
+    traceparent: formatTraceparent(ctx.trace),
+  };
+}
+
+function workspaceParam(id: string | undefined): string {
+  const parsed = Id.safeParse(id);
+  if (!parsed.success) throw fail("not_found", "That workspace doesn't exist.");
+  return parsed.data;
+}
+
+const MAX_BODY = 4_000_000;
+async function readJson(request: Request, allowEmpty = false): Promise<unknown> {
+  const length = Number(request.headers.get("Content-Length") ?? 0);
+  if (length > MAX_BODY) throw fail("bad_request", "That request is too large.");
+  const text = await request.text();
+  if (text.length > MAX_BODY) throw fail("bad_request", "That request is too large.");
+  if (!text && allowEmpty) return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw fail("bad_request", "That request isn't valid JSON.");
+  }
+}
+
+function toErrorResponse(err: unknown, log: Logger, route: string): Response {
+  if (err instanceof HttpError) return errorResponse(err);
+  if (err instanceof z.ZodError) {
+    log.info("http.invalid", {
+      route,
+      issues: err.issues.length,
+      path: err.issues[0]?.path.join("."),
+    });
+    return errorResponse(fail("bad_request", "Some of that request isn't valid."));
+  }
+  log.error("http.unhandled", { route, err });
+  return errorResponse(
+    fail("internal", "Something went wrong on our side. Please try again.", { retryable: true }),
+  );
+}
+
+function corsHeaders(request: Request, env: AppEnv): Record<string, string> | null {
+  const origin = request.headers.get("Origin");
+  if (!origin) return null;
+  const allowed = (env.ALLOWED_ORIGINS ?? "").split(",").map((s) => s.trim());
+  if (!allowed.includes(origin)) return null;
+  return {
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type, traceparent, Last-Event-ID",
+    "Access-Control-Expose-Headers": "traceparent",
+    "Access-Control-Max-Age": "600",
+    Vary: "Origin",
+  };
+}

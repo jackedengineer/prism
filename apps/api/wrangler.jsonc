@@ -1,0 +1,29 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "prism-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": [],
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": { "enabled": true, "invocation_logs": true },
+    "traces": { "enabled": true, "head_sampling_rate": 1 }
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "WORKSPACE", "class_name": "WorkspaceObject" },
+      { "name": "RUN", "class_name": "RunObject" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["WorkspaceObject", "RunObject"] }],
+  "analytics_engine_datasets": [{ "binding": "METRICS", "dataset": "prism_metrics" }],
+  "vars": {
+    "ENVIRONMENT": "development",
+    "LOG_LEVEL": "debug",
+    "SIM_TOKEN_DELAY_MS": "30",
+    "RUN_STALL_MS": "60000",
+    "RUN_MAX_MS": "600000",
+    "ALLOWED_ORIGINS": "http://localhost:5173"
+  }
+}

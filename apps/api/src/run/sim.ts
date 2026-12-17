@@ -1,0 +1,84 @@
+import type { Message } from "@prism/protocol";
+import { type Provider, ProviderError, type ProviderEvent, type ProviderRequest } from "./provider";
+
+/**
+ * A stand-in for real models. Deterministic, free, and able to fail in each way the
+ * architecture plans for (§9, §19), so every path is tested without provider keys.
+ */
+export class SimProvider implements Provider {
+  constructor(private readonly delayMs: number) {}
+
+  async *stream(req: ProviderRequest): AsyncIterable<ProviderEvent> {
+    const question = lastUserText(req.messages);
+    const words = reply(question, req.messages.length).split(/(?<= )/);
+    const inputTokens = estimateTokens(req.messages.map(textOf).join(" "));
+    switch (req.modelId) {
+      case "sim/fail-early":
+        throw new ProviderError("The simulated provider is unavailable.", true);
+      case "sim/cutoff": {
+        yield* this.words(words.slice(0, Math.ceil(words.length / 2)), req.signal);
+        throw new ProviderError("The simulated provider stopped midway.", true);
+      }
+      case "sim/stall": {
+        yield* this.words(words.slice(0, 3), req.signal);
+        await new Promise<never>((_, rejectStall) => {
+          req.signal.addEventListener("abort", () => rejectStall(req.signal.reason), {
+            once: true,
+          });
+        });
+        return;
+      }
+      default: {
+        yield* this.words(words, req.signal);
+        const outputTokens = estimateTokens(words.join(""));
+        yield {
+          type: "usage",
+          usage: { inputTokens, outputTokens, costMicros: inputTokens + outputTokens * 4 },
+        };
+      }
+    }
+  }
+
+  private async *words(words: string[], signal: AbortSignal): AsyncIterable<ProviderEvent> {
+    for (const w of words) {
+      signal.throwIfAborted();
+      if (this.delayMs > 0) await sleep(this.delayMs, signal);
+      yield { type: "text", text: w };
+    }
+  }
+}
+
+function textOf(m: Message): string {
+  return m.parts.map((p) => (p.type === "text" && "text" in p ? String(p.text) : "")).join("");
+}
+
+function lastUserText(messages: Message[]): string {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m?.role === "user") return textOf(m);
+  }
+  return "";
+}
+
+function reply(question: string, turns: number): string {
+  const q = question.trim().slice(0, 200);
+  return `This is a simulated answer to "${q}". It arrives a few words at a time, the way a real model streams, so the app can be built and tested without paying for one. This conversation has ${turns} message${turns === 1 ? "" : "s"} so far.`;
+}
+
+function estimateTokens(text: string): number {
+  return Math.max(1, Math.ceil(text.length / 4));
+}
+
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, rejectSleep) => {
+    const t = setTimeout(resolve, ms);
+    signal.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(t);
+        rejectSleep(signal.reason);
+      },
+      { once: true },
+    );
+  });
+}
