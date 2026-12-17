@@ -1,0 +1,26 @@
+{
+  "name": "@prism/testing",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p . && tsc -p e2e",
+    "test": "vitest run",
+    "test:e2e": "vitest run -c vitest.e2e.config.ts"
+  },
+  "dependencies": {
+    "@prism/api": "workspace:*",
+    "@prism/observability": "workspace:*",
+    "@prism/protocol": "workspace:*",
+    "@prism/sync": "workspace:*",
+    "better-sqlite3": "13.2.0",
+    "uuidv7": "1.2.1"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "fast-check": "5.0.1"
+  }
+}

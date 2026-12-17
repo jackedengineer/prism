@@ -1,0 +1,139 @@
+import type { ClientOp } from "@prism/protocol";
+import { uuidv7 } from "uuidv7";
+import { describe, expect, it } from "vitest";
+import { SimDevice, SimNetwork } from "./index";
+
+const at = () => Date.now();
+const createThread = (deviceId: string, threadId = uuidv7()): ClientOp => ({
+  opId: uuidv7(),
+  deviceId,
+  at: at(),
+  type: "thread.create",
+  threadId,
+  title: null,
+});
+const append = (
+  deviceId: string,
+  threadId: string,
+  parentId: string | null,
+  id = uuidv7(),
+): ClientOp => ({
+  opId: uuidv7(),
+  deviceId,
+  at: at(),
+  type: "message.append",
+  message: { id, threadId, parentId, role: "user", parts: [{ type: "text", text: "hi" }] },
+});
+
+describe("sync client", () => {
+  it("shows a change the moment it is made, before the server has seen it", async () => {
+    const net = new SimNetwork();
+    const phone = await SimDevice.create(net);
+    phone.client.start();
+    const threadId = uuidv7();
+    const started = performance.now();
+    await phone.client.mutate(createThread(phone.deviceId, threadId));
+    const threads = await phone.store.threads();
+    expect(performance.now() - started).toBeLessThan(50);
+    expect(threads.map((t) => t.id)).toEqual([threadId]);
+    expect(net.snapshot().threads).toHaveLength(0);
+  });
+
+  it("delivers a change to a second device and clears the outbox", async () => {
+    const net = new SimNetwork();
+    const phone = await SimDevice.create(net);
+    const laptop = await SimDevice.create(net);
+    phone.client.start();
+    laptop.client.start();
+    await SimDevice.settle(net, [phone, laptop]);
+    const threadId = uuidv7();
+    await phone.client.mutate(createThread(phone.deviceId, threadId));
+    await SimDevice.settle(net, [phone, laptop]);
+    expect((await laptop.store.threads()).map((t) => t.id)).toEqual([threadId]);
+    expect(await phone.store.pending()).toEqual([]);
+    expect(phone.status).toBe("live");
+  });
+
+  it("queues changes while offline and sends them in order after reconnecting", async () => {
+    const net = new SimNetwork();
+    const phone = await SimDevice.create(net);
+    phone.client.start();
+    await SimDevice.settle(net, [phone]);
+    net.cut(phone.deviceId);
+    const threadId = uuidv7();
+    const m1 = uuidv7();
+    await phone.client.mutate(createThread(phone.deviceId, threadId));
+    await phone.client.mutate(append(phone.deviceId, threadId, null, m1));
+    await phone.client.mutate(append(phone.deviceId, threadId, m1));
+    expect(await phone.store.messages(threadId)).toHaveLength(2);
+    await SimDevice.settle(net, [phone]);
+    expect(net.snapshot().messages).toHaveLength(2);
+    expect(await phone.store.pending()).toEqual([]);
+    expect(phone.rejected).toEqual([]);
+  });
+
+  it("removes a rejected change and reports it so the user can copy the text", async () => {
+    const net = new SimNetwork();
+    const phone = await SimDevice.create(net);
+    phone.client.start();
+    await SimDevice.settle(net, [phone]);
+    const bad = append(phone.deviceId, uuidv7(), null);
+    await phone.client.mutate(bad);
+    await SimDevice.settle(net, [phone]);
+    expect(phone.rejected.map((r) => r.op.opId)).toEqual([bad.opId]);
+    expect(await phone.store.pending()).toEqual([]);
+  });
+
+  it("does not apply a change twice when the ack is lost and it is sent again", async () => {
+    const net = new SimNetwork();
+    const phone = await SimDevice.create(net);
+    phone.client.start();
+    await SimDevice.settle(net, [phone]);
+    await phone.client.mutate(createThread(phone.deviceId));
+    await phone.client.idle();
+    net.toServer(phone.deviceId); // server applies it
+    net.cut(phone.deviceId); // the ack and change never arrive
+    await SimDevice.settle(net, [phone]);
+    expect(net.snapshot().seq).toBe(1);
+    expect(await phone.store.position()).toMatchObject({ lastSeq: 1 });
+    expect(phone.rejected).toEqual([]);
+  });
+
+  it("starts over from a fresh copy after a restore, and replays what it hadn't sent", async () => {
+    const net = new SimNetwork();
+    const phone = await SimDevice.create(net);
+    phone.client.start();
+    await SimDevice.settle(net, [phone]);
+    const kept = uuidv7();
+    await phone.client.mutate(createThread(phone.deviceId, kept));
+    await SimDevice.settle(net, [phone]);
+    net.cut(phone.deviceId);
+    // The workspace is restored: the epoch goes up.
+    net.db.exec("UPDATE meta SET value = '2' WHERE key = 'epoch'");
+    const unsent = uuidv7();
+    await phone.client.mutate(createThread(phone.deviceId, unsent));
+    await SimDevice.settle(net, [phone]);
+    expect(await phone.store.position()).toMatchObject({ epoch: 2 });
+    expect(new Set((await phone.store.threads()).map((t) => t.id))).toEqual(
+      new Set([kept, unsent]),
+    );
+    expect(await phone.store.pending()).toEqual([]);
+  });
+
+  it("stops syncing and says so when the app is too old", async () => {
+    const net = new SimNetwork();
+    const phone = await SimDevice.create(net);
+    phone.client.start();
+    await phone.client.idle();
+    net.toClient(phone.deviceId);
+    await phone.client.idle();
+    // Rewrite the hello in flight to an unknown protocol version.
+    const link = (net as unknown as { links: Map<string, { toServer: string[] }> }).links.get(
+      phone.deviceId,
+    );
+    if (link) link.toServer = link.toServer.map((f) => f.replace('"protocol":1', '"protocol":99'));
+    await SimDevice.settle(net, [phone]);
+    expect(phone.fatal[0]?.code).toBe("unsupported_protocol");
+    expect(phone.status).toBe("stopped");
+  });
+});
