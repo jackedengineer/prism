@@ -56,23 +56,21 @@ jobs:
             exit 1
           fi
 
-      - name: Sentry auth token can reach the organisation and its releases
+      # What the deploy does with this token: create releases and upload source maps. An
+      # organisation token (sntrys_...) is the recommended kind and can't read the organisation
+      # itself, so check releases, the thing it is for.
+      - name: Sentry auth token can manage releases in the organisation
         if: always()
         run: |
           set -u
-          found=""
           for host in sentry.io de.sentry.io us.sentry.io; do
             code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $SENTRY_AUTH_TOKEN" \
-              "https://$host/api/0/organizations/$SENTRY_ORG/")
-            if [ "$code" = "200" ]; then found=$host; break; fi
+              "https://$host/api/0/organizations/$SENTRY_ORG/releases/?per_page=1")
+            if [ "$code" = "200" ]; then echo "ok: token can manage releases (on $host)"; exit 0; fi
             echo "$host: HTTP $code"
           done
-          if [ -z "$found" ]; then echo "::error::SENTRY_AUTH_TOKEN can't read organisation SENTRY_ORG"; exit 1; fi
-          echo "ok: organisation found on $found"
-          code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $SENTRY_AUTH_TOKEN" \
-            "https://$found/api/0/organizations/$SENTRY_ORG/releases/?per_page=1")
-          if [ "$code" != "200" ]; then echo "::error::Token can't read releases (HTTP $code): it needs project:releases to upload source maps"; exit 1; fi
-          echo "ok: token can manage releases"
+          echo "::error::SENTRY_AUTH_TOKEN can't list releases in SENTRY_ORG. Check SENTRY_ORG is the organisation's slug (from its URL) and the token has project:releases (an organisation token from Settings, Auth Tokens has it)."
+          exit 1
 
       - name: Both Sentry projects accept an event
         if: always()
