@@ -126,6 +126,32 @@ describe("browser database", () => {
     expect(rows).toHaveLength(400);
     expect(rows.filter((r) => r.id.startsWith("x")).every((r) => r.n === 1)).toBe(true);
   });
+
+  it("runs a transaction again after the leader closes, even when the code inside caught the error", async () => {
+    const a = tab();
+    await role(a, "leader");
+    await fresh(a);
+    await a.run("INSERT INTO t (id, n) VALUES ('k', 7)");
+    const b = tab();
+    await b.all("SELECT 1"); // b has found the leader
+    const promoted = role(b, "leader");
+    let runs = 0;
+    const read = b.scratch(async (tx) => {
+      runs++;
+      if (runs === 1) {
+        a.close();
+        await promoted;
+      }
+      // Like a batch of reads that catches each read's error on its own.
+      try {
+        return (await tx.all<{ n: number }>("SELECT n FROM t WHERE id = 'k'"))[0]?.n ?? null;
+      } catch {
+        return "failed";
+      }
+    });
+    expect(await read).toBe(7);
+    expect(runs).toBe(2);
+  });
 });
 
 describe("engine", () => {

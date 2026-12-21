@@ -104,6 +104,36 @@ describe("LocalStore", () => {
     expect(good.status === "fulfilled" && good.value).toHaveLength(1);
   });
 
+  it("answers reads from the attempt that finished when the database runs the batch again", async () => {
+    const db = nodeDb();
+    let attempts = 0;
+    // Like the browser database when the tab that owns it closes mid-read: the first attempt's
+    // statements fail, then the whole transaction runs again.
+    const retrying = {
+      ...db,
+      scratch: async <T>(fn: Parameters<typeof db.scratch<T>>[0]) => {
+        attempts++;
+        await db
+          .scratch((tx) =>
+            fn({
+              run: (sql, params) => tx.run(sql, params),
+              // The replay of unsent changes gets through; the reads after it do not.
+              all: (sql, params) =>
+                sql.includes("deleted_at IS NULL")
+                  ? Promise.reject(new Error("owner changed"))
+                  : tx.all(sql, params),
+            }),
+          )
+          .catch(() => {});
+        return db.scratch(fn);
+      },
+    };
+    const store = await LocalStore.open(retrying);
+    await store.enqueue(createThread());
+    expect(await store.threads()).toHaveLength(1);
+    expect(attempts).toBe(1);
+  });
+
   it("remembers which unsent changes have ever gone out, until they are confirmed", async () => {
     const store = await LocalStore.open(nodeDb());
     const a = createThread();

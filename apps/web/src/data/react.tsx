@@ -1,5 +1,6 @@
 import type { LocalStore } from "@prism/sync";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { liveRead } from "./live-read";
 import type { Rejection, TabSyncStatus, Workspace } from "./workspace";
 
 const WorkspaceContext = createContext<Workspace | null>(null);
@@ -32,26 +33,14 @@ export function useLiveQuery<T>(
 
   useEffect(() => {
     let alive = true;
-    let running = false;
-    let again = false;
-    const run = async () => {
-      if (running) {
-        again = true;
-        return;
-      }
-      running = true;
-      try {
-        do {
-          again = false;
-          const v = await readRef.current(ws.store);
-          if (alive) setValue(v);
-        } while (again && alive);
-      } finally {
-        running = false;
-      }
-    };
-    void run();
-    const off = ws.onChange(() => void run());
+    const trigger = liveRead(() => readRef.current(ws.store), {
+      value: (v) => setValue(() => v),
+      // Keep showing the last result; the next change reads again.
+      error: (err) => ws.reportReadFailure(err),
+      alive: () => alive,
+    });
+    trigger();
+    const off = ws.onChange(trigger);
     return () => {
       alive = false;
       off();

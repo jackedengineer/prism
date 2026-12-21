@@ -112,6 +112,11 @@ export class Workspace {
     this.post({ t: "changed" });
   }
 
+  /** A screen's read failed; it keeps its last result and reads again on the next change. */
+  reportReadFailure(err: unknown): void {
+    this.deps.log.error("store.read_failed", { err });
+  }
+
   /** Changes saved here but not yet confirmed by the server. */
   async waitingCount(): Promise<{ messages: number; other: number }> {
     const pending = await this.store.pending();

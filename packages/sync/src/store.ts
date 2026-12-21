@@ -166,28 +166,38 @@ export class LocalStore {
   private async runReads(): Promise<void> {
     const batch = this.reads ?? [];
     this.reads = null;
-    const runAll = async (tx: SqlTx, pending: readonly ClientOp[]) => {
+    type Outcome = { ok: true; value: unknown } | { ok: false; error: unknown };
+    // Each read's outcome is kept apart so one failing read can't fail the others. Nothing is
+    // settled until the transaction ends: the database may run it again (for example when the
+    // tab that owns it closes), and only the attempt that finished counts.
+    const runAll = async (tx: SqlTx, pending: readonly ClientOp[]): Promise<Outcome[]> => {
+      const outcomes: Outcome[] = [];
       for (const r of batch) {
         try {
-          r.resolve(await r.fn(tx, pending));
-        } catch (err) {
-          r.reject(err);
+          outcomes.push({ ok: true, value: await r.fn(tx, pending) });
+        } catch (error) {
+          outcomes.push({ ok: false, error });
         }
       }
+      return outcomes;
     };
     try {
       const pending = await this.pending();
-      if (pending.length === 0) {
-        await runAll(this.db, pending);
-        return;
-      }
-      await this.db.scratch(async (tx) => {
-        for (const op of pending)
-          await applyOp(tx, op, { deviceId: op.deviceId, at: op.at, seq: PENDING_SEQ });
-        await runAll(tx, pending);
+      const outcomes =
+        pending.length === 0
+          ? await runAll(this.db, pending)
+          : await this.db.scratch(async (tx) => {
+              for (const op of pending)
+                await applyOp(tx, op, { deviceId: op.deviceId, at: op.at, seq: PENDING_SEQ });
+              return runAll(tx, pending);
+            });
+      batch.forEach((r, i) => {
+        const o = outcomes[i];
+        if (o?.ok) r.resolve(o.value);
+        else r.reject(o?.error);
       });
     } catch (err) {
-      for (const r of batch) r.reject(err); // no effect on reads already settled
+      for (const r of batch) r.reject(err);
     }
   }
 
