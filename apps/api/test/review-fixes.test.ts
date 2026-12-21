@@ -4,7 +4,11 @@ import { type ClientOp, PROTOCOL_VERSION } from "@prism/protocol";
 import { uuidv7 } from "uuidv7";
 import { describe, expect, it } from "vitest";
 import { issueToken } from "../src/auth";
+import type { AppEnv } from "../src/env";
 import { BASE, Device, ops, type Session, signIn } from "./helpers";
+
+/** In tests the Run object is a class in this Worker (test/worker.ts), so its methods are typed. */
+const RUN = (env as unknown as AppEnv).RUN;
 
 async function thread(d: Device, s: Session) {
   const threadId = uuidv7();
@@ -185,7 +189,7 @@ describe("fixes from the step 1 review", () => {
 
   it("never starts an answer whose thread was deleted before it was handed over", async () => {
     const runId = uuidv7();
-    const stub = env.RUN.getByName(runId);
+    const stub = RUN.getByName(runId);
     await stub.purge();
     await stub.start({
       runId,
@@ -244,7 +248,7 @@ describe("fixes from the step 1 review", () => {
         m.type === "changes" &&
         m.changes.some((c) => c.op.type === "run.update" && c.op.status === "done"),
     );
-    const stub = env.RUN.getByName(runId);
+    const stub = RUN.getByName(runId);
     await runDurableObjectAlarm(stub); // the hour-later cleanup
     await stub.start({
       runId,

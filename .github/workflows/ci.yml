@@ -16,6 +16,18 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      # Accounts live in Postgres (architecture D5); tests and wrangler dev use a real one.
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: prism
+          POSTGRES_PASSWORD: prism
+          POSTGRES_DB: prism_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U prism" --health-interval 5s --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -33,6 +45,10 @@ jobs:
           PRISM_FC_RUNS: "500"
       - name: Build the web app within its size budget
         run: pnpm -F @prism/web build
+      - name: Development database for wrangler dev
+        run: |
+          psql postgres://prism:prism@localhost:5432/prism_test -c "CREATE DATABASE prism_dev"
+          DATABASE_URL=postgres://prism:prism@localhost:5432/prism_dev node apps/api/scripts/migrate.mjs
       - name: Local settings for wrangler dev
         run: |
           cp apps/api/.dev.vars.example apps/api/.dev.vars

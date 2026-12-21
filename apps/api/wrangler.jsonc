@@ -19,6 +19,19 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["WorkspaceObject"] }],
   "analytics_engine_datasets": [{ "binding": "METRICS", "dataset": "prism_metrics" }],
+  // Sign-in endpoints, per client address: slows down guessing and floods.
+  "ratelimits": [
+    { "name": "AUTH_RATE_LIMIT", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } }
+  ],
+  // Accounts in Postgres (architecture D5). Locally this connects straight to a development
+  // database; override it with CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_ACCOUNTS.
+  "hyperdrive": [
+    {
+      "binding": "ACCOUNTS",
+      "id": "00000000000000000000000000000000",
+      "localConnectionString": "postgres://prism:prism@localhost:5432/prism_dev"
+    }
+  ],
   "vars": {
     // Safe defaults for a deploy. Local development overrides these in .dev.vars.
     "ENVIRONMENT": "production",

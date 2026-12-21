@@ -11,4 +11,8 @@ export type AppEnv = Omit<Env, "WORKSPACE" | "RUN"> & {
   RUN: DurableObjectNamespace<RunObject>;
   /** Enables error reporting to Sentry when set. */
   SENTRY_DSN?: string;
+  /** Comma-separated Google OAuth client IDs whose ID tokens we accept. */
+  GOOGLE_CLIENT_IDS?: string;
+  /** Development and tests only: a key set that stands in for Google's. */
+  GOOGLE_TEST_JWKS?: string;
 };

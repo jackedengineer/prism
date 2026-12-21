@@ -1,0 +1,150 @@
+import { env } from "cloudflare:workers";
+import { uuidv7 } from "uuidv7";
+import { describe, expect, it } from "vitest";
+import { Accounts, connectAccounts, SESSION_GRACE_MS } from "../src/accounts";
+
+/** A clock the test moves by hand. */
+function clock(start = Date.parse("2026-12-21T10:00:00Z")) {
+  let t = start;
+  return { now: () => new Date(t), advance: (ms: number) => (t += ms) };
+}
+
+async function accounts(c = clock()) {
+  const db = await connectAccounts(env.ACCOUNTS.connectionString);
+  return { accounts: new Accounts(db, c.now), db, c };
+}
+
+const google = (subject = uuidv7()) => ({
+  provider: "google" as const,
+  subject,
+  email: "person@example.com",
+  emailVerified: true,
+  platform: "web" as const,
+});
+
+describe("accounts", () => {
+  it("creates a user, device, personal workspace and session on first sign-in", async () => {
+    const { accounts: a, db } = await accounts();
+    const s = await a.signIn(google());
+    expect(s.isNewUser).toBe(true);
+    expect(s.workspaceIds).toHaveLength(1);
+    const { rows } = await db.query(
+      "SELECT role FROM memberships WHERE user_id = $1 AND workspace_id = $2",
+      [s.userId, s.workspaceIds[0]],
+    );
+    expect(rows).toEqual([{ role: "owner" }]);
+    await db.end();
+  });
+
+  it("signs the same person into the same account and keeps their device", async () => {
+    const { accounts: a, db } = await accounts();
+    const who = google();
+    const first = await a.signIn(who);
+    const again = await a.signIn({ ...who, deviceId: first.deviceId });
+    expect(again).toMatchObject({
+      isNewUser: false,
+      userId: first.userId,
+      deviceId: first.deviceId,
+      workspaceIds: first.workspaceIds,
+    });
+    expect(again.refreshToken).not.toBe(first.refreshToken);
+    await db.end();
+  });
+
+  it("never reuses another account's device", async () => {
+    const { accounts: a, db } = await accounts();
+    const mine = await a.signIn(google());
+    const theirs = await a.signIn({ ...google(), deviceId: mine.deviceId });
+    expect(theirs.deviceId).not.toBe(mine.deviceId);
+    await db.end();
+  });
+
+  it("stores only a hash of each refresh token", async () => {
+    const { accounts: a, db } = await accounts();
+    const s = await a.signIn(google());
+    const { rows } = await db.query<{ hex: string }>(
+      "SELECT encode(token_hash, 'hex') AS hex FROM sessions WHERE id = $1",
+      [s.sessionId],
+    );
+    expect(rows[0]?.hex).toHaveLength(64);
+    expect(rows[0]?.hex).not.toContain(Buffer.from(s.refreshToken).toString("hex"));
+    await db.end();
+  });
+
+  it("rotates the refresh token on each use", async () => {
+    const { accounts: a, db } = await accounts();
+    const s = await a.signIn(google());
+    const r = await a.refresh(s.refreshToken);
+    expect(r).toMatchObject({
+      userId: s.userId,
+      deviceId: s.deviceId,
+      workspaceIds: s.workspaceIds,
+    });
+    expect(r.refreshToken).toBeTruthy();
+    expect(r.refreshToken).not.toBe(s.refreshToken);
+    const r2 = await a.refresh(r.refreshToken ?? "");
+    expect(r2.refreshToken).toBeTruthy();
+    await db.end();
+  });
+
+  it("lets a second tab use the previous token for a few seconds without rotating again", async () => {
+    const c = clock();
+    const { accounts: a, db } = await accounts(c);
+    const s = await a.signIn(google());
+    const first = await a.refresh(s.refreshToken);
+    c.advance(SESSION_GRACE_MS - 1000);
+    const racing = await a.refresh(s.refreshToken);
+    expect(racing).toMatchObject({ userId: s.userId, refreshToken: null });
+    // The newer token still works: the race didn't revoke anything.
+    expect((await a.refresh(first.refreshToken ?? "")).refreshToken).toBeTruthy();
+    await db.end();
+  });
+
+  it("revokes the session when an old token comes back after the grace period", async () => {
+    const c = clock();
+    const { accounts: a, db } = await accounts(c);
+    const s = await a.signIn(google());
+    const newer = await a.refresh(s.refreshToken);
+    c.advance(SESSION_GRACE_MS + 1000);
+    await expect(a.refresh(s.refreshToken)).rejects.toMatchObject({
+      body: { code: "unauthorized" },
+    });
+    // Whoever holds the newer token is signed out too: one of the two is not the owner.
+    await expect(a.refresh(newer.refreshToken ?? "")).rejects.toMatchObject({
+      body: { code: "unauthorized" },
+    });
+    const { rows } = await db.query(
+      "SELECT kind FROM audit_events WHERE session_id = $1 ORDER BY id",
+      [s.sessionId],
+    );
+    expect(rows.map((r) => r.kind)).toEqual(["sign_in", "refresh_reused"]);
+    await db.end();
+  });
+
+  it("refuses a token after sign-out, after expiry, and one it never issued", async () => {
+    const c = clock();
+    const { accounts: a, db } = await accounts(c);
+    const out = await a.signIn(google());
+    await a.signOut(out.refreshToken);
+    await expect(a.refresh(out.refreshToken)).rejects.toMatchObject({
+      body: { code: "unauthorized" },
+    });
+
+    const old = await a.signIn(google());
+    c.advance(31 * 24 * 3600 * 1000);
+    await expect(a.refresh(old.refreshToken)).rejects.toMatchObject({
+      body: { code: "unauthorized" },
+    });
+
+    await expect(a.refresh("not-a-token")).rejects.toMatchObject({
+      body: { code: "unauthorized" },
+    });
+    await db.end();
+  });
+
+  it("signs out quietly when the token is already gone", async () => {
+    const { accounts: a, db } = await accounts();
+    await expect(a.signOut("not-a-token")).resolves.toBeUndefined();
+    await db.end();
+  });
+});

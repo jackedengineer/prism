@@ -5,7 +5,7 @@ import { fail } from "./http";
 
 const ISSUER = "prism";
 const AUDIENCE = "prism-api";
-const TOKEN_TTL_SECONDS = 15 * 60;
+export const TOKEN_TTL_SECONDS = 15 * 60;
 /** Browsers can't set headers on sockets, so the token rides in a subprotocol, never the URL. */
 export const SOCKET_PROTOCOL = "prism.v1";
 const AUTH_PROTOCOL_PREFIX = "prism.auth.";

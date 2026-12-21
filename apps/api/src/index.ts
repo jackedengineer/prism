@@ -10,6 +10,7 @@ import { ClientOp, Id, MAX_OPS_PER_PUSH, TelemetryBatch } from "@prism/protocol"
 import * as Sentry from "@sentry/cloudflare";
 import { uuidv7 } from "uuidv7";
 import { z } from "zod";
+import { authNonce, devSignIn, googleSignIn, refreshSession, signOut } from "./accounts/http";
 import { authenticate, issueToken, type Principal, requireWorkspace } from "./auth";
 import type { AppEnv } from "./env";
 import { errorResponse, fail, HttpError } from "./http";
@@ -62,6 +63,16 @@ route("POST", "/dev/token", async ({ request, env }) => {
     workspaceId: p.workspaceIds[0],
   });
 });
+
+route("GET", "/v1/auth/nonce", async ({ request, env }) => authNonce(request, env));
+route("POST", "/v1/auth/google", async ({ request, env }) =>
+  googleSignIn(request, env, await readJson(request)),
+);
+route("POST", "/v1/auth/refresh", async ({ request, env }) => refreshSession(request, env));
+route("POST", "/v1/auth/sign-out", async ({ request, env }) => signOut(request, env));
+route("POST", "/dev/sign-in", async ({ request, env }) =>
+  devSignIn(request, env, await readJson(request, true)),
+);
 
 route("GET", "/v1/workspaces/:id/sync", async (ctx, { id }) => {
   const { request, env } = ctx;

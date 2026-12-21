@@ -1,12 +1,17 @@
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
+const TEST_DATABASE_URL =
+  process.env.PRISM_TEST_DATABASE_URL ?? "postgres://prism:prism@localhost:5432/prism_test";
+
 export default defineConfig({
+  test: { globalSetup: ["./test/global-setup.ts"] },
   plugins: [
-    cloudflareTest({
+    cloudflareTest(({ inject }) => ({
       main: "./test/worker.ts",
       wrangler: { configPath: "./wrangler.jsonc" },
       miniflare: {
+        hyperdrives: { ACCOUNTS: TEST_DATABASE_URL },
         // Deployed, RUN points at the runner Worker; here it is a class in this one.
         durableObjects: {
           WORKSPACE: { className: "WorkspaceObject", useSQLite: true },
@@ -19,8 +24,10 @@ export default defineConfig({
           LOG_LEVEL: "warn",
           ENVIRONMENT: "development",
           ALLOWED_ORIGINS: "http://localhost:5173",
+          GOOGLE_CLIENT_IDS: "test-web.apps.googleusercontent.com",
+          GOOGLE_TEST_JWKS: inject("googleTestJwks"),
         },
       },
-    }),
+    })),
   ],
 });

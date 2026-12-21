@@ -1,25 +1,25 @@
 # Staging deploy: tasks
 
 ## Task 1: Accounts database
-- [ ] Postgres schema: `users`, `auth_identities`, `devices`, `workspaces`, `memberships`, `sessions`, `audit_events`
-- [ ] Migration runner (Node, `pg`): applies `apps/api/migrations/*.sql` once each, in order, in a transaction
-- [ ] Local Postgres for development and tests; CI runs a Postgres 16 service
-- [ ] `ACCOUNTS` Hyperdrive binding; API tests reach the local database through it
+- [x] Postgres schema: `users`, `auth_identities`, `devices`, `workspaces`, `memberships`, `sessions`, `audit_events`
+- [x] Migration runner (Node, `pg`): applies `apps/api/migrations/*.sql` once each, in order, in a transaction
+- [x] Local Postgres for development and tests; CI runs a Postgres 16 service
+- [x] `ACCOUNTS` Hyperdrive binding; API tests reach the local database through it
 Verify: API tests create and read accounts in workerd against real Postgres. Deps: none.
 
 ## Task 2: Sessions
-- [ ] Sign-in creates or finds the user, a device, a personal workspace and membership, and a session
-- [ ] `POST /v1/auth/refresh` rotates the refresh token; reuse of an older one revokes the session; 10-second grace
-- [ ] `POST /v1/auth/sign-out` revokes the session and clears the cookie
-- [ ] Access tokens list the user's workspaces from memberships
-- [ ] Development sign-in goes through the same code, only in development
-- [ ] Audit events for sign-in, refresh reuse and sign-out (ids only)
+- [x] Sign-in creates or finds the user, a device, a personal workspace and membership, and a session
+- [x] `POST /v1/auth/refresh` rotates the refresh token; reuse of an older one revokes the session; 10-second grace
+- [x] `POST /v1/auth/sign-out` revokes the session and clears the cookie
+- [x] Access tokens list the user's workspaces from memberships
+- [x] Development sign-in goes through the same code, only in development
+- [x] Audit events for sign-in, refresh reuse and sign-out (ids only)
 Verify: API tests for each path, including reuse detection and the grace window. Deps: 1.
 
 ## Task 3: Google sign-in
-- [ ] `GET /v1/auth/nonce` sets an `HttpOnly` nonce cookie and returns its hash
-- [ ] `POST /v1/auth/google` verifies the ID token (signature, `iss`, `aud`, `exp`, nonce) and signs in by `sub`
-- [ ] Auth POSTs require `X-Prism-Request: 1` and a same-origin `Origin`
+- [x] `GET /v1/auth/nonce` sets an `HttpOnly` nonce cookie and returns its hash
+- [x] `POST /v1/auth/google` verifies the ID token (signature, `iss`, `aud`, `exp`, nonce) and signs in by `sub`
+- [x] Auth POSTs require `X-Prism-Request: 1` and a same-origin `Origin`
 Verify: API tests with tokens signed by a test key standing in for Google's. Deps: 2.
 
 ### Checkpoint A: accounts and sessions work end to end locally.
