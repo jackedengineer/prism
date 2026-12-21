@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 const PORT = Number(process.env.PRISM_E2E_PORT ?? 8799);
 let server: ChildProcess | null = null;
 
-/** Starts the real Worker under `wrangler dev` (workerd, local storage) for end-to-end tests. */
+/** Starts the real Workers under `wrangler dev` (workerd, local storage) for end-to-end tests. */
 export async function setup(): Promise<void> {
   const cwd = resolve(import.meta.dirname, "../../../apps/api");
   server = spawn(
@@ -13,6 +13,11 @@ export async function setup(): Promise<void> {
       "exec",
       "wrangler",
       "dev",
+      // The API and the runner Worker, as they run when deployed.
+      "-c",
+      "wrangler.jsonc",
+      "-c",
+      "../runner/wrangler.jsonc",
       "--port",
       String(PORT),
       "--var",

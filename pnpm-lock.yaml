@@ -55,6 +55,19 @@ importers:
         specifier: 4.175.0
         version: 4.175.0(@types/node@22.20.8)(vitest@4.1.12)
 
+  apps/runner:
+    dependencies:
+      '@prism/api':
+        specifier: workspace:*
+        version: link:../api
+      '@sentry/cloudflare':
+        specifier: 11.28.0
+        version: 11.28.0(@cloudflare/workers-types@5.20261210.1)(vite@8.4.5(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0))(wrangler@4.175.0(@types/node@22.20.8)(vitest@4.1.12))
+    devDependencies:
+      wrangler:
+        specifier: 4.175.0
+        version: 4.175.0(@types/node@22.20.8)(vitest@4.1.12)
+
   apps/web:
     dependencies:
       '@fontsource/commissioner':
@@ -2500,7 +2513,7 @@ snapshots:
     dependencies:
       '@sentry/core': 11.28.0
       glob: 14.0.9
-      magic-string: 0.30.21
+      magic-string: 1.5.2
       oxc-parser: 0.152.0
       sentry: 0.50.0
 

@@ -13,7 +13,6 @@ import { z } from "zod";
 import { authenticate, issueToken, type Principal, requireWorkspace } from "./auth";
 import type { AppEnv } from "./env";
 import { errorResponse, fail, HttpError } from "./http";
-import { RunObject as RunObjectBase } from "./run/object";
 import { makeLogger, makeMetrics, sentryOptions } from "./telemetry";
 import type { Caller } from "./workspace/object";
 import { WorkspaceObject as WorkspaceObjectBase } from "./workspace/object";
@@ -22,7 +21,6 @@ export const WorkspaceObject = Sentry.instrumentDurableObjectWithSentry(
   sentryOptions,
   WorkspaceObjectBase,
 );
-export const RunObject = Sentry.instrumentDurableObjectWithSentry(sentryOptions, RunObjectBase);
 
 interface Ctx {
   request: Request;

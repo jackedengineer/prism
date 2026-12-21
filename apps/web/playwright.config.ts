@@ -20,7 +20,9 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: "pnpm -F @prism/api exec wrangler dev --port 8787",
+      // The API and the runner Worker, in one process, as they run when deployed.
+      command:
+        "pnpm -F @prism/api exec wrangler dev -c wrangler.jsonc -c ../runner/wrangler.jsonc --port 8787",
       url: "http://localhost:8787/health",
       reuseExistingServer: !CI,
       timeout: 120_000,

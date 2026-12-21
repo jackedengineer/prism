@@ -1,0 +1,30 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  // Runs answers (architecture D3). A separate Worker, so deploying the API never restarts
+  // an answer mid-stream. The code lives in apps/api/src/run; this Worker only hosts it.
+  "name": "prism-runner",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": { "enabled": true, "invocation_logs": true },
+    "traces": { "enabled": true, "head_sampling_rate": 1 }
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "RUN", "class_name": "RunObject" },
+      { "name": "WORKSPACE", "class_name": "WorkspaceObject", "script_name": "prism-api" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RunObject"] }],
+  "analytics_engine_datasets": [{ "binding": "METRICS", "dataset": "prism_metrics" }],
+  "vars": {
+    "ENVIRONMENT": "production",
+    "LOG_LEVEL": "info",
+    "SIM_TOKEN_DELAY_MS": "30",
+    "RUN_STALL_MS": "60000",
+    "RUN_MAX_MS": "600000"
+  }
+}

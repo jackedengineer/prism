@@ -13,10 +13,11 @@
   "durable_objects": {
     "bindings": [
       { "name": "WORKSPACE", "class_name": "WorkspaceObject" },
-      { "name": "RUN", "class_name": "RunObject" }
+      // Answers run in their own Worker (apps/runner), so an API deploy never restarts one.
+      { "name": "RUN", "class_name": "RunObject", "script_name": "prism-runner" }
     ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["WorkspaceObject", "RunObject"] }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["WorkspaceObject"] }],
   "analytics_engine_datasets": [{ "binding": "METRICS", "dataset": "prism_metrics" }],
   "vars": {
     // Safe defaults for a deploy. Local development overrides these in .dev.vars.

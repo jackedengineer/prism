@@ -8,7 +8,7 @@ Architecture decisions D2 and D3 put each workspace and each answer in its own D
 
 ## Decisions
 
-1. **Run object lives in `apps/api` for now.** D3 deploys it separately so app releases can't restart running answers. Until there are releases to protect, one Worker keeps local development and tests simple. The Run code has its own module, binding and class, so moving it to `apps/runner` changes only Wrangler config: a `script_name` on the `RUN` binding and a new Worker. Do this before the first production deployment.
+1. **Run object lives in `apps/api` for now.** D3 deploys it separately so app releases can't restart running answers. Until there are releases to protect, one Worker keeps local development and tests simple. The Run code has its own module, binding and class, so moving it to `apps/runner` changes only Wrangler config: a `script_name` on the `RUN` binding and a new Worker. Do this before the first production deployment. **Done before the first staging deploy:** `apps/runner` hosts the class, `RUN` carries `script_name: "prism-runner"`, and the runner reaches workspaces with `script_name: "prism-api"`. Local development runs both with `wrangler dev -c wrangler.jsonc -c ../runner/wrangler.jsonc`. Unit tests still run both classes in one Worker (`apps/api/test/worker.ts`) so a whole answer can be followed in one process.
 
 2. **Every 50 ms batch of text is saved, not every 250 ms.** The architecture saves every 250 ms to limit write cost. Saving each batch means an event never reaches a device before it is stored, so offsets can't be reused after a crash and a resuming device never sees text twice. A 30-second answer writes about 600 rows; at expected usage the cost is negligible. Revisit if write cost shows up in the bill.
 

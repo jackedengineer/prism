@@ -1,0 +1,17 @@
+{
+  "name": "@prism/runner",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@prism/api": "workspace:*",
+    "@sentry/cloudflare": "11.28.0"
+  },
+  "devDependencies": {
+    "wrangler": "4.175.0"
+  }
+}

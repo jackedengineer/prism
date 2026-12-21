@@ -1,0 +1,4 @@
+# Copy to .dev.vars for local development. Never commit real values.
+# SENTRY_DSN=
+ENVIRONMENT=development
+LOG_LEVEL=debug

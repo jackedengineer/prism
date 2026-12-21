@@ -34,7 +34,9 @@ jobs:
       - name: Build the web app within its size budget
         run: pnpm -F @prism/web build
       - name: Local settings for wrangler dev
-        run: cp apps/api/.dev.vars.example apps/api/.dev.vars
+        run: |
+          cp apps/api/.dev.vars.example apps/api/.dev.vars
+          cp apps/runner/.dev.vars.example apps/runner/.dev.vars
       - name: End-to-end against wrangler dev
         run: pnpm -F @prism/testing test:e2e
       - name: Web app in a browser against wrangler dev (Playwright, axe)
