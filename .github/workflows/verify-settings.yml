@@ -1,6 +1,7 @@
 # Checks that the deploy and error-reporting settings in GitHub are present and work, without
 # printing any of them. Run it after changing a secret or variable (Actions → Verify settings →
-# Run workflow). It sends one test event to each Sentry project, marked "Prism settings check".
+# Run workflow). Settings that aren't secret (account id, web DSN, organisation) may be saved
+# as variables or as secrets. It sends one test event to each Sentry project, marked "Prism settings check".
 name: Verify settings
 
 on:
@@ -18,21 +19,23 @@ jobs:
     timeout-minutes: 5
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
       SENTRY_DSN_API: ${{ secrets.SENTRY_DSN_API }}
-      VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN }}
+      VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN || secrets.VITE_SENTRY_DSN }}
       SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-      SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+      SENTRY_ORG: ${{ vars.SENTRY_ORG || secrets.SENTRY_ORG }}
     steps:
       - name: Every setting is present
         run: |
           missing=0
           for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID SENTRY_DSN_API VITE_SENTRY_DSN SENTRY_AUTH_TOKEN SENTRY_ORG; do
-            if [ -z "${!name}" ]; then echo "::error::$name is not set (or is a secret where a variable is expected, or the other way round)"; missing=1; else echo "ok: $name is set"; fi
+            if [ -z "${!name}" ]; then echo "::error::$name is not set"; missing=1; else echo "ok: $name is set"; fi
           done
           exit $missing
 
+      # Each check runs even when another failed, so one run shows every problem.
       - name: Cloudflare token is active and can manage Workers in the account
+        if: always()
         run: |
           set -u
           ok() { jq -e '.success == true' >/dev/null; }
@@ -54,6 +57,7 @@ jobs:
           fi
 
       - name: Sentry auth token can reach the organisation and its releases
+        if: always()
         run: |
           set -u
           found=""
@@ -71,6 +75,7 @@ jobs:
           echo "ok: token can manage releases"
 
       - name: Both Sentry projects accept an event
+        if: always()
         run: |
           set -u
           for name in SENTRY_DSN_API VITE_SENTRY_DSN; do
