@@ -1,0 +1,91 @@
+/* The drawn phone around a screen: frame, status bar, home indicator, keyboard picture.
+   None of this ships. Sizes are the real device sizes in points. */
+:root {
+  --phone-w: 393px; --phone-h: 852px; --inset-top: 59px; --inset-bottom: 34px; --keys-h: 302px;
+  --bench: #e4e5e1; --bench-text: #1b1b18; --bench-muted: #55564f; --bench-line: #c9cac4; --bench-raised: #f7f7f4;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bench: #0c0d0b; --bench-text: #f0efe9; --bench-muted: #abaaa2; --bench-line: #34352f; --bench-raised: #1c1d1a; }
+}
+[data-size="412"] { --phone-w: 412px; --phone-h: 915px; --inset-top: 40px; --inset-bottom: 24px; --keys-h: 290px; }
+[data-size="360"] { --phone-w: 360px; --phone-h: 800px; --inset-top: 32px; --inset-bottom: 24px; --keys-h: 264px; }
+.device { width: calc(var(--phone-w) + 16px); padding: 8px; border-radius: 52px; background: #26272400; box-shadow: 0 0 0 1px var(--bench-line); background: var(--bench-raised); flex: none; }
+[data-size="412"] .device, [data-size="360"] .device, .device[data-size="412"], .device[data-size="360"] { border-radius: 40px; }
+.device > .screen { width: var(--phone-w); height: var(--phone-h); border-radius: 44px; }
+[data-size="412"] .device > .screen, [data-size="360"] .device > .screen, .device[data-size="412"] > .screen, .device[data-size="360"] > .screen { border-radius: 32px; }
+.device .statusbar { display: flex; flex: none; height: var(--inset-top); align-items: center; justify-content: space-between; padding: 0 28px 0 36px; font-size: 16px; line-height: 20px; font-weight: 600; position: relative; z-index: 5; }
+.device .statusbar svg { width: 64px; height: 14px; }
+.statusbar .island { position: absolute; left: 50%; top: 11px; width: 122px; height: 36px; margin-left: -61px; border-radius: 18px; background: #000; }
+.statusbar .lens { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px; border-radius: 50%; background: #000; }
+[data-os="android"] .statusbar { padding: 0 20px 0 24px; font-size: 14px; }
+.homebar { flex: none; height: 0; background: var(--page); position: relative; z-index: 5; }
+.device .homebar { height: var(--inset-bottom); display: grid; place-items: end center; padding-bottom: 8px; }
+.device .homebar::after { content: ""; width: 140px; height: 5px; border-radius: 3px; background: var(--text); }
+[data-os="android"] .homebar::after { width: 108px; height: 4px; }
+.device .homebar.on-sheet { position: absolute; inset: auto 0 0; background: none; z-index: 30; }
+.device .sheet { padding-bottom: var(--inset-bottom); }
+.keyboard { flex: none; height: var(--keys-h); background: var(--surface-strong); padding: 8px 4px 0; display: flex; flex-direction: column; gap: 11px; font-size: 22px; user-select: none; -webkit-user-select: none; position: relative; z-index: 5; }
+.k-row { display: flex; gap: 6px; justify-content: center; }
+.k-row:nth-child(2) { padding: 0 18px; }
+.k-row i { flex: 1; height: 42px; display: grid; place-items: center; font-style: normal; border-radius: 5px; background: var(--raised); color: var(--text); }
+.k-row .k-fn { flex: 1.5; font-size: 16px; background: none; }
+.k-row .k-wide { flex: 2; }
+.k-row .k-space { flex: 5; font-size: 16px; }
+[data-size="360"] .k-row i { height: 38px; }
+.keyboard + .homebar { background: var(--surface-strong); }
+
+/* Android's keyboard picture: a strip of suggestions, rounder keys, a round action key. */
+.keyboard.is-android { padding-top: 0; gap: 8px; }
+.k-strip { display: flex; height: 38px; align-items: center; font-size: 15px; }
+.k-strip span { flex: 1; text-align: center; }
+.k-strip span + span { border-inline-start: 1px solid var(--line); }
+.keyboard.is-android .k-row i { height: 44px; border-radius: 8px; }
+.keyboard.is-android .k-fn { background: var(--line); border-radius: 22px; font-size: 14px; }
+.keyboard.is-android .k-go { background: var(--text); color: var(--page); }
+.keyboard.is-android .k-space { font-size: 13px; }
+[data-size="360"] .keyboard.is-android .k-row i { height: 39px; }
+
+/* Keyboard inside or over a sheet */
+.device .sheet.has-keys { padding-bottom: 0; max-height: 95%; }
+.device .sheet.has-keys .keyboard { height: calc(var(--keys-h) + var(--inset-bottom)); }
+.device .sheet.is-tall.has-keys { height: 95%; }
+.keyboard.is-over { position: absolute; inset: auto 0 0; z-index: 22; height: calc(var(--keys-h) + var(--inset-bottom)); }
+.device .has-keys > .share-sheet { bottom: calc(var(--keys-h) + var(--inset-bottom)); padding-bottom: 0; }
+
+/* Three-button navigation */
+[data-nav="buttons"] { --inset-bottom: 48px; }
+.device [data-nav="buttons"] .homebar { padding: 0; place-items: center; }
+[data-nav="buttons"] .homebar::after { display: none; }
+.homebar svg { width: 240px; height: 24px; }
+
+/* The phone's own lock screen and question box, and another company's app. Pictures only. */
+.lock { flex: 1; display: flex; flex-direction: column; background: #39443f; color: #fff; margin-top: calc(var(--inset-top) * -1); padding: calc(var(--inset-top) + 28px) 14px 0; }
+.lock-time { text-align: center; display: grid; font-size: 18px; line-height: 24px; font-weight: 500; }
+.lock-time strong { font-size: 84px; line-height: 92px; font-weight: 600; letter-spacing: -0.02em; }
+.pushes { margin-top: auto; padding-bottom: 92px; display: grid; gap: 8px; }
+.push { display: grid; gap: 1px; width: 100%; padding: 12px 14px 13px; border-radius: 20px; background: #f4f4f1; color: #1b1b18; font-size: calc(15px * var(--text-scale)); line-height: calc(20px * var(--text-scale)); }
+.push-app { display: flex; align-items: center; gap: 7px; font-size: calc(13px * var(--text-scale)); color: #55564f; }
+.push-app time { margin-inline-start: auto; }
+.push-icon { width: 20px; height: 20px; border-radius: 5px; background: #ffc629; box-shadow: inset 0 0 0 1px rgba(27, 27, 24, 0.2); }
+.push strong { font-weight: 600; }
+.lock[data-os="android"] .lock-time { text-align: start; padding-inline-start: 14px; }
+.lock[data-os="android"] .lock-time strong { font-size: 72px; line-height: 80px; font-weight: 500; }
+.lock[data-os="android"] .pushes { margin-top: 28px; padding: 0; gap: 2px; }
+.lock[data-os="android"] .push { border-radius: 6px; padding: 14px 16px 16px; }
+.lock[data-os="android"] .push:first-child { border-top-left-radius: 24px; border-top-right-radius: 24px; }
+.lock[data-os="android"] .push:last-child { border-bottom-left-radius: 24px; border-bottom-right-radius: 24px; }
+.lock + .homebar { display: none; }
+.screen:has(> .lock) > .statusbar { color: #fff; }
+.sysbox { position: absolute; z-index: 42; inset-inline: calc(50% - 137px); top: 34%; width: 274px; padding: 20px 16px 16px; border-radius: 28px; background: var(--raised); color: var(--text); text-align: center; font-size: 15px; line-height: 20px; box-shadow: var(--shadow-raised); }
+.sysbox p + p { margin-top: 4px; font-size: 13px; line-height: 18px; }
+.sysbox > div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 18px; }
+.sysbox button { min-height: 46px; border-radius: 23px; background: var(--surface-strong); text-align: center; font-weight: 600; }
+.sysbox.is-android { inset-inline: 40px; width: auto; padding: 24px 24px 20px; font-size: 17px; line-height: 24px; display: grid; gap: 4px; justify-items: center; }
+.sysbox.is-android .icon { margin-bottom: 8px; }
+.sysbox.is-android p { margin-bottom: 14px; }
+.sysbox.is-android button { width: 100%; min-height: 52px; border-radius: 12px; }
+.host { flex: 1; background: #d9dad5; color: #2b2c28; display: flex; flex-direction: column; }
+.host-bar { height: 48px; display: grid; place-items: center; font-size: 15px; font-weight: 600; background: #cfd0ca; }
+.host-page { margin: 14px 18px; padding: 26px 22px; background: #fff; flex: 1; font-size: 14px; line-height: 22px; }
+.host-page h4 { font-size: 20px; line-height: 26px; margin-bottom: 12px; }
+.host-page p + p { margin-top: 10px; }

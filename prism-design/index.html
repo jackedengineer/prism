@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Prism design review</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600;700&family=Spline+Sans+Mono:wght@400;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="tokens.css?v=69">
+<link rel="stylesheet" href="prism.css?v=69">
+<link rel="stylesheet" href="flows.css?v=69">
+<link rel="stylesheet" href="android.css?v=69">
+<link rel="stylesheet" href="frame.css?v=69">
+<link rel="stylesheet" href="review.css?v=69">
+</head>
+<body class="review">
+<header class="rv-top">
+  <h1>Prism screens</h1>
+  <nav class="rv-pages" aria-label="Pages"><a href="prototype.html">Prototype</a><a href="web.html">Web</a><a href="directions.html">Directions, closed</a></nav>
+  <div class="rv-tools" role="group" aria-label="How screens are shown">
+    <label>Phone <select id="size"><option value="393">iPhone, 393</option><option value="412">Android, 412</option><option value="360">Small Android, 360</option></select></label>
+    <label>Theme <select id="theme"><option value="both">Light and dark</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+    <label>Text <select id="text"><option value="1">100%</option><option value="1.3">130%</option><option value="2">200%</option></select></label>
+  </div>
+</header>
+<div class="rv-body">
+  <details class="rv-index" open><summary>All screens</summary><nav id="index" aria-label="Screens"></nav></details>
+  <main id="main">
+    <section class="rv-intro">
+      <h2>Second batch</h2>
+      <p>Choosing a model, searching, the first run, and everything that explains an answer: its cost, its sources, what the model was given. Then the same screens on Android, and the core screens from the first batch with their fixes.</p>
+      <p class="rv-muted">Select a screen’s name to open it alone. Every screen scrolls.</p>
+      <h3>On the web</h3>
+      <ul class="rv-links">
+        <li><a href="web.html">Thread</a></li><li><a href="web.html?view=new">New thread</a></li><li><a href="web.html?view=compare">Compare</a></li><li><a href="web.html?view=compare&amp;state=uneven&amp;fail=1">Compare, one failed</a></li><li><a href="web.html?picker=1">Model picker</a></li><li><a href="web.html?cmd=1">Search and commands</a></li><li><a href="web.html?cmd=finance">Search results</a></li><li><a href="web.html?receipt=1">Receipt</a></li><li><a href="web.html?panel=saw">What the model saw</a></li><li><a href="web.html?panel=source">Source</a></li><li><a href="web.html?panel=output">Output</a></li><li><a href="web.html?panel=output&amp;doc=change">Output, a change</a></li><li><a href="web.html?report=2">Report</a></li><li><a href="web.html?select=1">Choosing several threads</a></li>
+      </ul>
+    </section>
+  </main>
+</div>
+<script src="prism.js?v=69"></script>
+<script src="flows.js?v=69"></script>
+<script src="screens.js?v=69"></script>
+<script src="screens-flows.js?v=69"></script>
+<script src="review.js?v=69"></script>
+</body>
+</html>

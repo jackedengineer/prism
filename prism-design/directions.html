@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Prism: two directions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600;700&family=Sofia+Sans:wght@400;600;700&family=Sofia+Sans+Extra+Condensed:wght@700;800&display=swap">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="prism.css">
+<link rel="stylesheet" href="frame.css">
+<link rel="stylesheet" href="review.css">
+<link rel="stylesheet" href="direction-b.css">
+<style>
+  main.dirs { padding: 40px 24px 120px; max-width: 1760px; margin: 0 auto; }
+  .dirs > header { max-width: 720px; margin-bottom: 56px; }
+  .dirs > header h1 { font-size: 34px; line-height: 40px; font-weight: 700; text-wrap: balance; }
+  .dir > h2, .verdict > h2 { font-size: 26px; line-height: 32px; font-weight: 700; }
+  .dir > p { min-height: 130px; }
+  .dirs > header p, .dir > p { margin-top: 12px; max-width: 640px; font-size: 17px; line-height: 26px; }
+  .dir-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 409px), 1fr)); gap: 64px 32px; align-items: start; }
+  .dir figure { margin-top: 28px; }
+  .dir .rv-pair { gap: 16px; }
+  .dir figcaption { font-weight: 600; margin-bottom: 10px; }
+  .verdict { margin-top: 72px; max-width: 860px; overflow-x: auto; }
+  .verdict table { border-collapse: collapse; width: 100%; margin-top: 16px; min-width: 620px; }
+  .verdict th, .verdict td { text-align: start; vertical-align: top; padding: 12px 20px 12px 0; border-top: 1px solid var(--bench-line); font-weight: 400; }
+  .verdict tr > :first-child { font-weight: 600; width: 22%; }
+  .verdict thead th { font-weight: 600; border: 0; }
+  @media (max-width: 460px) { main.dirs { padding-inline: 0; } .dirs > header, .dir > p, .dir > h2, .dir figcaption, .verdict { padding-inline: 16px; } }
+</style>
+</head>
+<body class="review">
+<header class="rv-top"><h1>Prism, two directions</h1><nav class="rv-pages" aria-label="Pages"><a href="index.html">Core screens</a><a href="prototype.html">Prototype</a><a href="web.html">Web</a></nav></header>
+<main class="dirs">
+  <header>
+    <h1>Draw who agrees, or show how the vote falls</h1>
+    <p>Both directions use the same content and answer the same question: how do three answers become one decision on a phone? <strong>I recommend A, Strands.</strong> It treats a disagreement as a map of who stands together. B treats it as a score, which is bolder and easier to misread.</p>
+  </header>
+  <div class="dir-grid">
+    <section class="dir" id="a">
+      <h2>A. Strands, recommended</h2>
+      <p>One line per answer. Lines that leave together agree; lines that part don’t. Large position words carry the first read, quotes carry the second. Set in Commissioner, a humanist sans with open shapes. White page, ink text, a yellow marker for what you choose and a blue pencil for what differs.</p>
+      <div data-dir="a"></div>
+    </section>
+    <section class="dir" id="b">
+      <h2>B. The cut</h2>
+      <p>Each topic is a full-width band sliced in proportion to who holds which position. Answers open like a headline, and money runs down one right-hand column. Set in Sofia Sans with its Extra Condensed cut. Square corners, edge-to-edge bands, cool paper and deep teal.</p>
+      <div data-dir="b"></div>
+    </section>
+  </div>
+  <section class="verdict">
+    <h2>Why A</h2>
+    <table>
+      <thead><tr><th></th><th>A. Strands</th><th>B. The cut</th></tr></thead>
+      <tbody>
+        <tr><th>What it says</th><td>Who stands with whom. Every strand has the same weight.</td><td>How many. Two against one looks like a win, and two models can share one mistake.</td></tr>
+        <tr><th>Three positions, four answers</th><td>Adds a row. Words stay 26 px.</td><td>Columns fall below 100 px, so words shrink or wrap.</td></tr>
+        <tr><th>Text at 200%</th><td>Rows grow downward.</td><td>The bands have to be abandoned and stacked.</td></tr>
+        <tr><th>Elsewhere in the app</th><td>The same drawing marks branches, states in the Compare row, and where each point of a combined answer came from.</td><td>Works only on Differences.</td></tr>
+        <tr><th>Reading for an hour</th><td>The answer’s first line leads, then gets out of the way.</td><td>The headline is loud on the fortieth answer of the day.</td></tr>
+        <tr><th>Where B wins</th><td>Quieter from across a room. It needs its drawing to be seen.</td><td>Unmistakable at any size. Its fixed money column is worth testing in Usage.</td></tr>
+      </tbody>
+    </table>
+  </section>
+</main>
+<script src="prism.js"></script>
+<script src="screens.js"></script>
+<script>
+(function () {
+  const P = Prism, S = Screens, ic = P.icon;
+  const bThread = `<div class="b-bar"><span class="b-ic">${ic('back')}</span><strong>Usage-based vs seat pricing</strong><span class="b-ic">${ic('more')}</span></div>
+    <div class="scroll"><div class="b-q"><p>${P.USER_TEXT}</p><p>interviews.pdf <span>22 pages</span></p></div>
+    <div class="b-a"><p class="b-lead">Charge by usage, with a monthly minimum.</p><ul><li>Nine of twelve people described their use as “bursty”. Seat pricing would make quiet months feel wasted.&nbsp;<sup>1</sup></li><li>Three finance leads said an unpredictable bill would stop the purchase. A minimum plus a cap addresses that.&nbsp;<sup>2</sup></li><li>Nobody mentioned seats until asked.&nbsp;<sup>3</sup></li></ul><p>The weak spot: all twelve are small companies. Check with two larger ones before you publish prices.</p></div>
+    <div class="b-foot">Sonnet 5.5, 22-page source<b>$0.03</b></div><div class="b-acts"><span>Copy</span><span>Compare</span><span>More</span></div></div>
+    <div class="b-dock"><p>Reply</p><div class="b-row"><span>${ic('plus')}</span><span>Auto</span><i></i><span>${ic('mic')}</span><span class="b-send">${ic('send')}</span></div></div><div class="homebar"></div>`;
+  const bDiff = `<div class="b-bar"><span class="b-ic">${ic('back')}</span><strong>3 answers</strong><span class="b-ic">${ic('more')}</span></div>
+    <div class="scroll"><h2 class="b-title">They differ on two things</h2>
+    <section class="b-topic"><h3>Seats or usage first?</h3><div class="b-cut"><div class="b-side1" style="flex:2"><strong>Usage</strong><small>Sonnet, Sol</small></div><div class="b-side2" style="flex:1"><strong>Seats</strong><small>Carbon</small></div></div>
+    <p class="b-quote"><span><b>Sonnet</b> “Seat pricing would make quiet months feel wasted”</span></p><p class="b-quote"><span><b>Sol</b> “any fixed charge will feel unfair”</span></p><p class="b-quote is-2"><span><b>Carbon</b> “easy to budget and easy to explain”</span></p></section>
+    <section class="b-topic"><h3>Set a minimum?</h3><div class="b-cut"><div class="b-side1" style="flex:1"><strong>Yes</strong><small>Sonnet</small></div><div class="b-side2" style="flex:1"><strong>No</strong><small>Sol</small></div><div class="b-none" style="flex:1"><small></small><small>Carbon doesn’t discuss it</small></div></div>
+    <p class="b-quote"><span><b>Sonnet</b> “A minimum plus a cap addresses that”</span></p><p class="b-quote is-2"><span><b>Sol</b> “another thing to explain”</span></p></section>
+    <section class="b-topic" style="padding-bottom:24px"><h3>They agree</h3><p class="b-quote"><span>People’s use is bursty</span></p><p class="b-quote"><span>Finance leads fear surprise bills</span></p></section></div>
+    <div class="b-dock"><div class="b-tabs"><span class="is-on">Differences<small>2 topics</small></span><span>Sonnet<small>$0.03</small></span><span>Sol<small>$0.04</small></span><span>Carbon<small>$0.03</small></span></div><div class="b-go">Combine with Sonnet 5.5<b>$0.04</b></div></div><div class="homebar" style="background:var(--b-act)"></div>`;
+  function put(box, title, make) {
+    const f = document.createElement('figure'); f.innerHTML = `<figcaption>${title}</figcaption><div class="rv-pair"></div>`;
+    for (const t of ['light', 'dark']) { const d = document.createElement('div'); d.className = 'device'; d.dataset.size = 393; d.append(make(t)); f.lastChild.append(d); }
+    box.append(f);
+    f.querySelectorAll('.device').forEach((d) => S.settle(d));
+  }
+  const find = (id) => S.groups.flatMap((g) => g.items).find((s) => s.id === id);
+  const a = document.querySelector('[data-dir="a"]'), b = document.querySelector('[data-dir="b"]');
+  const bMake = (html) => (t) => { const el = document.createElement('div'); el.className = 'screen dir-b'; el.dataset.theme = t; el.dataset.os = 'ios'; el.innerHTML = P.statusbar('ios') + html; return el; };
+  put(a, 'Differences', (t) => S.make(find('diff'), { theme: t }).el);
+  put(a, 'Thread', (t) => S.make(find('thread'), { theme: t }).el);
+  put(b, 'Differences', bMake(bDiff));
+  put(b, 'Thread', bMake(bThread));
+  document.fonts.ready.then(() => document.querySelectorAll('.device').forEach((d) => P.drawStrands(d)));
+})();
+</script>
+</body>
+</html>

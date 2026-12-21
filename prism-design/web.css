@@ -1,0 +1,251 @@
+/* Web layout: sidebar, thread, and a panel that stays closed until asked. Parts come from prism.css. */
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+.skip { position: absolute; inset-inline-start: var(--space-base); top: calc(var(--tap) * -2); z-index: 60; background: var(--text); color: var(--page); padding: var(--space-small) var(--space-base); border-radius: var(--radius-control); }
+.skip:focus { top: var(--space-small); }
+.web { display: flex; height: 100dvh; background: var(--page); color: var(--text); position: relative; overflow: hidden; }
+.main { flex: 1; min-width: 0; height: 100%; }
+.main:focus { outline: none; }
+.scroll { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+
+/* ---------- Sidebar: the same content as Home ---------- */
+.side { width: var(--sidebar-width); flex: none; display: flex; flex-direction: column; border-inline-end: var(--border) solid var(--line); min-height: 0; }
+.web.no-side .side { display: none; }
+.side .bar { padding-inline: var(--space-base) var(--space-small); }
+.side-top { padding: 0 var(--space-small) var(--space-small); display: grid; gap: var(--space-hair); }
+.side-top .text-btn { width: 100%; padding-inline: var(--space-small); color: var(--text); }
+.side-top kbd, .menu kbd, .tip kbd { margin-inline-start: auto; }
+kbd { font: inherit; font-size: var(--type-small-size); color: var(--text-muted); font-weight: var(--weight-regular); }
+.side-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 0 var(--space-base); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.side .home h2 { padding: var(--space-base) var(--space-base) var(--space-tight); }
+.side .row { padding: calc(var(--space-tight) + var(--space-hair)) var(--space-base); min-height: 0; }
+.side .row.is-unread::before { inset-inline-start: calc(var(--space-tight) + 1px); top: calc(var(--space-tight) + var(--space-hair) + var(--type-ui-line) / 2 - var(--space-tight)); }
+.side .row-title { line-height: var(--type-ui-line); }
+.side .continue { margin: 0 var(--space-small); padding: var(--space-small); width: calc(100% - var(--space-base)); }
+.side .continue .icon { display: none; }
+.side .row.is-current { background: var(--surface); }
+.side .row.is-current .row-title { font-weight: var(--weight-strong); }
+.side .projects { grid-template-columns: 1fr; padding: 0 var(--space-small); }
+.side .project { min-height: var(--tap); }
+.side-foot { border-top: var(--border) solid var(--line); padding: var(--space-tight) var(--space-small); display: flex; align-items: center; }
+.side-foot .balance { flex: 1; display: flex; align-items: center; justify-content: space-between; padding-inline: var(--space-small); }
+.side-top .switch { width: 100%; color: var(--text); }
+.side-top .switch i { margin-inline-start: auto; }
+.side-top .is-here { background: var(--surface); }
+.side .home-head { padding-inline-end: var(--space-tight); align-items: baseline; }
+.side .home-head h2 { flex: 1; }
+.side .home-head .text-btn { min-height: var(--tap); color: var(--text); }
+.side .bar.is-editing { padding-inline: var(--space-base) var(--space-tight); }
+.side .bar.is-editing .edit-count { text-align: start; }
+.side .bar.is-editing .text-btn { padding-inline: var(--space-small); }
+.side-foot .edit-actions { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 0; }
+.side-foot .edit-actions button { min-width: 0; padding-inline: 0; }
+.side .row[role="checkbox"] { align-items: flex-start; }
+.side-top .switch .icon { color: var(--text-soft); }
+
+/* ---------- Thread ---------- */
+.main .bar { padding-inline: var(--space-small) var(--space-base); }
+.main .thread { padding: var(--space-small) 0 var(--space-section); }
+.main .answer { width: min(var(--measure), 100% - var(--space-page) * 2); margin-inline: auto; padding: 0; position: relative; }
+.main .you { margin-inline-start: max(var(--space-turn), calc((100% - var(--measure)) / 2 + var(--space-section))); padding-inline-end: max(var(--space-page), calc((100% - var(--measure)) / 2)); }
+.main .you p { max-width: var(--measure); }
+.main .turn-last { min-height: var(--turn-min, 0); }
+.main .dock { padding: 0 var(--space-base) var(--space-base); }
+.main .dock > .composer, .main .dock > .findbar { width: min(var(--measure) + var(--space-block), 100%); margin-inline: auto; }
+.main .dock .latest { inset-inline-end: 50%; transform: translateX(50%); }
+.main .receipt { max-width: 100%; }
+.is-large .actions { flex-wrap: wrap; }
+
+/* A selected message: a frame in ink, with the keys that work on it. */
+.is-selected::before { content: ""; position: absolute; inset: calc(var(--space-medium) * -1) calc(var(--space-base) * -1); border: var(--space-hair) solid var(--focus); border-radius: var(--radius-field); pointer-events: none; }
+.is-selected:focus-visible { outline: none; } /* the selection box is the focus ring */
+.you.is-selected { position: relative; }
+.you.is-selected::before { inset: calc(var(--space-hair) * -1) calc(var(--space-section) * -1) calc(var(--space-hair) * -1) calc(var(--space-hair) * -1); }
+.keys { display: none; gap: var(--space-base); margin-inline-start: auto; font-size: var(--type-small-size); line-height: var(--type-small-line); color: var(--text-muted); }
+.is-selected .keys { display: flex; }
+.keys b { font-weight: var(--weight-strong); color: var(--text); margin-inline-end: 0.3em; }
+
+/* Tooltips: the name and its key. They wait, then the next one is instant. */
+.tip { position: fixed; z-index: 50; pointer-events: none; display: flex; gap: var(--space-small); background: var(--text); color: var(--page); border-radius: var(--radius-mark); padding: var(--space-tight) var(--space-small); font-size: var(--type-small-size); line-height: var(--type-small-line); font-weight: var(--weight-medium); white-space: nowrap; }
+.tip kbd { color: inherit; opacity: 0.8; }
+
+/* ---------- Side panel ---------- */
+.panel { width: var(--panel-width); flex: none; border-inline-start: var(--border) solid var(--line); display: flex; flex-direction: column; background: var(--page); min-height: 0; }
+.panel .sheet-head { padding: var(--space-small) var(--space-small) var(--space-small) var(--space-page); min-height: var(--header-height); }
+.panel.is-doc { width: var(--panel-width-wide); }
+.panel-title { flex: 1; min-width: 0; }
+.panel-title h2 { font-size: var(--type-heading-size); line-height: var(--type-heading-line); overflow-wrap: anywhere; }
+.panel-title h2:focus { outline: none; }
+.panel-title p { font-size: var(--type-meta-size); line-height: var(--type-meta-line); color: var(--text-muted); }
+.panel-top { padding: 0 var(--space-page) var(--space-small); border-bottom: var(--border) solid var(--line); }
+.panel-top.is-tools { padding: 0 var(--space-small); }
+.panel-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--space-page) var(--space-section); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.panel-body > .pages, .panel-body > .doc { padding-inline: 0; }
+.panel-foot { padding: var(--space-small) var(--space-base) var(--space-base); border-top: var(--border) solid var(--line); }
+.panel-foot > .btn-main { width: 100%; }
+.panel-foot .composer { padding: 0; }
+.panel:has(.saw) .panel-body { padding-top: var(--space-small); }
+.sel-ask { position: absolute; z-index: 45; background: var(--text); color: var(--page); border-color: var(--text); box-shadow: var(--shadow-raised); }
+.panel-scrim { display: none; }
+/* Columns never get narrower than 360, so in Compare the panel floats over them. */
+.in-compare .panel { position: absolute; inset-block: 0; inset-inline-end: 0; z-index: 31; box-shadow: var(--shadow-raised); background: var(--raised); }
+/* Between 1100 and 1280 a document and a thread can't both be read, so the document floats. */
+@media (max-width: 80em) { .panel.is-doc { position: absolute; inset-block: 0; inset-inline-end: 0; z-index: 31; box-shadow: var(--shadow-raised); background: var(--raised); } .panel.is-doc ~ .panel-scrim { display: block; position: absolute; inset: 0; z-index: 30; background: var(--scrim); } }
+/* Widths are in em, so larger browser text changes the layout too. 68.6875em is 1099, 47.4375em is 759. */
+@media (max-width: 68.6875em) {
+  .panel, .panel.is-doc { position: absolute; inset-block: 0; inset-inline-end: 0; z-index: 31; max-width: 100%; box-shadow: var(--shadow-raised); background: var(--raised); }
+  .panel-scrim { display: block; position: absolute; inset: 0; z-index: 30; background: var(--scrim); }
+}
+
+/* ---------- Compare, side by side. Each answer is a column and each column has its strand. ---------- */
+.cmp { --lane: calc(var(--space-page) + var(--space-hair)); position: relative; padding-inline: var(--space-base) 0; }
+.cmp-row { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+.cmp-heads { position: sticky; top: 0; z-index: 5; background: var(--page); }
+.cmp-heads.is-scrolled { box-shadow: 0 var(--border) 0 var(--line); }
+.col { min-width: 0; padding-inline: var(--lane) var(--space-page); position: relative; }
+.col-head { display: flex; align-items: center; gap: var(--space-small); min-height: calc(var(--control-height) + var(--space-medium)); }
+.col-head > button:first-of-type { flex: 1; min-width: 0; text-align: start; border-radius: var(--radius-control); min-height: var(--tap); }
+.col-name { display: inline-flex; align-items: center; gap: var(--space-small); max-width: 100%; font-size: var(--type-ui-size); line-height: var(--type-ui-line); font-weight: var(--weight-strong); white-space: nowrap; }
+.col-sub { display: block; font-size: var(--type-small-size); line-height: var(--type-small-line); color: var(--text-muted); }
+.col-sub.is-position { color: var(--text); font-weight: var(--weight-strong); }
+.col-head [aria-checked="true"] .col-name { background: var(--accent); color: var(--on-accent); box-shadow: 0 0 0 var(--space-hair) var(--accent), calc(var(--space-tight) * -1) 0 0 var(--space-hair) var(--accent), var(--space-tight) 0 0 var(--space-hair) var(--accent); border-radius: var(--space-hair); font-weight: var(--weight-heavy); }
+.col-head [aria-checked="true"] .mark .bar-on { fill: var(--on-accent); }
+.col-head [aria-checked="true"] .mark .bar-off { fill: var(--on-accent); opacity: 0.5; }
+.col.is-failed .col-sub { color: var(--danger); font-weight: var(--weight-strong); }
+.warp { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: var(--strand); stroke-width: var(--strand-width); pointer-events: none; overflow: visible; }
+.warp .is-none { stroke-dasharray: 5 6; }
+.warp .is-waiting { stroke-dasharray: 2 4; }
+.warp .is-failed { stroke: var(--danger); stroke-dasharray: 14 10; }
+.warp .is-writing { stroke-dasharray: 26 10; }
+.warp .is-quiet { stroke: var(--strand-quiet); }
+/* The tie passes over a strand it skips: a little page shows on both sides of it. */
+.warp .is-gap { stroke: var(--page); stroke-width: calc(var(--strand-width) * 3.4); }
+.cmp-title { display: flex; align-items: center; gap: var(--space-base); padding: var(--space-small) var(--space-page) var(--space-tight) var(--lane); min-height: calc(var(--control-height) + var(--space-base)); }
+.cmp-title .diff-title { flex: 1; padding: 0; }
+.cmp-title .btn-main { flex: none; padding-inline: var(--space-page); }
+.wtopic { padding-top: var(--space-page); }
+.wtopic .topic-q { margin-inline-start: var(--lane); width: fit-content; max-width: calc(100% / var(--n) - var(--lane) - var(--space-page)); text-wrap: balance; }
+.ties { position: relative; height: calc(var(--space-small) + var(--space-tight) + var(--lanes) * var(--space-medium)); }
+.ties i { position: absolute; inset-inline: 0; height: var(--space-medium); top: calc(var(--space-small) + var(--lane-at) * var(--space-medium)); }
+.wtopic .position-word, .wtopic .position-none { position: relative; padding: var(--space-tight) var(--space-page) 0 0; justify-self: start; margin-inline-start: var(--lane); }
+.wtopic .position-none { font-weight: var(--weight-regular); color: var(--text-muted); font-size: var(--type-body-size); line-height: var(--type-body-line); }
+.wtopic.is-agree { margin-top: var(--space-base); padding-bottom: var(--space-medium); }
+.wtopic.is-agree .topic-q, .wtopic.is-agree .diff-title { margin-inline-start: var(--lane); padding: var(--space-small) 0 0; max-width: none; }
+.wtopic .quote { width: auto; margin-inline: calc(var(--lane) - var(--space-small)) var(--space-medium); align-self: start; }
+.wtopic .quote + .quote { margin-top: 0; }
+.wtopic .agree { padding-inline-start: var(--lane); padding-top: var(--space-tight); max-width: var(--measure); }
+.cmp .add-late { margin-inline-start: var(--lane); width: fit-content; }
+.cmp-foot { padding: var(--space-block) var(--space-page) 0 var(--lane); margin: 0; max-width: calc(100% / var(--n)); }
+.cmp-answers { margin-top: var(--space-section); padding-bottom: var(--space-section); }
+.cmp-wait + .cmp-answers, .cmp-diff:has(.cmp-wait) + .cmp-answers { margin-top: var(--space-small); }
+/* Room to bring any passage to a comfortable height, even in short answers. */
+.cmp:has(.cmp-lock) .cmp-answers { padding-bottom: 30vh; }
+.cmp-answers .compared { padding: 0; }
+.cmp-answers .compared-head { display: none; }
+.cmp-answers .actions { margin-top: var(--space-medium); }
+.cmp-wait { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: var(--space-small); max-width: calc(100% / var(--n)); padding: var(--space-small) var(--space-page) var(--space-small) var(--lane); min-height: calc(var(--control-height) * 2); font-size: var(--type-ui-size); line-height: var(--type-ui-line); color: var(--text-muted); }
+.cmp-wait .btn { margin-inline-start: 0; }
+.col-head button:disabled { opacity: 1; cursor: default; }
+.cmp-lock { display: flex; align-items: center; gap: var(--space-base); padding-inline-start: calc(var(--lane) - var(--space-small)); }
+.cmp-lock .topicbar { margin: 0; border: 0; padding: 0 var(--space-small); gap: var(--space-small); border-radius: var(--radius-control); }
+.cmp-lock strong { font-size: var(--type-ui-size); line-height: var(--type-ui-line); font-weight: var(--weight-strong); }
+.narrow { width: min(var(--measure) + var(--space-turn), 100%); margin-inline: auto; }
+.dock .choose { width: min(var(--measure) + var(--space-block), 100%); margin-inline: auto; }
+
+/* ---------- Things that open in place: picker, receipt, versions, account ---------- */
+.pop { position: absolute; z-index: 40; width: min(var(--panel-width), calc(100% - var(--space-section))); background: var(--raised); border-radius: var(--radius-field); box-shadow: var(--shadow-raised); padding: var(--space-small) 0; display: flex; flex-direction: column; overflow: hidden; }
+.pop:focus, .dialog:focus, .dialog h2:focus, .pop h2:focus { outline: none; }
+.pop-picker, .pop-receipt { width: min(var(--pop-width), calc(100% - var(--space-section))); }
+.pop-small { width: min(calc(var(--panel-width) * 0.75), calc(100% - var(--space-section))); }
+.pop > h2 { font-size: var(--type-heading-size); line-height: var(--type-heading-line); font-weight: var(--weight-strong); padding: var(--space-small) var(--space-base); }
+.pop .sheet-body { padding: 0 var(--space-base) var(--space-small); min-height: 0; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.pk-top { padding: var(--space-tight) var(--space-medium) var(--space-small); display: grid; gap: var(--space-small); border-bottom: var(--border) solid var(--line); min-width: 0; }
+.pk-top .fchips { margin: 0; }
+.pk-foot:not(:empty) { padding: var(--space-medium) var(--space-base) var(--space-small); border-top: var(--border) solid var(--line); display: grid; gap: var(--space-small); }
+.pk-foot.is-pair { grid-template-columns: 1fr 1fr; }
+.pk-foot .btn { width: 100%; margin: 0; }
+.pop .option:focus-visible, .dialog .option:focus-visible { outline-offset: calc(var(--space-hair) * -1); }
+
+/* ---------- Search and every command, in one command box ---------- */
+.shade { position: absolute; inset: 0; z-index: 48; background: var(--scrim); }
+.dialog { position: absolute; z-index: 49; inset-inline: 0; margin-inline: auto; top: min(12vh, calc(var(--space-turn) * 2)); width: min(30rem, calc(100% - var(--space-section))); max-height: min(44rem, 82vh); background: var(--raised); color: var(--text); border-radius: var(--radius-sheet); box-shadow: var(--shadow-raised); display: flex; flex-direction: column; overflow: hidden; }
+.dialog .sheet-head { padding: var(--space-medium) var(--space-small) var(--space-tight) var(--space-page); }
+.dialog .sheet-body { flex: 1; min-height: 0; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.dialog-foot { padding: var(--space-medium) var(--space-page) var(--space-page); display: grid; gap: var(--space-small); border-top: var(--border) solid var(--line); }
+.dialog-foot .btn { width: 100%; margin: 0; }
+.cmd { width: min(var(--dialog-width), calc(100% - var(--space-section))); }
+.cmd-top { padding: var(--space-medium) var(--space-medium) var(--space-small); border-bottom: var(--border) solid var(--line); }
+.cmd .sheet-body { padding: 0 0 var(--space-small); }
+.cmd .dialog-foot { padding: var(--space-small) var(--space-page); }
+.cmd .sheet-body h2 { font-size: var(--type-meta-size); line-height: var(--type-meta-line); font-weight: var(--weight-strong); color: var(--text-muted); padding: var(--space-medium) var(--space-page) var(--space-tight); }
+.cmd .search-start { padding: 0; }
+.cmd .hits .option { padding-inline: var(--space-page); min-height: var(--tap); border-top: 0; font-size: var(--type-ui-size); line-height: var(--type-ui-line); }
+.cmd .hits .option > span { min-width: 0; overflow-wrap: anywhere; }
+.cmd .hits .option .icon { color: var(--text-muted); }
+.cmd .hits .option kbd { margin-inline-start: auto; }
+.cmd .option.is-at, .cmd .hit.is-at { background: var(--surface); box-shadow: inset var(--space-hair) 0 0 var(--text); }
+.cmd .option[role="option"], .cmd .hit { cursor: default; }
+.cmd .none { padding-inline: var(--space-page); }
+.cmd-foot { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-base); font-size: var(--type-meta-size); line-height: var(--type-meta-line); color: var(--text-muted); }
+.cmd-foot .link { font-size: inherit; min-height: var(--tap); color: var(--text); }
+.cmd-foot .link.is-used { font-weight: var(--weight-strong); text-decoration-thickness: var(--space-hair); }
+.cmd-foot .grow { flex: 1; }
+.cmd-keys kbd { color: var(--text); font-weight: var(--weight-strong); }
+.cmd-keys kbd:not(:first-child):not(:nth-child(2)) { margin-inline-start: var(--space-small); }
+
+/* ---------- New thread ---------- */
+.fresh { width: min(var(--measure) + var(--space-block), 100% - var(--space-base) * 2); margin: clamp(var(--space-section), 18vh, calc(var(--space-turn) * 4)) auto var(--space-section); }
+.fresh .composer { padding: 0; }
+.fresh-recent { margin-top: var(--space-section); }
+.fresh-recent h2 { font-size: var(--type-meta-size); line-height: var(--type-meta-line); font-weight: var(--weight-strong); color: var(--text-muted); padding: 0 var(--space-base) var(--space-tight); }
+.fresh-recent .row { border-radius: var(--radius-control); }
+
+/* The prototype talking, never Prism: striped, in the corner, and it says so. */
+.web-bench { position: fixed; z-index: 55; inset-inline-end: var(--space-base); top: var(--space-base); max-width: min(22rem, calc(100% - var(--space-section))); padding: var(--space-small) var(--space-base); border: var(--border-strong) dashed var(--text-muted); background: var(--page); color: var(--text); border-radius: var(--radius-control); font-size: var(--type-meta-size); line-height: var(--type-meta-line); }
+.web-bench b { font-weight: var(--weight-strong); margin-inline-end: 0.4em; }
+mark.found { background: var(--mark); color: inherit; box-shadow: 0 0 0 var(--space-hair) var(--mark); }
+mark.found.is-here { background: var(--accent); color: var(--on-accent); box-shadow: 0 0 0 var(--space-hair) var(--accent); }
+.menu { z-index: 40; }
+.menu-keys button { justify-content: flex-start; }
+.menu-keys button .icon { color: var(--text-soft); }
+.menu-keys .is-danger .icon { color: inherit; }
+.toast-slot { position: absolute; inset-inline: 0; bottom: 100%; display: grid; justify-items: center; }
+.toast-slot .toast { position: static; min-width: min(20rem, 100%); }
+.copied { color: var(--done) !important; }
+.only-phone { display: none; }
+
+/* ---------- Below 760: the phone layout. The sidebar becomes Home. ---------- */
+@media (max-width: 47.4375em) {
+  .only-phone { display: inline-grid; }
+  .only-wide { display: none !important; }
+  .side { position: absolute; inset: 0; z-index: 20; width: 100%; border: 0; background: var(--page); display: none; }
+  .web.at-home .side { display: flex; }
+  .web.no-side .side { display: none; }
+  .web.at-home.no-side .side { display: flex; }
+  .side .row { padding: calc(var(--space-small) + var(--space-hair)) var(--space-page); min-height: var(--tap); }
+  .side .bar, .side-top, .side-foot { padding-inline: var(--space-small); }
+  .side .wordmark { padding-inline-start: var(--space-base); }
+  .side .home h2 { padding-inline: var(--space-page); }
+  .side-top .text-btn, .side-top .switch { padding-inline: var(--space-base); }
+  .side .continue { padding-inline: var(--space-base); }
+  .side-foot .balance { padding-inline-start: var(--space-base); }
+  .side .projects { grid-template-columns: repeat(auto-fill, minmax(min(10.5rem, 100%), 1fr)); }
+  .side kbd { display: none; }
+  .main .you { margin-inline-start: var(--space-turn); padding-inline-end: var(--space-page); }
+  .main .dock { padding: var(--space-tight) var(--space-small) var(--space-small); }
+  .keys, .answer-foot [data-act="saw"] { display: none !important; } /* the same button is in the header */
+  .panel, .panel.is-doc { width: 100%; border: 0; box-shadow: none; background: var(--page); }
+  .fresh { margin-top: var(--space-base); }
+  .dialog { top: var(--space-small); width: calc(100% - var(--space-base)); max-height: calc(100% - var(--space-base)); }
+  .cmd-keys { display: none; }
+}
+@media (pointer: coarse) { .side kbd { display: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  .panel.is-opening { animation: panel-in var(--time-panel) var(--ease-out); }
+  .pop.is-opening, .menu.is-opening { animation: pop-in 150ms var(--ease-out); }
+  .dialog.is-opening { animation: pop-in 180ms var(--ease-out); }
+  .shade { animation: fade-in var(--time-appear) var(--ease-out); }
+  .fade-in { animation: fade-in var(--time-appear) var(--ease-out) both; }
+}
+@keyframes panel-in { from { transform: translateX(var(--space-section)); opacity: 0; } }
+@keyframes pop-in { from { transform: scale(0.96); opacity: 0; } }
+@keyframes fade-in { from { opacity: 0; } }
