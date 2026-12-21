@@ -1,53 +1,56 @@
-# Implementation plan: Step 2, web chat
+# Implementation plan: Staging deploy
 
-Source spec: `docs/02-architecture.md` (D1, D7, §4 web targets, §8, §15 web app) and `docs/03-design-brief.md` (A1–A3, §9, §11–§16). Step 1 is archived in `tasks/archive/`.
+Source spec: `docs/02-architecture.md` (D3, D5, §7 Postgres, §17 security), `docs/04-store-rules.md` (accounts), ADR 0001. Steps 1 and 2 are archived in `tasks/archive/`.
 
 ## Overview
 
-A working web chat on top of the step 1 sync engine, with simulated answers. The browser keeps a full SQLite copy of the workspace in the origin private file system, so threads open instantly, sending echoes in under 50 ms and the app works offline. Answers stream from the Run object and resume after a reload. The visual design is the Strands direction; its files are on the Mac, so the look is one token-and-component layer applied last (task 9), and everything before it is built so that layer can change without touching behaviour.
+A staging copy of Prism that real people can sign in to with Google, on the owner's domain, deployed from GitHub Actions. Answers are still simulated. Accounts live in Neon Postgres through Hyperdrive; workspace data stays in Durable Objects.
 
-## Decisions for this step
+## Decisions (owner, 21 Dec)
 
 | Decision | Why |
 |---|---|
-| React 19 + Vite 8, TanStack Router (code-based routes), TanStack Virtual | Decided 17 Dec. No server rendering: the app is local-first, so the server has nothing useful to render |
-| No TanStack Query for workspace data | Workspace data comes from local SQLite queries that re-run on change. Query is added only when a server-only call needs it |
-| `@sqlite.org/sqlite-wasm` 3.55 in a dedicated worker, `opfs-sahpool` with `preserveOnInitFailure` | Architecture D1. The default deletes the database if it fails to open, which would lose unsent messages |
-| One leader tab holds the database (Web Locks); other tabs send it queries over a BroadcastChannel | `opfs-sahpool` allows one connection per origin. Proved by a two-tab browser test |
-| In-memory database when OPFS is missing (some private windows) | Sync still works; data is reloaded from the server next time. The app says so |
-| Tailwind 4 with our own tokens in `packages/tokens` | Tokens are shared with the phone app later (D7). Provisional neutral values until the Strands files arrive |
-| Markdown: `marked` lexer, finished blocks frozen, only the last block re-parsed, once per frame | Architecture §15. Streaming never re-renders what has already been read |
-| Dev sign-in uses the step 1 `/dev/token` route | Real sign-in is Phase 1. Token handling sits where the real one will |
-| Client telemetry: errors to Sentry (DSN optional); a few allowlisted timings to `POST /v1/telemetry`, written to Analytics Engine | Same rule as the server: ids and timings, never content |
-| Tests: Vitest browser mode on Chromium for the database and components; Playwright for end to end against `wrangler dev` | The database layer only exists in a real browser; mocks would prove nothing |
+| Google sign-in only for staging | Apple needs the paid Apple account; email codes need a sender. Both are added before the store test (store rules: Apple 4.8) |
+| Neon Postgres through Hyperdrive for accounts | Architecture D5. Hyperdrive uses Neon's direct (unpooled) connection string with a dedicated role |
+| Staging on the owner's Cloudflare domain | Same-origin hosting below, and a stable address for the Google client |
+
+## Technical decisions
+
+| Decision | Why |
+|---|---|
+| Web and API on one hostname: the web Worker serves static assets on a Custom Domain; a route `<host>/v1/*` sends API calls to the API Worker (a route beats a Custom Domain on the same hostname) | No CORS, and the session cookie can be `__Host-`, `SameSite=Strict`. Local development mirrors it with a Vite proxy |
+| Short access token (15 min JWT, as now) plus a rotating refresh token | The refresh token is 32 random bytes; only its SHA-256 is stored. Reuse of an old one revokes the session. A 10-second grace covers two tabs refreshing at once; tabs also take a Web Lock around refresh |
+| Web keeps the refresh token in an `HttpOnly` cookie; the phone app (step 3) will send it in the body from secure storage | Script on the page can't read it |
+| Google ID token verified server-side with `jose` against Google's JWKS: `iss`, `aud` (our client IDs), `exp`, and a `nonce` bound to an `HttpOnly` cookie | Binds the token to the browser that asked, so a leaked ID token can't be replayed. Only `sub` identifies the user |
+| Auth POSTs need `X-Prism-Request: 1` and a same-origin `Origin` | Defence against cross-site requests beyond `SameSite` |
+| Development sign-in creates real account rows through the same code (provider `dev`), and only exists when `ENVIRONMENT=development` | Local runs and end-to-end tests exercise the real session code |
+| `pg` (node-postgres), a client per request through Hyperdrive; SQL migrations run from CI with a small runner before deploy | Cloudflare's recommended driver. Tests run against a real local Postgres (CI service container) |
+| Wrangler `env.staging` in each Worker; deployed names `prism-*-staging`, with `script_name` set per environment | Durable Object bindings aren't inherited by environments |
+| Signing out wipes the browser's copy of the workspace; each account has its own local database file | A shared computer never shows the last person's threads |
 
 ## Task list
 
-See `tasks/todo.md` for acceptance criteria and verification per task.
+See `tasks/todo.md`.
 
-1. Web app foundation: Vite, React, router, Tailwind, tokens, bundle budget, CI
-2. `packages/db-web`: SQLite in a worker on OPFS, leader tab, follower proxy, memory fallback
-3. Session and sync wiring: dev sign-in, sync client, live queries, sync status
-4. Home and sidebar: thread list (virtualised), new thread from the composer, routes
-5. Thread: message path, composer, answers streaming with resume and stop, footer, copy
-6. States: offline and waiting to send, failed and stopped answers, rejected changes, empty states
-7. Keyboard and accessibility: shortcuts from brief §15, focus, screen reader announcements, axe
-8. Client telemetry and end-to-end tests: echo and first-word timings, Playwright flows, budgets in CI
-9. Strands look: tokens and components from `design/` (blocked until the files are in the repo)
+1. Accounts database: schema, migrations, local Postgres for development and tests
+2. Sessions: refresh tokens with rotation, sign-out, development sign-in on the real path
+3. Google sign-in on the server
+4. Web: sign-in screen, session through the cookie, sign-out, one local database per account
+5. Hosting: web Worker with static assets, same-origin routing, staging environments
+6. Deploy workflow: migrations, deploy runner, API and web, secrets, source maps, smoke test
 
-Checkpoints after tasks 2, 5 and 8.
+Checkpoints after tasks 3 and 6.
 
 ## Risks
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| Multi-tab handover loses or duplicates a write | High | Writes carry op IDs; follower resends unconfirmed calls to the new leader; two-tab test kills the leader mid-write |
-| OPFS start fails and wipes the database | High | `preserveOnInitFailure: true`, open only while holding the lock, retry with backoff, then fall back to memory without deleting |
-| Streaming re-renders make long answers janky | Medium | Frozen blocks, one parse per frame, virtualised thread; checked by a long-answer test |
-| First-load JavaScript over 250 KB | Medium | SQLite WASM loads in the worker, not the main bundle; budget check fails the build |
-| Design files arrive late | Medium | Behaviour is finished and tested first; task 9 changes tokens and component styles only |
+| The Cloudflare token lacks Hyperdrive or zone permissions | Deploy fails | Settings check tests each permission before the first deploy |
+| Refresh races between tabs revoke a session | People signed out at random | Web Lock around refresh, plus a 10-second grace on the previous token; tested with two tabs |
+| Neon cold starts on the free plan | First sign-in of the day is slow | Measured in the smoke test; acceptable for staging |
+| Migrations run against the wrong database | Data loss | Each environment's URL is its own secret in its own GitHub environment; migrations only add |
 
 ## Open questions
 
-- The `design/` folder from the Mac: upload it to the repo, or share it through Remote Control. Needed for task 9.
-- Cloudflare account and Sentry project, before anything goes online.
+- The domain name for staging (owner said there is one on Cloudflare).
+- Terms and privacy pages: the sign-in line names them, but they don't exist yet. Staging shows the line without links.
