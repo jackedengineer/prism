@@ -239,22 +239,29 @@ describe("thread list", () => {
   });
 });
 
-describe("starting a thread", () => {
-  it("keeps the first message and its answer at hand so the thread can show them before its first read", async () => {
+describe("what this tab just sent", () => {
+  it("is at hand for the thread to show before its read, with the answer it asked for", async () => {
     const { actions } = await device();
     const threadId = await actions.startThread("Show me at once");
-    expect(actions.started(threadId)?.text).toBe("Show me at once");
-    expect(actions.started("another-thread")).toBeUndefined();
-    actions.forgetStarted(threadId);
-    expect(actions.started(threadId)).toBeUndefined();
+    const [first] = actions.sent.of(threadId);
+    expect(first?.text).toBe("Show me at once");
+    expect(first?.runId).toBeDefined();
+    expect(actions.sent.of("another-thread")).toEqual([]);
   });
 
-  it("can stop the new thread's answer before the thread has been read", async () => {
+  it("includes replies, in order", async () => {
+    const { actions, ws } = await device();
+    const threadId = await actions.startThread("First");
+    const view = await threadView(ws.store, threadId);
+    if (!view) throw new Error("no thread");
+    await actions.reply(view, "Second");
+    expect(actions.sent.of(threadId).map((m) => m.text)).toEqual(["First", "Second"]);
+  });
+
+  it("can stop the answer before the thread has been read", async () => {
     const { actions, ws } = await device();
     const threadId = await actions.startThread("Stop me early");
-    const runId = actions.started(threadId)?.runId;
-    expect(runId).toBeDefined();
-    await actions.stop(runId as string);
+    await actions.stop(actions.sent.of(threadId)[0]?.runId as string);
     const stops = (await ws.store.pending()).filter((op) => op.type === "run.stop");
     expect(stops).toHaveLength(1);
   });

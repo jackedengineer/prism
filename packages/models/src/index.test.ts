@@ -16,4 +16,9 @@ describe("models", () => {
     expect(formatCost(20_000)).toBe("$0.02");
     expect(formatCost(1_234_567)).toBe("$1.23");
   });
+
+  it("says 'about' when the cost was counted by us after a stop", () => {
+    expect(formatCost(23_000, { estimated: true })).toBe("about $0.02");
+    expect(formatCost(2_500, { estimated: true })).toBe("under $0.01");
+  });
 });

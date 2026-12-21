@@ -2,6 +2,7 @@ import { DEFAULT_MODEL } from "@prism/models";
 import type { ClientOp } from "@prism/protocol";
 import { uuidv7 } from "uuidv7";
 import type { ThreadView } from "./queries";
+import { type SentMessage, SentMessages } from "./sent";
 import type { Timings } from "./timings";
 import type { Workspace } from "./workspace";
 
@@ -31,33 +32,21 @@ export class Actions {
    * Starts a thread with its first message and asks for an answer. Returns the thread id at
    * once, so the screen can move there while the changes are still being sent.
    */
-  /** The thread this tab started last, until its screen has read it. */
-  private last: StartedThread | null = null;
-
-  /**
-   * A thread's first message and its answer's run if this tab just started it, so the thread
-   * can show the message, and stop the answer, before its first read.
-   */
-  started(threadId: string): StartedThread | undefined {
-    return this.last?.threadId === threadId ? this.last : undefined;
-  }
-
-  forgetStarted(threadId: string): void {
-    if (this.last?.threadId === threadId) this.last = null;
-  }
+  /** What this tab just sent, shown at once while each thread's read catches up. */
+  readonly sent = new SentMessages();
 
   async startThread(text: string, modelId = DEFAULT_MODEL): Promise<string> {
     const threadId = uuidv7();
     const messageId = uuidv7();
     const answer = run(threadId, messageId, modelId);
-    this.timings?.sent(messageId, answer.runId);
-    await this.save(
-      { type: "thread.create", threadId, title: null },
-      message(threadId, messageId, null, text),
-      answer,
-      { type: "draft.delete", threadId: null },
+    await this.sending({ threadId, messageId, runId: answer.runId, text }, () =>
+      this.save(
+        { type: "thread.create", threadId, title: null },
+        message(threadId, messageId, null, text),
+        answer,
+        { type: "draft.delete", threadId: null },
+      ),
     );
-    this.last = { threadId, messageId, text, runId: answer.runId };
     return threadId;
   }
 
@@ -70,11 +59,27 @@ export class Actions {
     const parentId = answered ? answer.answerMessageId : head;
     const messageId = uuidv7();
     const next = run(thread.id, messageId, modelId);
-    this.timings?.sent(messageId, next.runId);
-    await this.save(message(thread.id, messageId, parentId, text), next, {
-      type: "draft.delete",
-      threadId: thread.id,
-    });
+    await this.sending({ threadId: thread.id, messageId, runId: next.runId, text }, () =>
+      this.save(message(thread.id, messageId, parentId, text), next, {
+        type: "draft.delete",
+        threadId: thread.id,
+      }),
+    );
+  }
+
+  /**
+   * Shows a message the moment it is sent, before it is saved or read back, and takes it back
+   * if saving fails (the composer then gets the text back). Starts its timings.
+   */
+  private async sending(m: SentMessage, save: () => Promise<void>): Promise<void> {
+    this.timings?.sent(m.messageId, m.runId);
+    this.sent.add(m);
+    try {
+      await save();
+    } catch (err) {
+      this.sent.remove(m.threadId, m.messageId);
+      throw err;
+    }
   }
 
   /** Asks again for an answer to the same message, for example after a failure. */
@@ -178,13 +183,6 @@ function message(
     type: "message.append",
     message: { id, threadId, parentId, role: "user", parts: [{ type: "text", text }] },
   };
-}
-
-export interface StartedThread {
-  threadId: string;
-  messageId: string;
-  text: string;
-  runId: string;
 }
 
 function run(

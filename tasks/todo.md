@@ -59,10 +59,10 @@ Verify: Playwright keyboard tests and axe. Deps: 5.
 
 ## Task 8: Telemetry and end to end
 - [x] `POST /v1/telemetry` accepts allowlisted timings (echo, first word, app start, web vitals) and writes them to Analytics Engine; rejects anything else
-- [ ] Screens report echo, first word, app start and web vitals through the reporter (built and tested; not wired in yet)
-- [ ] Web errors go to Sentry when a DSN is set, with no message text
+- [x] Screens report echo, first word, app start and web vitals through the reporter 
+- [x] Web errors go to Sentry when a DSN is set, with no message text
 - [x] Playwright against `wrangler dev`: echo under 50 ms; answer streams; reload resumes; two tabs stay in sync and survive closing the leader; offline send goes on reconnect
-- [ ] Runbook covers the web app's signals
+- [x] Runbook covers the web app's signals
 Verify: e2e in CI. Deps: 5–7.
 
 ### Checkpoint C: step 2 done apart from the look; review with you.
@@ -70,8 +70,8 @@ Verify: e2e in CI. Deps: 5–7.
 ## Task 9: Strands look
 - [x] Tokens from `prism-design/tokens.json`, light and dark, in `packages/tokens` (drift-guarded by a test)
 - [x] Components restyled to match `prism-design/web.html`; no behaviour changes
-- [ ] Larger first sentence of an answer (needs safe sentence splitting in streamed Markdown)
-- [ ] A stopped answer shows the cost of what arrived (the simulated model reports no usage when stopped)
+- [x] Larger first sentence of an answer (needs safe sentence splitting in streamed Markdown)
+- [x] A stopped answer shows the cost of what arrived (the simulated model reports no usage when stopped)
 Verify: side-by-side screenshots against the design at 1440 and 390 px; axe still clean. Deps: 8.
 
 ## Follow-ups carried from step 1

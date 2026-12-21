@@ -1,6 +1,7 @@
 import { Lexer, type Token, type Tokens } from "marked";
 import { Fragment, memo, type ReactNode, useEffect, useRef, useState } from "react";
 import { CopyButton } from "./copy-button";
+import { splitLead } from "./lead";
 
 /**
  * Answers are Markdown from a model, so they are untrusted. Tokens are turned into React
@@ -46,12 +47,16 @@ export function Markdown(props: { text: string; streaming?: boolean }) {
   const blocks = useBlocks(props.text, props.streaming ?? false);
   return (
     <div className="prose-answer">
-      {blocks.map((b, i) => (
+      {blocks.map((b, i) =>
         // Blocks only ever append, so position is a stable identity; finished blocks keep their
-        // key and token object, so memo skips them.
-        // biome-ignore lint/suspicious/noArrayIndexKey: append-only list, see above.
-        <Block key={`${i}:${b.type}`} token={b} />
-      ))}
+        // key and token object, so memo skips them. The opening paragraph carries the lead.
+        i === 0 && b.type === "paragraph" ? (
+          <LeadParagraph key="lead" token={b as Tokens.Paragraph} />
+        ) : (
+          // biome-ignore lint/suspicious/noArrayIndexKey: append-only list, see above.
+          <Block key={`${i}:${b.type}`} token={b} />
+        ),
+      )}
     </div>
   );
 }
@@ -75,6 +80,18 @@ function useBlocks(text: string, streaming: boolean): Token[] {
 
 const Block = memo(function Block({ token }: { token: Token }) {
   return <>{renderBlock(token)}</>;
+});
+
+/** An answer's opening paragraph: its first sentence is the lead, set larger. */
+const LeadParagraph = memo(function LeadParagraph({ token }: { token: Tokens.Paragraph }) {
+  const split = splitLead(token.tokens);
+  if (!split) return <p>{inline(token.tokens)}</p>;
+  return (
+    <>
+      <p className="lead">{inline(split.lead)}</p>
+      {split.rest.length > 0 && <p>{inline(split.rest)}</p>}
+    </>
+  );
 });
 
 export function renderBlock(t: Token): ReactNode {

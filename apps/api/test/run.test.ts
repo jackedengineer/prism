@@ -166,6 +166,39 @@ describe("answers", () => {
     laptop.close();
   });
 
+  it("records an estimated cost for what arrived before a stop", async () => {
+    const { s, d, threadId, questionId } = await setup();
+    const start = ops.startRun(s.deviceId, threadId, questionId, "sim/stall");
+    await d.push(start);
+    // The stalling model writes a few words, then goes quiet: stop it then.
+    await new Promise((r) => setTimeout(r, 50)); // words come at once here; silence ends at 200 ms
+    await d.push(ops.stopRun(s.deviceId, runId(start)));
+    await d.next(finished(runId(start)));
+    const last = d
+      .changes()
+      .filter((c) => c.op.type === "run.update" && c.op.runId === runId(start))
+      .at(-1)?.op;
+    expect(last?.type === "run.update" && last.status).toBe("stopped");
+    const usage = last?.type === "run.update" ? last.usage : undefined;
+    expect(usage?.estimated).toBe(true);
+    expect(usage?.outputTokens).toBeGreaterThan(0);
+    expect(usage?.costMicros).toBeGreaterThan(0);
+    d.close();
+  });
+
+  it("records no cost when an answer is stopped before any word arrived", async () => {
+    const { s, d, threadId, questionId } = await setup();
+    const start = ops.startRun(s.deviceId, threadId, questionId, "sim/fail-early");
+    await d.push(start);
+    await d.next(finished(runId(start)));
+    const last = d
+      .changes()
+      .filter((c) => c.op.type === "run.update" && c.op.runId === runId(start))
+      .at(-1)?.op;
+    expect(last?.type === "run.update" && last.usage).toBeUndefined();
+    d.close();
+  });
+
   it("never calls the provider twice after a restart; the answer is marked interrupted", async () => {
     const { s, d, threadId, questionId } = await setup();
     const start = ops.startRun(s.deviceId, threadId, questionId);

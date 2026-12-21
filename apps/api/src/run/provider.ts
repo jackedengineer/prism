@@ -11,6 +11,11 @@ export interface ProviderRequest {
 /** One interface for every model source, so runs never depend on a provider's wire format. */
 export interface Provider {
   stream(req: ProviderRequest): AsyncIterable<ProviderEvent>;
+  /**
+   * What an answer cost when the provider couldn't say: it was stopped or cut off after some
+   * words arrived. Uses the model's own prices; marked `estimated`.
+   */
+  estimateUsage(modelId: string, messages: Message[], outputText: string): Usage;
 }
 
 export class ProviderError extends Error {

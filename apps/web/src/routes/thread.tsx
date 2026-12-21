@@ -1,5 +1,13 @@
 import { Link } from "@tanstack/react-router";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useApp } from "../app-context";
 import { Answer } from "../components/answer";
 import { Composer } from "../components/composer";
@@ -26,12 +34,16 @@ export function ThreadScreen() {
   const last = view?.path.at(-1);
   const head = view?.thread.head_message_id ?? null;
   const headAnswer = head ? view?.answers.get(head) : undefined;
-  // A thread this tab just started shows its first message before the first read finishes,
-  // so a new thread echoes as fast as a reply (brief: on screen within 50 ms).
-  const started = view === undefined ? actions.started(threadId) : undefined;
-  const stopRunId = headAnswer?.runId ?? started?.runId;
-  // Until the first read, the new thread's answer is about to start.
-  const answering = headAnswer ? WORKING.has(headAnswer.status) : started !== undefined;
+  // What this tab just sent shows at once, while the thread's read catches up (brief: on screen
+  // within 50 ms). Reads queue behind other work, so a message never waits for one.
+  const sent = useSyncExternalStore(actions.sent.subscribe, () => actions.sent.of(threadId));
+  const shownIds = useMemo(() => (view ? new Set(view.path.map((m) => m.id)) : null), [view]);
+  const unshown = shownIds ? sent.filter((m) => !shownIds.has(m.messageId)) : sent;
+  const latestSent = unshown.at(-1);
+  // Its answer is about to start: it can be stopped, and nothing else can be sent meanwhile.
+  const stopRunId = latestSent?.runId ?? headAnswer?.runId;
+  const answering =
+    latestSent !== undefined || (headAnswer ? WORKING.has(headAnswer.status) : false);
 
   // Seen it: clear the unread mark here and on the user's other devices (§8).
   useEffect(() => {
@@ -50,8 +62,8 @@ export function ThreadScreen() {
   }, [answering, headAnswer?.status]);
 
   useEffect(() => {
-    if (view !== undefined) actions.forgetStarted(threadId);
-  }, [view, actions, threadId]);
+    if (shownIds) actions.sent.settle(threadId, shownIds);
+  }, [shownIds, actions, threadId]);
 
   // Selectable messages in reading order: each question and each answer.
   const items = useMemo(() => (view ? selectable(view) : []), [view]);
@@ -117,7 +129,7 @@ export function ThreadScreen() {
     if (el) setAtEnd(el.scrollHeight - el.scrollTop - el.clientHeight < 48);
   }, []);
 
-  if (view === undefined && started === undefined)
+  if (view === undefined && unshown.length === 0)
     return <main className="thread" aria-busy="true" />;
   if (view === null) {
     return (
@@ -132,18 +144,13 @@ export function ThreadScreen() {
 
   const title = view
     ? (view.thread.title ?? firstText(view.path[0]) ?? "New thread")
-    : (started?.text ?? "New thread");
+    : (unshown[0]?.text ?? "New thread");
 
   return (
     <main className="thread">
       <div className="thread-scroll" ref={scroller} onScroll={onScroll}>
         <div className="thread-column">
           <h1 className="thread-heading">{title}</h1>
-          {!view && started && (
-            <section className="turn">
-              <JustSent messageId={started.messageId} text={started.text} />
-            </section>
-          )}
           {view?.path.map((m, i) => {
             if (m.role === "user") {
               const answer = view.answers.get(m.id);
@@ -180,6 +187,11 @@ export function ThreadScreen() {
               </article>
             );
           })}
+          {unshown.map((m) => (
+            <section key={m.messageId} className="turn">
+              <JustSent messageId={m.messageId} text={m.text} />
+            </section>
+          ))}
         </div>
       </div>
       {!atEnd && (
@@ -245,7 +257,7 @@ function selectable(view: NonNullable<Awaited<ReturnType<typeof threadView>>>) {
   return out;
 }
 
-/** The message this tab just sent in a new thread, drawn before the thread's first read. */
+/** A message this tab just sent, drawn before the thread's read shows it. */
 function JustSent(props: { messageId: string; text: string }) {
   const { timings } = useApp();
   useLayoutEffect(() => timings.shown(props.messageId), [timings, props.messageId]);

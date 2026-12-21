@@ -23,6 +23,11 @@ export const Usage = z.object({
   outputTokens: z.number().int().nonnegative(),
   /** Whole micro-dollars, never decimals (§7). */
   costMicros: z.number().int().nonnegative(),
+  /**
+   * Counted by us from what arrived, because the provider couldn't report it: the answer was
+   * stopped or cut off. Providers still charge for those words, so the cost is shown as "about".
+   */
+  estimated: z.boolean().optional(),
 });
 export type Usage = z.infer<typeof Usage>;
 

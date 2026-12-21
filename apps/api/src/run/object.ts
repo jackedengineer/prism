@@ -220,8 +220,19 @@ export class RunObject extends DurableObject<AppEnv> {
     };
     let usage: Usage | undefined;
     let sawText = false;
+    let outputText = "";
+    let context: Message[] = [];
+    // A stopped or cut-off answer is still charged for what arrived; count it ourselves.
+    const charged = (): Usage | undefined =>
+      usage ??
+      (sawText ? this.provider().estimateUsage(run.model_id, context, outputText) : undefined);
+    const settle = async (status: RunStatus, error?: string) => {
+      const u = charged();
+      if (u) this.append({ type: "usage", usage: u });
+      await this.finish(this.mustRow(), status, error, u);
+    };
     try {
-      const context = JSON.parse(run.context) as Message[];
+      context = JSON.parse(run.context) as Message[];
       for await (const ev of this.provider().stream({
         modelId: run.model_id,
         messages: context,
@@ -241,6 +252,7 @@ export class RunObject extends DurableObject<AppEnv> {
             );
           }
           buffer += ev.text;
+          outputText += ev.text;
           flushTimer ??= setTimeout(flush, FLUSH_MS);
         } else {
           usage = ev.usage;
@@ -255,26 +267,17 @@ export class RunObject extends DurableObject<AppEnv> {
       if (this.purged) return; // Thread deleted: the workspace has already settled this run.
       const reason = controller.signal.reason;
       if (reason instanceof StopRequested) {
-        await this.finish(this.mustRow(), "stopped");
+        await settle("stopped");
       } else if (reason instanceof TimedOut) {
         log.warn("run.timed_out", { kind: reason.kind });
-        await this.finish(this.mustRow(), "interrupted", "This answer stopped early.");
+        await settle("interrupted", "This answer stopped early.");
       } else if (err instanceof ProviderError) {
         log.warn("run.provider_error", { err, sawText, retryable: err.retryable });
-        if (sawText) await this.finish(this.mustRow(), "interrupted", "This answer stopped early.");
-        else
-          await this.finish(
-            this.mustRow(),
-            "failed",
-            "The model couldn't answer. Try again or pick another model.",
-          );
+        if (sawText) await settle("interrupted", "This answer stopped early.");
+        else await settle("failed", "The model couldn't answer. Try again or pick another model.");
       } else {
         log.error("run.crashed", { err });
-        await this.finish(
-          this.mustRow(),
-          sawText ? "interrupted" : "failed",
-          "Something went wrong with this answer.",
-        );
+        await settle(sawText ? "interrupted" : "failed", "Something went wrong with this answer.");
       }
     } finally {
       clearTimeout(total);

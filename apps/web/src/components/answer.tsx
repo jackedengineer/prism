@@ -81,7 +81,9 @@ export function Answer(props: {
             <span>{model}</span>
             <span>You chose it</span>
             {answer.usage && (
-              <span className="receipt-cost">{formatCost(answer.usage.costMicros)}</span>
+              <span className="receipt-cost">
+                {formatCost(answer.usage.costMicros, { estimated: answer.usage.estimated })}
+              </span>
             )}
           </p>
           {text && (

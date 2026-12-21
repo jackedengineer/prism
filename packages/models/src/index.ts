@@ -36,9 +36,13 @@ export function modelInfo(id: string): ModelInfo | undefined {
   return BY_ID.get(id);
 }
 
-/** Micro-dollars as people read them: "$0.02", or "under $0.01" for small amounts. */
-export function formatCost(micros: number): string {
+/**
+ * Micro-dollars as people read them: "$0.02", or "under $0.01" for small amounts. A cost we
+ * counted ourselves, because the answer was stopped or cut off, reads "about $0.02".
+ */
+export function formatCost(micros: number, opts: { estimated?: boolean | undefined } = {}): string {
   if (micros <= 0) return "$0.00";
   if (micros < 10_000) return "under $0.01";
-  return `$${(micros / 1_000_000).toFixed(2)}`;
+  const amount = `$${(micros / 1_000_000).toFixed(2)}`;
+  return opts.estimated ? `about ${amount}` : amount;
 }

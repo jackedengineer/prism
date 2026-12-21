@@ -1,4 +1,4 @@
-import type { Message } from "@prism/protocol";
+import type { Message, Usage } from "@prism/protocol";
 import { type Provider, ProviderError, type ProviderEvent, type ProviderRequest } from "./provider";
 
 /**
@@ -30,13 +30,14 @@ export class SimProvider implements Provider {
       }
       default: {
         yield* this.words(words, req.signal);
-        const outputTokens = estimateTokens(words.join(""));
-        yield {
-          type: "usage",
-          usage: { inputTokens, outputTokens, costMicros: inputTokens + outputTokens * 4 },
-        };
+        yield { type: "usage", usage: price(inputTokens, estimateTokens(words.join(""))) };
       }
     }
+  }
+
+  estimateUsage(_modelId: string, messages: Message[], outputText: string): Usage {
+    const input = estimateTokens(messages.map(textOf).join(" "));
+    return { ...price(input, estimateTokens(outputText)), estimated: true };
   }
 
   private async *words(words: string[], signal: AbortSignal): AsyncIterable<ProviderEvent> {
@@ -63,6 +64,11 @@ function lastUserText(messages: Message[]): string {
 function reply(question: string, turns: number): string {
   const q = question.trim().slice(0, 200);
   return `This is a simulated answer to "${q}". It arrives a few words at a time, the way a real model streams, so the app can be built and tested without paying for one. This conversation has ${turns} message${turns === 1 ? "" : "s"} so far.`;
+}
+
+/** Simulated prices: one micro-dollar per input token, four per output token. */
+function price(inputTokens: number, outputTokens: number): Usage {
+  return { inputTokens, outputTokens, costMicros: inputTokens + outputTokens * 4 };
 }
 
 function estimateTokens(text: string): number {

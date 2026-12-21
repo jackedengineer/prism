@@ -26,6 +26,29 @@ How to tell whether Prism is healthy, and what to do when it isn't. Step 1 has n
   ```
 - **Errors:** Sentry, enabled by setting the `SENTRY_DSN` secret (`wrangler secret put SENTRY_DSN`). Every `error`-level log that carries an exception is sent, with bodies, headers, cookies, query strings and user details turned off.
 
+## The web app
+
+| Question | Signal |
+|---|---|
+| Does a sent message appear at once? | `client_timing` with `metric=echo_ms`: Enter to the message on screen. Target 50 ms |
+| How long until an answer's first words, as people see it? | `client_timing` `first_text_ms`: Enter to first words on screen. Compare with the server's `run_first_text` to tell network and provider time from ours |
+| Does the app start fast? | `client_timing` `app_start_ms`: navigation start to the first frame with this device's data |
+| Do pages load and respond well? | `lcp_ms`, `inp_ms`, `cls` (Core Web Vitals; good is LCP under 2.5 s, INP under 200 ms, CLS under 0.1 at p75) |
+| Are people hitting errors? | Sentry, web project (`VITE_SENTRY_DSN`); `store.read_failed` and `composer.send_failed` among them |
+
+- **Timings** come from `POST /v1/telemetry`: numbers only, at most 50 per request, sent every 30 s and when the page is hidden. A failed send is dropped, never retried. They land in `prism_metrics` as `client_timing`: `blob2` is `metric=…`, `blob3` is `platform=…` (`web`, later `ios` and `android`), `double1` is the value. p95 echo by hour:
+
+  ```sql
+  SELECT toStartOfHour(timestamp) AS hour,
+         quantileExactWeighted(0.95)(double1, _sample_interval) AS p95_ms
+  FROM prism_metrics
+  WHERE blob1 = 'client_timing' AND blob2 = 'metric=echo_ms' AND blob3 = 'platform=web'
+    AND timestamp > NOW() - INTERVAL '1' DAY
+  GROUP BY hour ORDER BY hour
+  ```
+- **Errors** go to Sentry only when the build has `VITE_SENTRY_DSN`. Sentry loads after the first screen; earlier errors are held (20 at most) and sent once it has. No request bodies, headers, cookies, query strings or user details; console and click breadcrumbs are dropped, because either could hold what someone wrote.
+- **Settings check:** Actions → Verify settings → Run workflow confirms the Cloudflare token and account, the Sentry token and organisation, and that both Sentry projects accept an event. It sends one info event to each, marked "Prism settings check", safe to resolve.
+
 ## Follow one answer
 
 1. Get the `traceparent` header from the client's request, or the `runId`.
@@ -54,6 +77,10 @@ Symptom-based, two severities. Set up at the first deploy (Cloudflare notificati
 | Slow first word | Ticket | p95 `run_first_text` minus provider time above 150 ms for 1 h | `queuedMs` on `run.started`: high means dispatch is slow |
 | Sync rejections | Ticket | `sync_apply` non-`ok` outcomes above 2% for 1 h | Group `sync.rejected` by `code` and `type`. A jump after an app release suggests a client bug |
 | Resets | Ticket | `sync.reset` more than 20 per hour | `reason`: `new_device` and `too_far_behind` are normal (a new sign-in, or a device offline longer than the 30-day history); `restored` is expected after a restore; `unknown_position` means a client claims a position the server never had |
+| Slow echo | Ticket | p95 `echo_ms` on web above 100 ms for 1 h | Did a release change the send path? Compare `app_start_ms` and INP: a slow device mix moves all three |
+| Slow first words for people | Ticket | p95 `first_text_ms` above 2 s for 1 h while `run_first_text` is normal | The gap is network or the client: check by region in Cloudflare analytics, then the stream (`/v1/runs/:id/events`) error rate |
+| Web vitals | Ticket | p75 LCP above 2.5 s, INP above 200 ms or CLS above 0.1 for a day | Bundle size (`pnpm -F @prism/web build` prints first-load JS against its 250 KB budget), then fonts and the first screen |
+| Web errors | Page | A new Sentry issue in the web project seen by more than 20 sessions in 30 min | Group by `event` tag; `store.read_failed` points at the browser database, `composer.send_failed` at saving |
 | Cross-workspace access | Page | Any `forbidden` from `sync.rejected` or a token for one workspace used on another | Treat as a security incident |
 
 ## Local development

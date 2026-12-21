@@ -918,6 +918,17 @@
     background: var(--page);
   }
 
+  /* The first sentence is usually the answer, so it is set larger (design: token lead). */
+  .prose-answer > .lead {
+    font-size: var(--type-lead-size);
+    line-height: var(--type-lead-line);
+    font-weight: var(--weight-strong);
+    text-wrap: pretty;
+  }
+  .prose-answer > .lead + * {
+    margin-top: var(--space-medium);
+  }
+
   /* ---------- Composer ---------- */
   .thread-composer {
     position: relative;

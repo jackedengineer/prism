@@ -24,6 +24,8 @@ Read from the stores' own pages on 17 December 2026, unless marked otherwise. Po
 
 Run the 12-person closed test even if it isn't required. It is a cheap rehearsal.
 
+**Decided:** we publish from the owner's **personal** Google Play developer account, created after 13 November 2023, so the closed test is required: at least 12 testers opted in for 14 days in a row before production access can be requested. The owner recruits and runs the testers. Plan for it: the closed-test build has to be ready about three weeks before the intended launch (14 days of testing plus Google's review of the production access request), and testers must stay opted in for the whole 14 days.
+
 ## 3. Requirements
 
 ### AI content
@@ -138,7 +140,7 @@ Apple's privacy labels use the same facts.
 
 ## 7. Still to confirm
 
-- Whether company accounts skip the closed test.
+- Whether company accounts skip the closed test (only matters if we move to a company account later; the personal account needs it).
 - Standard store fees for our account type and countries.
 - Each AI provider's rules on minimum age, naming and reselling.
 - Which US state age laws apply on launch day.
