@@ -46,7 +46,7 @@ Verify: `wrangler deploy --dry-run --env staging` for all three. Deps: 4.
 - [x] Runbook: deploy, roll back, rotate secrets
 Verify: a real deploy to staging and a sign-in with Google. Deps: 5, and the owner's settings.
 
-### Checkpoint B: staging is live; owner signs in with Google.
+### Checkpoint B: staging is live; owner signs in with Google. Done: https://prism-staging.jacked.dev
 
 ## Carried over
 - [ ] Sign-out with changes not yet sent: say how many and ask first (today they are removed with the rest)
