@@ -108,14 +108,19 @@ jobs:
           jq -n --arg a "$STAGING_AUTH_SECRET" --arg s "$SENTRY_DSN_API" '{AUTH_SECRET: $a, SENTRY_DSN: $s}' > "$RUNNER_TEMP/api-secrets.json"
           jq -n --arg s "$SENTRY_DSN_API" '{SENTRY_DSN: $s}' > "$RUNNER_TEMP/runner-secrets.json"
 
-      # The runner first: the API's RUN binding points at it. Durable Object code updates
-      # immediately; a running answer is resumed by its alarm (architecture D3).
-      - name: Deploy the runner
-        working-directory: apps/runner
+      # The API and the runner bind each other's Durable Objects, and Cloudflare refuses a
+      # binding to a Worker that doesn't exist. On an environment's first deploy only, create
+      # the runner without its link to the API; the full runner is deployed two steps later.
+      - name: First deploy only, create the runner without its API link
         run: |
-          npx wrangler deploy --env staging --outdir "$RUNNER_TEMP/runner-bundle" \
-            --secrets-file "$RUNNER_TEMP/runner-secrets.json" \
-            --var "SENTRY_RELEASE:$RELEASE_RUNNER" --tag "$SHA" --message "staging $SHA"
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/prism-api-staging/settings")
+          if [ "$code" = "200" ]; then echo "API exists; nothing to do"; exit 0; fi
+          [ "$code" = "404" ] || { echo "::error::Unexpected HTTP $code checking for prism-api-staging"; exit 1; }
+          node scripts/runner-bootstrap-config.mjs staging
+          (cd apps/runner && npx wrangler deploy -c wrangler.bootstrap.json --env staging \
+            --secrets-file "$RUNNER_TEMP/runner-secrets.json" --message "staging bootstrap $SHA")
+          rm apps/runner/wrangler.bootstrap.json
 
       - name: Deploy the API on https://${{ vars.STAGING_HOST }}/v1/*
         working-directory: apps/api
@@ -127,6 +132,15 @@ jobs:
             --var "ALLOWED_ORIGINS:https://$STAGING_HOST" \
             --var "GOOGLE_CLIENT_IDS:$GOOGLE_CLIENT_ID_WEB" \
             --tag "$SHA" --message "staging $SHA"
+
+      # Durable Object code updates immediately; an answer in progress is resumed by its
+      # alarm (architecture D3).
+      - name: Deploy the runner
+        working-directory: apps/runner
+        run: |
+          npx wrangler deploy --env staging --outdir "$RUNNER_TEMP/runner-bundle" \
+            --secrets-file "$RUNNER_TEMP/runner-secrets.json" \
+            --var "SENTRY_RELEASE:$RELEASE_RUNNER" --tag "$SHA" --message "staging $SHA"
 
       - name: Remove secrets files
         if: always()

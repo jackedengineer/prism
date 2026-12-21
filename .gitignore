@@ -12,3 +12,4 @@ coverage/
 # Playwright output
 apps/web/test-results/
 apps/web/playwright-report/
+apps/runner/wrangler.bootstrap.json

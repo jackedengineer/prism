@@ -112,7 +112,7 @@ Run **Actions → Verify settings** after changing any of them; it checks each o
 
 ### Deploy
 
-Automatic after CI passes on `main`; by hand with **Actions → Deploy staging → Run workflow** (any branch). Order: Hyperdrive config, database migrations, runner, API, web, smoke test (`scripts/smoke-staging.sh <host>`, which you can also run yourself), then the deploy is recorded in Sentry. One deploy runs at a time; a re-run is safe.
+Automatic after CI passes on `main`; by hand with **Actions → Deploy staging → Run workflow** (any branch). Order: Hyperdrive config, database migrations, API, runner, web, smoke test (`scripts/smoke-staging.sh <host>`, which you can also run yourself), then the deploy is recorded in Sentry. One deploy runs at a time; a re-run is safe.
 
 Migrations must be additive (add tables and columns; drop them only in a later release, after no deployed version uses them), because the old version keeps serving while the new one deploys, and a rollback does not undo a migration.
 
@@ -136,5 +136,5 @@ Each asks which version (the deploy tags versions with the commit). Then fix for
 
 ### First deploy, to check by hand
 
-- The runner and API refer to each other's Durable Objects. If the first runner deploy is refused because `prism-api-staging` does not exist yet, run the workflow a second time.
+- The runner and API bind each other's Durable Objects, which Cloudflare refuses while one doesn't exist. On a first deploy the workflow creates the runner without that link, deploys the API, then deploys the full runner (`scripts/runner-bootstrap-config.mjs`).
 - Confirm a forced server error in Sentry shows source lines, not the bundled `index.js`. If it doesn't, the Workers source map upload needs a different `--url-prefix`.
