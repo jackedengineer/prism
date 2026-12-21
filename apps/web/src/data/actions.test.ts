@@ -238,3 +238,24 @@ describe("thread list", () => {
     expect((await threadList(ws.store, deviceId))[0]?.hasDraft).toBe(true);
   });
 });
+
+describe("starting a thread", () => {
+  it("keeps the first message and its answer at hand so the thread can show them before its first read", async () => {
+    const { actions } = await device();
+    const threadId = await actions.startThread("Show me at once");
+    expect(actions.started(threadId)?.text).toBe("Show me at once");
+    expect(actions.started("another-thread")).toBeUndefined();
+    actions.forgetStarted(threadId);
+    expect(actions.started(threadId)).toBeUndefined();
+  });
+
+  it("can stop the new thread's answer before the thread has been read", async () => {
+    const { actions, ws } = await device();
+    const threadId = await actions.startThread("Stop me early");
+    const runId = actions.started(threadId)?.runId;
+    expect(runId).toBeDefined();
+    await actions.stop(runId as string);
+    const stops = (await ws.store.pending()).filter((op) => op.type === "run.stop");
+    expect(stops).toHaveLength(1);
+  });
+});

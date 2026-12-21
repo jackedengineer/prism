@@ -56,11 +56,11 @@ export function Shell() {
               activeOptions={{ exact: true }}
               className="btn-quiet new-thread"
               title={`New thread (${MOD}${SHIFT}O)`}
-              aria-label="New thread"
               aria-keyshortcuts={MAC ? "Meta+Shift+O" : "Control+Shift+O"}
             >
               <Icon name="compose" />
               <span>New thread</span>
+              {/* No aria-label: the name is the visible text, shortcut included (WCAG 2.5.3). */}
               <kbd>{`${MOD}${SHIFT}O`}</kbd>
             </Link>
           </div>

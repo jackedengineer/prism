@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../app-context";
 import { Answer } from "../components/answer";
 import { Composer } from "../components/composer";
@@ -7,6 +7,7 @@ import { Icon } from "../components/icon";
 import { Markdown } from "../components/markdown";
 import { StaleWaiting } from "../components/stale-waiting";
 import { scrollBehavior } from "../components/use-media";
+import { threadKey } from "../data/keys";
 import { type ThreadMessage, threadView } from "../data/queries";
 import { useLiveQuery } from "../data/react";
 import { threadRoute } from "../router";
@@ -19,11 +20,18 @@ export function ThreadScreen() {
   const view = useLiveQuery((store) => threadView(store, threadId), [threadId]);
   const scroller = useRef<HTMLDivElement>(null);
   const [atEnd, setAtEnd] = useState(true);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [announce, setAnnounce] = useState("");
 
   const last = view?.path.at(-1);
   const head = view?.thread.head_message_id ?? null;
   const headAnswer = head ? view?.answers.get(head) : undefined;
-  const answering = headAnswer ? WORKING.has(headAnswer.status) : false;
+  // A thread this tab just started shows its first message before the first read finishes,
+  // so a new thread echoes as fast as a reply (brief: on screen within 50 ms).
+  const started = view === undefined ? actions.started(threadId) : undefined;
+  const stopRunId = headAnswer?.runId ?? started?.runId;
+  // Until the first read, the new thread's answer is about to start.
+  const answering = headAnswer ? WORKING.has(headAnswer.status) : started !== undefined;
 
   // Seen it: clear the unread mark here and on the user's other devices (§8).
   useEffect(() => {
@@ -31,12 +39,86 @@ export function ThreadScreen() {
     if (view.thread.last_activity_at > view.thread.last_read_at) void actions.markRead(threadId);
   }, [view, answering, actions, threadId]);
 
+  // "Answering" once and "Answer ready" once; never word by word (notes: Screen readers).
+  const wasAnswering = useRef(false);
+  useEffect(() => {
+    if (answering && !wasAnswering.current) setAnnounce("Answering");
+    if (!answering && wasAnswering.current) {
+      setAnnounce(headAnswer?.status === "done" ? "Answer ready" : "");
+    }
+    wasAnswering.current = answering;
+  }, [answering, headAnswer?.status]);
+
+  useEffect(() => {
+    if (view !== undefined) actions.forgetStarted(threadId);
+  }, [view, actions, threadId]);
+
+  // Selectable messages in reading order: each question and each answer.
+  const items = useMemo(() => (view ? selectable(view) : []), [view]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const selection = window.getSelection();
+      const index = selectedId ? items.findIndex((i) => i.id === selectedId) : -1;
+      const action = threadKey({
+        key: e.key,
+        mod: e.metaKey || e.ctrlKey,
+        shift: e.shiftKey,
+        alt: e.altKey,
+        inField: !!target?.closest("textarea, input, [contenteditable='true']"),
+        hasTextSelection: !!selection && !selection.isCollapsed,
+        selected: index >= 0 ? index : null,
+        count: items.length,
+        answering,
+      });
+      if (!action) return;
+      e.preventDefault();
+      switch (action.type) {
+        case "stop":
+          if (stopRunId) void actions.stop(stopRunId);
+          return;
+        case "clearTextSelection":
+          selection?.removeAllRanges();
+          return;
+        case "select":
+          setSelectedId(items[action.index]?.id ?? null);
+          return;
+        case "copy": {
+          const item = items[index];
+          // An answer still arriving has no saved text yet: copy what is on screen of it, the
+          // answer's own text only, not its receipt or buttons.
+          const body =
+            item && document.querySelector(`[data-select-id="${item.id}"] .prose-answer`);
+          const text = item?.text || body?.textContent || "";
+          void navigator.clipboard.writeText(text).then(() => setAnnounce("Copied"));
+          return;
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [items, selectedId, answering, stopRunId, actions]);
+
+  // The selected message takes focus, so screen readers and the next key start there.
+  useEffect(() => {
+    if (!selectedId) return;
+    const el = document.querySelector<HTMLElement>(`[data-select-id="${selectedId}"]`);
+    el?.focus({ preventScroll: true });
+    el?.scrollIntoView({ block: "nearest", behavior: scrollBehavior() });
+  }, [selectedId]);
+
+  // A new thread starts with nothing selected.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset only when the thread changes.
+  useEffect(() => setSelectedId(null), [threadId]);
+
   const onScroll = useCallback(() => {
     const el = scroller.current;
     if (el) setAtEnd(el.scrollHeight - el.scrollTop - el.clientHeight < 48);
   }, []);
 
-  if (view === undefined) return <main className="thread" aria-busy="true" />;
+  if (view === undefined && started === undefined)
+    return <main className="thread" aria-busy="true" />;
   if (view === null) {
     return (
       <main className="thread thread-missing">
@@ -48,25 +130,37 @@ export function ThreadScreen() {
     );
   }
 
-  const title = view.thread.title ?? firstText(view.path[0]) ?? "New thread";
+  const title = view
+    ? (view.thread.title ?? firstText(view.path[0]) ?? "New thread")
+    : (started?.text ?? "New thread");
 
   return (
     <main className="thread">
       <div className="thread-scroll" ref={scroller} onScroll={onScroll}>
         <div className="thread-column">
           <h1 className="thread-heading">{title}</h1>
-          {view.path.map((m, i) => {
+          {!view && (
+            <section className="turn">
+              <div className="user-message">
+                <h2 className="sr-only">You asked</h2>
+                <p className="whitespace-pre-wrap">{started?.text}</p>
+              </div>
+            </section>
+          )}
+          {view?.path.map((m, i) => {
             if (m.role === "user") {
               const answer = view.answers.get(m.id);
               const next = view.path[i + 1];
               const saved = answer && next?.id === answer.answerMessageId ? next.parts : null;
               return (
                 <section key={m.id} className="turn" data-message-id={m.id}>
-                  <UserMessage message={m} />
+                  <UserMessage message={m} selected={selectedId === m.id} />
                   <StaleWaiting threadId={view.thread.id} message={m} />
                   {answer && (
                     <Answer
                       answer={answer}
+                      selectId={answerSelectId(answer.runId)}
+                      selected={selectedId === answerSelectId(answer.runId)}
                       saved={saved}
                       isLatest={m.id === head}
                       onRetry={() => void actions.retry(view.thread.id, m.id, answer.modelId)}
@@ -79,7 +173,12 @@ export function ThreadScreen() {
             const isAnswerOfPrev = prev && view.answers.get(prev.id)?.answerMessageId === m.id;
             if (isAnswerOfPrev) return null;
             return (
-              <article key={m.id} className="answer">
+              <article
+                key={m.id}
+                className={selectedId === m.id ? "answer is-selected" : "answer"}
+                data-select-id={m.id}
+                tabIndex={-1}
+              >
                 <Markdown text={firstText(m) ?? ""} />
               </article>
             );
@@ -103,10 +202,11 @@ export function ThreadScreen() {
       )}
       <div className="thread-composer">
         <Composer
-          threadId={view.thread.id}
+          threadId={threadId}
           answering={answering}
-          onStop={() => headAnswer && void actions.stop(headAnswer.runId)}
+          onStop={() => stopRunId && void actions.stop(stopRunId)}
           onSend={async (text) => {
+            if (!view) return;
             await actions.reply(view, text);
             // The one scroll Prism makes: your new message moves near the top (brief A2).
             requestAnimationFrame(() => {
@@ -118,16 +218,44 @@ export function ThreadScreen() {
       </div>
       {last && (
         <span className="sr-only" aria-live="polite">
-          {answering ? "Writing an answer" : ""}
+          {announce}
         </span>
       )}
     </main>
   );
 }
 
-function UserMessage(props: { message: ThreadMessage }) {
+const answerSelectId = (runId: string) => `a:${runId}`;
+
+/** Questions and answers in reading order, with the text C copies (answers: saved text). */
+function selectable(view: NonNullable<Awaited<ReturnType<typeof threadView>>>) {
+  const out: { id: string; text: string }[] = [];
+  view.path.forEach((m, i) => {
+    if (m.role === "user") {
+      out.push({ id: m.id, text: firstText(m) ?? "" });
+      const answer = view.answers.get(m.id);
+      if (answer) {
+        const next = view.path[i + 1];
+        const saved = next?.id === answer.answerMessageId ? firstText(next) : undefined;
+        out.push({ id: answerSelectId(answer.runId), text: saved ?? "" });
+      }
+      return;
+    }
+    const prev = view.path[i - 1];
+    if (prev && view.answers.get(prev.id)?.answerMessageId === m.id) return;
+    out.push({ id: m.id, text: firstText(m) ?? "" });
+  });
+  return out;
+}
+
+function UserMessage(props: { message: ThreadMessage; selected: boolean }) {
   return (
-    <div className="user-message" data-waiting={props.message.waiting || undefined}>
+    <div
+      className={props.selected ? "user-message is-selected" : "user-message"}
+      data-waiting={props.message.waiting || undefined}
+      data-select-id={props.message.id}
+      tabIndex={-1}
+    >
       <h2 className="sr-only">You asked</h2>
       <p className="whitespace-pre-wrap">{firstText(props.message)}</p>
       {props.message.waiting && <span className="message-waiting">Waiting to send</span>}

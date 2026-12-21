@@ -593,6 +593,26 @@
     margin-top: var(--space-small);
   }
 
+  /* A selected message (J, K, Esc): a frame in ink, which is also its focus ring. */
+  .user-message,
+  .answer {
+    position: relative;
+    scroll-margin: var(--space-section);
+  }
+  .is-selected::before {
+    content: "";
+    position: absolute;
+    inset: calc(var(--space-small) * -1) calc(var(--space-small) * -1);
+    border: var(--space-hair) solid var(--focus);
+    border-radius: var(--radius-field);
+    pointer-events: none;
+  }
+  .is-selected:focus-visible,
+  .user-message:focus,
+  .answer:focus {
+    outline: none;
+  }
+
   /* A message waiting ten minutes offline: ask, in place, beside it. */
   .stale {
     display: flex;

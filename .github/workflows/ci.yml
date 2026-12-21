@@ -15,7 +15,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -33,7 +33,16 @@ jobs:
           PRISM_FC_RUNS: "500"
       - name: Build the web app within its size budget
         run: pnpm -F @prism/web build
+      - name: Local settings for wrangler dev
+        run: cp apps/api/.dev.vars.example apps/api/.dev.vars
       - name: End-to-end against wrangler dev
-        run: |
-          cp apps/api/.dev.vars.example apps/api/.dev.vars
-          pnpm -F @prism/testing test:e2e
+        run: pnpm -F @prism/testing test:e2e
+      - name: Web app in a browser against wrangler dev (Playwright, axe)
+        run: pnpm -F @prism/web e2e
+      - name: Keep the browser test results when they fail
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-e2e-results
+          path: apps/web/test-results/
+          retention-days: 7

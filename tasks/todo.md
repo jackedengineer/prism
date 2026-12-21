@@ -51,16 +51,17 @@ Verify: component tests for markdown and composer; e2e in task 8. Deps: 4.
 Verify: component tests per state. Deps: 5.
 
 ## Task 7: Keyboard and accessibility (brief §13, §15)
-- [ ] `⌘⇧O` new thread, `⌘B` sidebar, `Esc` in the documented order, `⌘.` stop, `J`/`K` between messages, `C` copy
-- [ ] Visible designed focus everywhere; works at 200% zoom and 320 px
-- [ ] Streaming answers announced politely, not word by word
-- [ ] axe finds no violations on Home and Thread in both themes
+- [x] `⌘⇧O` new thread, `⌘B` sidebar, `Esc` in the documented order, `⌘.` stop, `J`/`K` between messages, `C` copy
+- [x] Visible designed focus everywhere; works at 200% zoom and 320 px
+- [x] Streaming answers announced politely, not word by word
+- [x] axe finds no violations on Home and Thread in both themes
 Verify: Playwright keyboard tests and axe. Deps: 5.
 
 ## Task 8: Telemetry and end to end
-- [ ] `POST /v1/telemetry` accepts allowlisted timings (echo, first word, app start, web vitals) and writes them to Analytics Engine; rejects anything else
+- [x] `POST /v1/telemetry` accepts allowlisted timings (echo, first word, app start, web vitals) and writes them to Analytics Engine; rejects anything else
+- [ ] Screens report echo, first word, app start and web vitals through the reporter (built and tested; not wired in yet)
 - [ ] Web errors go to Sentry when a DSN is set, with no message text
-- [ ] Playwright against `wrangler dev`: echo under 50 ms; answer streams; reload resumes; two tabs stay in sync and survive closing the leader; offline send goes on reconnect
+- [x] Playwright against `wrangler dev`: echo under 50 ms; answer streams; reload resumes; two tabs stay in sync and survive closing the leader; offline send goes on reconnect
 - [ ] Runbook covers the web app's signals
 Verify: e2e in CI. Deps: 5–7.
 

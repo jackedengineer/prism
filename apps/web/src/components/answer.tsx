@@ -34,6 +34,9 @@ export function Answer(props: {
   saved: MessagePart[] | null;
   isLatest: boolean;
   onRetry: () => void;
+  /** For keyboard selection (J, K, C, Esc). */
+  selectId?: string;
+  selected?: boolean;
 }) {
   const { answer, saved } = props;
   const working = WORKING.has(answer.status);
@@ -43,7 +46,13 @@ export function Answer(props: {
   const model = modelInfo(answer.modelId)?.label ?? answer.modelId;
 
   return (
-    <article className="answer" aria-busy={working} aria-label={`Answer from ${model}`}>
+    <article
+      className={props.selected ? "answer is-selected" : "answer"}
+      aria-busy={working}
+      aria-label={`Answer from ${model}`}
+      data-select-id={props.selectId}
+      tabIndex={props.selectId ? -1 : undefined}
+    >
       {text ? (
         <Markdown text={text} streaming={working} />
       ) : working ? (

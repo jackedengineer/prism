@@ -28,15 +28,32 @@ export class Actions {
    * Starts a thread with its first message and asks for an answer. Returns the thread id at
    * once, so the screen can move there while the changes are still being sent.
    */
+  /** The thread this tab started last, until its screen has read it. */
+  private last: StartedThread | null = null;
+
+  /**
+   * A thread's first message and its answer's run if this tab just started it, so the thread
+   * can show the message, and stop the answer, before its first read.
+   */
+  started(threadId: string): StartedThread | undefined {
+    return this.last?.threadId === threadId ? this.last : undefined;
+  }
+
+  forgetStarted(threadId: string): void {
+    if (this.last?.threadId === threadId) this.last = null;
+  }
+
   async startThread(text: string, modelId = DEFAULT_MODEL): Promise<string> {
     const threadId = uuidv7();
     const messageId = uuidv7();
+    const answer = run(threadId, messageId, modelId);
     await this.save(
       { type: "thread.create", threadId, title: null },
       message(threadId, messageId, null, text),
-      run(threadId, messageId, modelId),
+      answer,
       { type: "draft.delete", threadId: null },
     );
+    this.last = { threadId, text, runId: answer.runId };
     return threadId;
   }
 
@@ -72,7 +89,7 @@ export class Actions {
       (op) => op.type === "message.append" && op.message.id === messageId,
     );
     const sent = await this.ws.store.everSent();
-    if (!target || target.type !== "message.append" || sent.has(target.opId))
+    if (target?.type !== "message.append" || sent.has(target.opId))
       throw new Error("That message was already sent.");
 
     const threadIsNew =
@@ -158,7 +175,17 @@ function message(
   };
 }
 
-function run(threadId: string, promptMessageId: string, modelId: string): Body<ClientOp> {
+export interface StartedThread {
+  threadId: string;
+  text: string;
+  runId: string;
+}
+
+function run(
+  threadId: string,
+  promptMessageId: string,
+  modelId: string,
+): Extract<Body<ClientOp>, { type: "run.start" }> {
   return {
     type: "run.start",
     runId: uuidv7(),

@@ -9,6 +9,8 @@
       "!**/*.md",
       "!apps/web/src/styles/tokens.css",
       "!prism-design",
+      "!**/test-results",
+      "!**/playwright-report",
       "!packages/tokens/src/strands.json"
     ]
   },
