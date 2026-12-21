@@ -1,6 +1,6 @@
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
-import type { Change, ClientOp, RunEvent, ServerMessage } from "@prism/protocol";
+import type { Change, ClientOp, Message, RunEvent, ServerMessage } from "@prism/protocol";
 import { uuidv7 } from "uuidv7";
 import { describe, expect, it } from "vitest";
 import { BASE, Device, ops, type Session, signIn } from "./helpers";
@@ -38,6 +38,20 @@ function runUpdates(d: Device, id: string) {
         c.op.type === "run.update" && c.op.runId === id,
     )
     .map((c) => c.op.status);
+}
+
+function savedAnswer(d: Device, id: string): Message {
+  const found = d
+    .changes()
+    .find(
+      (c) => c.op.type === "message.append" && "runId" in c.op.message && c.op.message.runId === id,
+    );
+  if (found?.op.type !== "message.append") throw new Error(`no saved answer for ${id}`);
+  return found.op.message;
+}
+
+function textOf(m: Message): string {
+  return m.parts.map((p) => (p.type === "text" ? p.text : "")).join("");
 }
 
 async function readEvents(s: Session, id: string, offset = 0): Promise<RunEvent[]> {
@@ -196,6 +210,54 @@ describe("answers", () => {
       .filter((c) => c.op.type === "run.update" && c.op.runId === runId(start))
       .at(-1)?.op;
     expect(last?.type === "run.update" && last.usage).toBeUndefined();
+    d.close();
+  });
+
+  it("continues an answer that stopped early from where it ended, charging only the new words", async () => {
+    const { s, d, threadId, questionId } = await setup();
+    const first = ops.startRun(s.deviceId, threadId, questionId, "sim/cutoff");
+    await d.push(first);
+    await d.next(finished(runId(first)));
+    const partial = savedAnswer(d, runId(first));
+    const partialText = textOf(partial);
+    expect(partialText.length).toBeGreaterThan(0);
+
+    const next = {
+      ...ops.startRun(s.deviceId, threadId, questionId, "sim/cutoff"),
+      continueMessageId: partial.id,
+    };
+    const [ack] = await d.push(next);
+    expect(ack?.type).toBe("ack");
+    await d.next(finished(runId(next)));
+
+    const whole = savedAnswer(d, runId(next));
+    expect(whole.parentId).toBe(questionId);
+    expect(textOf(whole).startsWith(partialText)).toBe(true);
+    expect(textOf(whole).length).toBeGreaterThan(partialText.length);
+    expect(textOf(whole)).toMatch(/so far\.$/);
+    // The stream starts with what was already there, so a screen can show it at once.
+    const events = await readEvents(s, runId(next));
+    const firstText = events.find((e) => e.type === "text");
+    expect(firstText?.type === "text" && firstText.text).toBe(partialText);
+    const last = d
+      .changes()
+      .filter((c) => c.op.type === "run.update" && c.op.runId === runId(next))
+      .at(-1)?.op;
+    expect(last?.type === "run.update" && last.status).toBe("done");
+    const usage = last?.type === "run.update" ? last.usage : undefined;
+    const newWords = textOf(whole).length - partialText.length;
+    expect(usage?.outputTokens).toBe(Math.ceil(newWords / 4));
+    d.close();
+  });
+
+  it("refuses to continue from a message that isn't an answer to the same question", async () => {
+    const { s, d, threadId, questionId } = await setup();
+    const bad = {
+      ...ops.startRun(s.deviceId, threadId, questionId),
+      continueMessageId: questionId,
+    };
+    const [reply] = await d.push(bad);
+    expect(reply?.type).toBe("reject");
     d.close();
   });
 

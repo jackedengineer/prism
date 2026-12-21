@@ -54,6 +54,8 @@ export interface RunRecord {
   modelId: string;
   status: RunStatus;
   trace: string | null;
+  /** The answer this one carries on from, if any. */
+  continueMessageId: string | null;
 }
 
 /**
@@ -346,9 +348,15 @@ export class WorkspaceStore {
         if (this.messageExists(op.answerMessageId) || this.answerIdReserved(op.answerMessageId)) {
           reject("conflict", "That answer id is already used.");
         }
+        if (
+          op.continueMessageId !== undefined &&
+          !this.isAnswerTo(op.continueMessageId, op.promptMessageId)
+        ) {
+          reject("bad_request", "Only an earlier answer to this question can be continued.");
+        }
         this.sql.exec(
-          `INSERT INTO runs (id, thread_id, prompt_message_id, answer_message_id, model_id, status, start_seq, trace, updated_at)
-           VALUES (?, ?, ?, ?, ?, 'queued', 0, ?, ?)`,
+          `INSERT INTO runs (id, thread_id, prompt_message_id, answer_message_id, model_id, status, start_seq, trace, updated_at, continue_message_id)
+           VALUES (?, ?, ?, ?, ?, 'queued', 0, ?, ?, ?)`,
           op.runId,
           op.threadId,
           op.promptMessageId,
@@ -356,6 +364,7 @@ export class WorkspaceStore {
           op.modelId,
           traceparent,
           now,
+          op.continueMessageId ?? null,
         );
         effects.push({ kind: "dispatchRun", runId: op.runId });
         return { kind: "applied" };
@@ -487,6 +496,7 @@ export class WorkspaceStore {
         model_id: string;
         status: RunStatus;
         trace: string | null;
+        continue_message_id: string | null;
       }>("SELECT * FROM runs WHERE id = ?", runId)
       .toArray()[0];
     return r
@@ -498,6 +508,7 @@ export class WorkspaceStore {
           modelId: r.model_id,
           status: r.status,
           trace: r.trace,
+          continueMessageId: r.continue_message_id,
         }
       : null;
   }
@@ -596,6 +607,18 @@ export class WorkspaceStore {
    * open end. Replying to an answer is the normal follow-up, and it is the user's action, so a
    * finishing answer still never moves the open end by itself (§7).
    */
+  private isAnswerTo(messageId: string, promptMessageId: string): boolean {
+    return (
+      this.sql
+        .exec(
+          "SELECT 1 FROM messages WHERE id = ? AND role = 'assistant' AND parent_id = ?",
+          messageId,
+          promptMessageId,
+        )
+        .toArray().length > 0
+    );
+  }
+
   private continuesHead(head: string | null, parentId: string | null): boolean {
     if (head === parentId) return true;
     if (parentId === null || head === null) return false;

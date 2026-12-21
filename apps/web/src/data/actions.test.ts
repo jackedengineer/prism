@@ -210,6 +210,32 @@ describe("starting and continuing a thread", () => {
     expect(view?.answers.get(promptId)?.status).toBe("done");
     expect(view?.path.map(text)).toEqual(["Try", "ok"]);
   });
+
+  it("continues an answer that stopped early from the earlier answer", async () => {
+    const { ws, actions, net, settle } = await device();
+    const threadId = await actions.startThread("Go on");
+    await settle();
+    const firstRun = net.startedRuns[0] ?? "";
+    net.completeRun(firstRun, { status: "interrupted", parts: [{ type: "text", text: "Half" }] });
+    await settle();
+    const cut = await threadView(ws.store, threadId);
+    const promptId = cut?.path[0]?.id ?? "";
+    const partial = cut?.answers.get(promptId);
+    expect(partial?.status).toBe("interrupted");
+    if (!partial) throw new Error("no answer");
+    await actions.continueAnswer(threadId, partial);
+    await settle();
+    const nextRun = net.startedRuns[1] ?? "";
+    expect(net.store.findRun(nextRun)).toMatchObject({
+      promptMessageId: promptId,
+      continueMessageId: partial.answerMessageId,
+      modelId: partial.modelId,
+    });
+    net.completeRun(nextRun, { status: "done", parts: [{ type: "text", text: "Half and whole" }] });
+    await settle();
+    const view = await threadView(ws.store, threadId);
+    expect(view?.path.map(text)).toEqual(["Go on", "Half and whole"]);
+  });
 });
 
 describe("thread list", () => {

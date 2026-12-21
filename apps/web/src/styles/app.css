@@ -587,9 +587,11 @@
   .answer-notice[data-status="blocked"] > .icon {
     color: var(--danger);
   }
-  .answer-notice > .btn {
+  .answer-notice-actions {
     grid-column: 2;
-    justify-self: start;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-small);
     margin-top: var(--space-small);
   }
 

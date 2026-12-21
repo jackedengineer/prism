@@ -168,6 +168,7 @@ export function ThreadScreen() {
                       saved={saved}
                       isLatest={m.id === head}
                       onRetry={() => void actions.retry(view.thread.id, m.id, answer.modelId)}
+                      onContinue={() => void actions.continueAnswer(view.thread.id, answer)}
                     />
                   )}
                 </section>

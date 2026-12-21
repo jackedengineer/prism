@@ -202,7 +202,8 @@ export class WorkspaceObject extends DurableObject<AppEnv> {
       const trace = parseTraceparent(run.trace) ?? newTraceContext();
       const log = this.log.child({ traceId: trace.traceId, runId: run.id, model: run.modelId });
       try {
-        const context = this.store.pathTo(run.promptMessageId);
+        // Continuing ends the context with the earlier answer, which the model carries on from.
+        const context = this.store.pathTo(run.continueMessageId ?? run.promptMessageId);
         const stub = this.env.RUN.getByName(run.id);
         await stub.start({
           runId: run.id,
@@ -212,7 +213,10 @@ export class WorkspaceObject extends DurableObject<AppEnv> {
           traceparent: formatTraceparent(childSpan(trace)),
         });
         this.store.markDispatched(run.id);
-        log.info("run.dispatched", { contextMessages: context.length });
+        log.info("run.dispatched", {
+          contextMessages: context.length,
+          continues: run.continueMessageId !== null,
+        });
         // Stopped or deleted while the call was in flight: the stop or purge may have reached
         // the Run object before it existed, so repeat it now.
         if (this.store.isThreadDeleted(run.threadId)) {

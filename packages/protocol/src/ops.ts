@@ -94,6 +94,11 @@ export const RunStart = z.object({
   promptMessageId: Id,
   answerMessageId: Id,
   modelId: ModelId,
+  /**
+   * An earlier answer to the same question that stopped early. The new answer starts with its
+   * text and the model carries on from there; only the new words are charged.
+   */
+  continueMessageId: Id.optional(),
 });
 export const RunStop = z.object({ ...Envelope, type: z.literal("run.stop"), runId: Id });
 

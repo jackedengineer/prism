@@ -10,12 +10,24 @@ export class SimProvider implements Provider {
 
   async *stream(req: ProviderRequest): AsyncIterable<ProviderEvent> {
     const question = lastUserText(req.messages);
-    const words = reply(question, req.messages.length).split(/(?<= )/);
+    const last = req.messages.at(-1);
+    const carried = last?.role === "assistant" ? textOf(last) : "";
+    const turns = req.messages.length - (carried ? 1 : 0);
+    const full = reply(question, turns);
+    // Continuing: carry on after the words already written (the whole reply, if they differ).
+    const rest = carried && full.startsWith(carried) ? full.slice(carried.length) : full;
+    const words = rest.split(/(?<= )/).filter((w) => w !== "");
     const inputTokens = estimateTokens(req.messages.map(textOf).join(" "));
     switch (req.modelId) {
       case "sim/fail-early":
         throw new ProviderError("The simulated provider is unavailable.", true);
       case "sim/cutoff": {
+        // Cuts off a first attempt only, so continuing it can be tested end to end.
+        if (carried) {
+          yield* this.words(words, req.signal);
+          yield { type: "usage", usage: price(inputTokens, estimateTokens(words.join(""))) };
+          return;
+        }
         yield* this.words(words.slice(0, Math.ceil(words.length / 2)), req.signal);
         throw new ProviderError("The simulated provider stopped midway.", true);
       }

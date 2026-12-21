@@ -34,6 +34,8 @@ export function Answer(props: {
   saved: MessagePart[] | null;
   isLatest: boolean;
   onRetry: () => void;
+  /** Carry on from an answer that stopped early. */
+  onContinue: () => void;
   /** For keyboard selection (J, K, C, Esc). */
   selectId?: string;
   selected?: boolean;
@@ -73,6 +75,7 @@ export function Answer(props: {
         answer={answer}
         hasText={text.length > 0}
         onRetry={props.onRetry}
+        onContinue={props.onContinue}
         isLatest={props.isLatest}
       />
       {!working && (
@@ -97,11 +100,12 @@ export function Answer(props: {
   );
 }
 
-function AnswerNotice(props: {
+export function AnswerNotice(props: {
   answer: ThreadAnswer;
   hasText: boolean;
   isLatest: boolean;
   onRetry: () => void;
+  onContinue: () => void;
 }) {
   const { status } = props.answer;
   let message: string | null = null;
@@ -131,9 +135,22 @@ function AnswerNotice(props: {
       <Icon name="alert" small />
       <p>{message}</p>
       {props.isLatest && status !== "blocked" && (
-        <button type="button" className="btn" onClick={props.onRetry}>
-          Try again
-        </button>
+        <div className="answer-notice-actions">
+          {status === "interrupted" && props.hasText ? (
+            <>
+              <button type="button" className="btn" onClick={props.onContinue}>
+                Continue
+              </button>
+              <button type="button" className="btn-quiet" onClick={props.onRetry}>
+                Try again
+              </button>
+            </>
+          ) : (
+            <button type="button" className="btn" onClick={props.onRetry}>
+              Try again
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

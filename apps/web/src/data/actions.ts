@@ -1,7 +1,7 @@
 import { DEFAULT_MODEL } from "@prism/models";
 import type { ClientOp } from "@prism/protocol";
 import { uuidv7 } from "uuidv7";
-import type { ThreadView } from "./queries";
+import type { ThreadAnswer, ThreadView } from "./queries";
 import { type SentMessage, SentMessages } from "./sent";
 import type { Timings } from "./timings";
 import type { Workspace } from "./workspace";
@@ -85,6 +85,14 @@ export class Actions {
   /** Asks again for an answer to the same message, for example after a failure. */
   async retry(threadId: string, promptMessageId: string, modelId = DEFAULT_MODEL): Promise<void> {
     await this.save(run(threadId, promptMessageId, modelId));
+  }
+
+  /** Asks the same model to carry on from an answer that stopped early. */
+  async continueAnswer(threadId: string, answer: ThreadAnswer): Promise<void> {
+    await this.save({
+      ...run(threadId, answer.promptMessageId, answer.modelId),
+      continueMessageId: answer.answerMessageId,
+    });
   }
 
   /**

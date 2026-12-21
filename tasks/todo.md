@@ -45,7 +45,7 @@ Verify: component tests for markdown and composer; e2e in task 8. Deps: 4.
 ## Task 6: States (brief §9, §16, §18)
 - [x] Offline: messages marked waiting, not sent; they send on reconnect; after 10 minutes "Still want to send this?" (offered only for messages never put on the wire; "Don't send" returns the text to the message box)
 - [x] Failed, stopped and interrupted answers say what happened and offer retry
-- [ ] "Continue" for an answer that stopped early (needs the answer service to continue from partial text)
+- [x] "Continue" for an answer that stopped early
 - [x] A rejected change shows above the page until dismissed, with its text available to copy
 - [x] Empty Home: one sentence and three example tasks
 Verify: component tests per state. Deps: 5.

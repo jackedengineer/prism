@@ -73,6 +73,8 @@ export const MIGRATIONS: readonly string[] = [
     recovered_at INTEGER NOT NULL
   );
   `,
+  // 2: an answer can continue an earlier one that stopped early.
+  "ALTER TABLE runs ADD COLUMN continue_message_id TEXT",
 ];
 
 export function migrate(sql: Sql): number {

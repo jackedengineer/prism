@@ -217,6 +217,8 @@ flowchart TB
 
 **Trade-off.** A crash can lose up to 250 ms of text. The answer is then marked interrupted and can be continued.
 
+**Continuing.** Continue sends a new `run.start` with `continueMessageId` naming the cut-off answer. It must be an answer to the same question. The model's context ends with that answer, and the provider carries on from its last word: assistant prefill where the provider supports it, otherwise an instruction to continue. The run's stream starts with the earlier text, so it shows at once, and the saved answer holds the whole text. Only the new words are charged. The earlier answer stays as a previous version.
+
 ### D4. Conversations are trees
 
 **Decision.** Every message has a parent. Editing, retrying, branching and comparing all add a sibling.

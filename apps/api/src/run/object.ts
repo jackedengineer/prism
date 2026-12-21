@@ -231,8 +231,12 @@ export class RunObject extends DurableObject<AppEnv> {
       if (u) this.append({ type: "usage", usage: u });
       await this.finish(this.mustRow(), status, error, u);
     };
+    // Text carried over from an earlier answer: shown and saved, but neither new nor charged.
+    let carried = "";
     try {
       context = JSON.parse(run.context) as Message[];
+      carried = continuedText(context);
+      if (carried) this.append({ type: "text", text: carried });
       for await (const ev of this.provider().stream({
         modelId: run.model_id,
         messages: context,
@@ -273,11 +277,14 @@ export class RunObject extends DurableObject<AppEnv> {
         await settle("interrupted", "This answer stopped early.");
       } else if (err instanceof ProviderError) {
         log.warn("run.provider_error", { err, sawText, retryable: err.retryable });
-        if (sawText) await settle("interrupted", "This answer stopped early.");
+        if (sawText || carried) await settle("interrupted", "This answer stopped early.");
         else await settle("failed", "The model couldn't answer. Try again or pick another model.");
       } else {
         log.error("run.crashed", { err });
-        await settle(sawText ? "interrupted" : "failed", "Something went wrong with this answer.");
+        await settle(
+          sawText || carried ? "interrupted" : "failed",
+          "Something went wrong with this answer.",
+        );
       }
     } finally {
       clearTimeout(total);
@@ -440,4 +447,11 @@ type NewEvent = RunEvent extends infer E ? (E extends RunEvent ? Omit<E, "offset
 const encoder = new TextEncoder();
 function encodeEvent(e: RunEvent): Uint8Array {
   return encoder.encode(`id: ${e.offset}\nevent: run\ndata: ${JSON.stringify(e)}\n\n`);
+}
+
+/** The text of the answer being continued: the context ends with it when there is one. */
+function continuedText(context: Message[]): string {
+  const last = context.at(-1);
+  if (last?.role !== "assistant") return "";
+  return last.parts.map((p) => (p.type === "text" ? p.text : "")).join("");
 }

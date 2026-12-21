@@ -4,6 +4,11 @@ export type ProviderEvent = { type: "text"; text: string } | { type: "usage"; us
 
 export interface ProviderRequest {
   modelId: string;
+  /**
+   * Oldest first. When the last message is the model's own unfinished answer, the provider
+   * carries on from its last word and streams only the new text (assistant prefill where the
+   * provider supports it, an instruction to continue where it doesn't).
+   */
   messages: Message[];
   signal: AbortSignal;
 }
