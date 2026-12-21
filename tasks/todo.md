@@ -32,17 +32,18 @@ Verify: API tests with tokens signed by a test key standing in for Google's. Dep
 Verify: Playwright signs in (development), reloads, signs out and sees an empty app. Deps: 3.
 
 ## Task 5: Hosting
-- [ ] `apps/web/wrangler.jsonc`: static assets, single-page fallback
-- [ ] Same origin: Vite proxies `/v1` locally; staging routes `<host>/v1/*` to the API
-- [ ] `env.staging` for API, runner and web, with `script_name` per environment
+- [x] `apps/web/wrangler.jsonc`: static assets, single-page fallback
+- [x] Same origin: Vite proxies `/v1` locally; staging routes `<host>/v1/*` to the API
+- [x] `env.staging` for API, runner and web, with `script_name` per environment
 Verify: `wrangler deploy --dry-run --env staging` for all three. Deps: 4.
 
 ## Task 6: Deploy workflow
-- [ ] `deploy-staging.yml`: runs on main and by hand, in a `staging` GitHub environment, one run at a time
-- [ ] Migrations, then runner, API, web; secrets from GitHub; Sentry releases and source maps
-- [ ] Smoke test after deploy: health, the sign-in page, a signed-in socket (when a test account exists)
-- [ ] Settings check covers the new settings and token permissions
-- [ ] Runbook: deploy, roll back, rotate secrets
+- [x] `deploy-staging.yml`: runs on main and by hand, in a `staging` GitHub environment, one run at a time
+- [x] Migrations, then runner, API, web; secrets from GitHub; Sentry releases and source maps
+- [x] Smoke test after deploy: health, the page and its headers, sign-in cookies, refused cross-site and development calls
+- [ ] Smoke test a signed-in socket (needs a staging test account)
+- [x] Settings check covers the new settings and token permissions
+- [x] Runbook: deploy, roll back, rotate secrets
 Verify: a real deploy to staging and a sign-in with Google. Deps: 5, and the owner's settings.
 
 ### Checkpoint B: staging is live; owner signs in with Google.

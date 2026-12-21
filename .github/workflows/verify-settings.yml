@@ -24,11 +24,16 @@ jobs:
       VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN || secrets.VITE_SENTRY_DSN }}
       SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
       SENTRY_ORG: ${{ vars.SENTRY_ORG || secrets.SENTRY_ORG }}
+      STAGING_HOST: ${{ vars.STAGING_HOST }}
+      GOOGLE_CLIENT_ID_WEB: ${{ vars.GOOGLE_CLIENT_ID_WEB }}
+      STAGING_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+      STAGING_AUTH_SECRET: ${{ secrets.STAGING_AUTH_SECRET }}
     steps:
       - name: Every setting is present
         run: |
           missing=0
-          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID SENTRY_DSN_API VITE_SENTRY_DSN SENTRY_AUTH_TOKEN SENTRY_ORG; do
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID SENTRY_DSN_API VITE_SENTRY_DSN SENTRY_AUTH_TOKEN SENTRY_ORG \
+              STAGING_HOST GOOGLE_CLIENT_ID_WEB STAGING_DATABASE_URL STAGING_AUTH_SECRET; do
             if [ -z "${!name}" ]; then echo "::error::$name is not set"; missing=1; else echo "ok: $name is set"; fi
           done
           exit $missing
@@ -94,3 +99,58 @@ jobs:
             if [ "$code" != "200" ]; then echo "::error::$name: Sentry refused the event (HTTP $code)"; exit 1; fi
             echo "ok: $name accepted an event"
           done
+
+      # The staging deploy also creates a Hyperdrive config and puts routes and a Custom Domain
+      # on the staging hostname's zone. The "Edit Cloudflare Workers" template has neither
+      # Hyperdrive nor Custom Domain (DNS) rights, so they're checked separately.
+      - name: Cloudflare token can manage Hyperdrive and the staging hostname's zone
+        if: always()
+        run: |
+          set -u
+          ok() { jq -e '.success == true' >/dev/null; }
+          cf() { curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/$1"; }
+          failed=0
+          res=$(cf "accounts/$CLOUDFLARE_ACCOUNT_ID/hyperdrive/configs")
+          if echo "$res" | ok; then echo "ok: token can read Hyperdrive configs"
+          else echo "::error::Token can't use Hyperdrive. Add Account → Hyperdrive → Edit to the token."; failed=1; fi
+          zone=""; name="$STAGING_HOST"
+          while [[ "$name" == *.* ]]; do
+            id=$(cf "zones?name=$name" | jq -r '.result[0].id // empty')
+            if [ -n "$id" ]; then zone="$id"; echo "ok: $STAGING_HOST is in zone $name"; break; fi
+            name="${name#*.}"
+          done
+          if [ -z "$zone" ]; then
+            echo "::error::No zone the token can see holds $STAGING_HOST. Add Zone → Workers Routes → Edit and Zone → DNS → Edit for that zone."; exit 1
+          fi
+          if cf "zones/$zone/workers/routes" | ok; then echo "ok: token can manage Workers routes on the zone"
+          else echo "::error::Token can't manage Workers routes on the zone (Zone → Workers Routes → Edit)"; failed=1; fi
+          if cf "zones/$zone/dns_records?per_page=1" | ok; then echo "ok: token can manage DNS on the zone (needed for the Custom Domain)"
+          else echo "::error::Token can't read DNS on the zone (Zone → DNS → Edit, needed for the Custom Domain)"; failed=1; fi
+          exit $failed
+
+      - name: Staging database accepts the connection, directly (not through the pooler)
+        if: always()
+        run: |
+          set -u
+          if [[ "$STAGING_DATABASE_URL" == *-pooler.* ]]; then
+            echo "::error::STAGING_DATABASE_URL uses Neon's pooled host. Use the direct connection string (Hyperdrive pools)."; exit 1
+          fi
+          if out=$(psql "$STAGING_DATABASE_URL" -tAc "select current_user = session_user and has_database_privilege(current_database(), 'CREATE')" 2>&1); then
+            [ "$out" = "t" ] && echo "ok: database accepts the connection and the role can create tables" \
+              || { echo "::error::The role can't create tables in the database (migrations need it)"; exit 1; }
+          else
+            echo "::error::Can't connect with STAGING_DATABASE_URL: $(echo "$out" | grep -o 'password authentication failed\|could not translate host name\|timeout\|SSL' | head -1)"; exit 1
+          fi
+
+      - name: Staging sign-in settings look right
+        if: always()
+        run: |
+          set -u
+          failed=0
+          [[ "$GOOGLE_CLIENT_ID_WEB" =~ ^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$ ]] && echo "ok: Google client ID has the right shape" \
+            || { echo "::error::GOOGLE_CLIENT_ID_WEB should look like 1234-abc.apps.googleusercontent.com"; failed=1; }
+          [ "${#STAGING_AUTH_SECRET}" -ge 43 ] && echo "ok: STAGING_AUTH_SECRET is long enough" \
+            || { echo "::error::STAGING_AUTH_SECRET must be 32+ random bytes (openssl rand -base64 32)"; failed=1; }
+          [[ "$STAGING_HOST" =~ ^[a-z0-9.-]+$ ]] && echo "ok: STAGING_HOST is a hostname" \
+            || { echo "::error::STAGING_HOST must be a bare hostname, like staging.example.com"; failed=1; }
+          exit $failed

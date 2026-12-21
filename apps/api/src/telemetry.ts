@@ -40,6 +40,7 @@ export function sentryOptions(env: AppEnv) {
     dsn: env.SENTRY_DSN,
     enabled: Boolean(env.SENTRY_DSN),
     environment: env.ENVIRONMENT,
+    ...(env.SENTRY_RELEASE ? { release: env.SENTRY_RELEASE } : {}),
     tracesSampleRate: 0,
     dataCollection: {
       userInfo: false,

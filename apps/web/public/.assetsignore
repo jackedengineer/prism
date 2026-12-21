@@ -1,0 +1,3 @@
+# Built files that must not be public: the build manifest and source maps (they go to Sentry).
+.vite
+*.map

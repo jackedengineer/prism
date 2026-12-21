@@ -40,5 +40,39 @@
     "RUN_STALL_MS": "60000",
     "RUN_MAX_MS": "600000",
     "ALLOWED_ORIGINS": ""
+  },
+  // Staging. Bindings and vars are not inherited by environments, so they are repeated here.
+  // The deploy workflow fills in the Hyperdrive id, the route and the allowed origin.
+  "env": {
+    "staging": {
+      "name": "prism-api-staging",
+      // Reachable only through the staging hostname, never on workers.dev.
+      "workers_dev": false,
+      "preview_urls": false,
+      "durable_objects": {
+        "bindings": [
+          { "name": "WORKSPACE", "class_name": "WorkspaceObject" },
+          { "name": "RUN", "class_name": "RunObject", "script_name": "prism-runner-staging" }
+        ]
+      },
+      "analytics_engine_datasets": [{ "binding": "METRICS", "dataset": "prism_metrics_staging" }],
+      "ratelimits": [
+        {
+          "name": "AUTH_RATE_LIMIT",
+          "namespace_id": "1002",
+          "simple": { "limit": 30, "period": 60 }
+        }
+      ],
+      // Replaced by the deploy workflow with the staging Hyperdrive config's id.
+      "hyperdrive": [{ "binding": "ACCOUNTS", "id": "ffffffffffffffffffffffffffffffff" }],
+      "vars": {
+        "ENVIRONMENT": "staging",
+        "LOG_LEVEL": "info",
+        "SIM_TOKEN_DELAY_MS": "30",
+        "RUN_STALL_MS": "60000",
+        "RUN_MAX_MS": "600000",
+        "ALLOWED_ORIGINS": ""
+      }
+    }
   }
 }

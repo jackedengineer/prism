@@ -93,3 +93,48 @@ pnpm -F @prism/testing test:e2e                     # end-to-end against wrangle
 ```
 
 Simulated models: `sim/echo` answers normally; `sim/fail-early`, `sim/cutoff` and `sim/stall` fail in the ways the architecture plans for.
+
+## Staging
+
+One hostname (`STAGING_HOST`, for example `staging.example.com`) serves everything: the web app is the `prism-web-staging` Worker on a Custom Domain, and routes send `/v1/*` and `/health` to `prism-api-staging`. Answers run in `prism-runner-staging`, which has no public address. None of the three is on `workers.dev`. Accounts live in the Neon database behind the Hyperdrive config `prism-accounts-staging` (caching off). Logs, traces and metrics are as above, under the `-staging` Worker names and the `prism_metrics_staging` dataset. Errors go to Sentry with environment `staging`, under the releases `prism-api@<commit>`, `prism-runner@<commit>` and `prism-web@<commit>`.
+
+### Settings (GitHub → Settings → Secrets and variables → Actions)
+
+| Name | Kind | What |
+|---|---|---|
+| `STAGING_HOST` | Variable | Bare hostname on a zone in your Cloudflare account |
+| `GOOGLE_CLIENT_ID_WEB` | Variable | Web OAuth client; its JavaScript origins include `https://<STAGING_HOST>` |
+| `STAGING_DATABASE_URL` | Secret | Neon's **direct** connection string (not the `-pooler` host) for the staging role |
+| `STAGING_AUTH_SECRET` | Secret | `openssl rand -base64 32`; signs access tokens |
+| `CLOUDFLARE_API_TOKEN` | Secret | "Edit Cloudflare Workers", plus Account → Hyperdrive → Edit and, for the staging zone, Zone → DNS → Edit |
+
+Run **Actions → Verify settings** after changing any of them; it checks each one without printing it.
+
+### Deploy
+
+Automatic after CI passes on `main`; by hand with **Actions → Deploy staging → Run workflow** (any branch). Order: Hyperdrive config, database migrations, runner, API, web, smoke test (`scripts/smoke-staging.sh <host>`, which you can also run yourself), then the deploy is recorded in Sentry. One deploy runs at a time; a re-run is safe.
+
+Migrations must be additive (add tables and columns; drop them only in a later release, after no deployed version uses them), because the old version keeps serving while the new one deploys, and a rollback does not undo a migration.
+
+### Roll back
+
+A bad deploy of the code: roll each Worker back to its previous version, newest part first.
+
+```sh
+cd apps/web    && npx wrangler rollback --env staging   # the web app
+cd apps/api    && npx wrangler rollback --env staging   # the API
+cd apps/runner && npx wrangler rollback --env staging   # the runner, only if it changed
+```
+
+Each asks which version (the deploy tags versions with the commit). Then fix forward on `main`. A bad migration is fixed with a new migration, never by editing an applied one.
+
+### Rotate a secret
+
+- **`STAGING_AUTH_SECRET`:** set the new value in GitHub and run the deploy. Every access token becomes invalid; apps refresh with their session cookie, so nobody is signed out. To sign everyone out as well, revoke sessions: `UPDATE sessions SET revoked_at = now(), revoked_reason = 'rotated' WHERE revoked_at IS NULL;`
+- **Database password:** reset it in Neon, update `STAGING_DATABASE_URL`, run the deploy (it updates the Hyperdrive config before anything else).
+- **Cloudflare or Sentry token:** create the new one, update GitHub, run Verify settings, then delete the old one.
+
+### First deploy, to check by hand
+
+- The runner and API refer to each other's Durable Objects. If the first runner deploy is refused because `prism-api-staging` does not exist yet, run the workflow a second time.
+- Confirm a forced server error in Sentry shows source lines, not the bundled `index.js`. If it doesn't, the Workers source map upload needs a different `--url-prefix`.
