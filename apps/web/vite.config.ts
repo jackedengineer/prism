@@ -24,6 +24,37 @@ function tokens(): Plugin {
   };
 }
 
+/**
+ * `vite preview` sends the same headers as the deployed app (public/_headers), so browser
+ * tests run under the real Content Security Policy. Only the `/*` block applies here.
+ */
+function deployedHeaders(): Plugin {
+  const text = readFileSync(fileURLToPath(new URL("./public/_headers", import.meta.url)), "utf8");
+  const headers: [string, string][] = [];
+  let inAll = false;
+  for (const line of text.split("\n")) {
+    if (!line.trim() || line.startsWith("#")) continue;
+    if (!/^\s/.test(line)) {
+      inAll = line.trim() === "/*";
+      continue;
+    }
+    if (!inAll) continue;
+    const i = line.indexOf(":");
+    const name = line.slice(0, i).trim();
+    // HSTS on localhost would pin http://localhost to https in the test browser.
+    if (name !== "Strict-Transport-Security") headers.push([name, line.slice(i + 1).trim()]);
+  }
+  return {
+    name: "prism-deployed-headers",
+    configurePreviewServer(server) {
+      server.middlewares.use((_req, res, next) => {
+        for (const [k, v] of headers) res.setHeader(k, v);
+        next();
+      });
+    },
+  };
+}
+
 /** Same origin as when deployed: API paths go to the local API Worker. */
 const API = process.env.PRISM_API_ORIGIN ?? "http://localhost:8787";
 const proxy = {
@@ -33,7 +64,7 @@ const proxy = {
 };
 
 export default defineConfig({
-  plugins: [tokens(), react(), tailwindcss()],
+  plugins: [tokens(), react(), tailwindcss(), deployedHeaders()],
   server: { port: 5173, strictPort: true, proxy },
   preview: { port: 5173, strictPort: true, proxy },
   build: {

@@ -6,7 +6,18 @@ const signInButton = "Continue (development)";
 test("sign in, stay signed in after a reload, and sign out to an empty browser", async ({
   page,
 }) => {
-  await page.goto("/");
+  // Anything the Content Security Policy blocks is recorded, in every page load.
+  await page.addInitScript(() => {
+    const w = window as unknown as { cspViolations?: string[] };
+    w.cspViolations = [];
+    document.addEventListener("securitypolicyviolation", (e) =>
+      w.cspViolations?.push(`${e.violatedDirective} ${e.blockedURI}`),
+    );
+  });
+  const cspViolations = () =>
+    page.evaluate(() => (window as unknown as { cspViolations: string[] }).cspViolations);
+  const first = await page.goto("/");
+  expect(first?.headers()["content-security-policy"]).toContain("default-src 'self'");
   await expect(page.getByRole("heading", { name: "Sign in or create an account" })).toBeVisible();
   await expect(page.getByText("By continuing you confirm you are 18 or over")).toBeVisible();
   const violations = await new AxeBuilder({ page })
@@ -22,9 +33,11 @@ test("sign in, stay signed in after a reload, and sign out to an empty browser",
 
   // The session cookie can't be read by the page.
   expect(await page.evaluate(() => document.cookie)).not.toContain("prism_session");
+  expect(await cspViolations()).toEqual([]);
   await page.reload();
   await expect(page.locator(".thread-row")).toContainText("Only mine");
   await expect(page.locator(".sync-status").first()).toHaveAttribute("data-status", "live");
+  expect(await cspViolations()).toEqual([]);
 
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("button", { name: signInButton })).toBeVisible();
