@@ -1,0 +1,84 @@
+/* Android. Layout, type, colour and wording come from the shared files. This file holds what the system does differently:
+   bars, menus, sheets, switches, presses, text selection, selecting rows and the three-button bar. */
+[data-os="android"] {
+  --header-height: 64px;  /* the small top app bar */
+  --radius-sheet: 28px;
+  --radius-switch: 16px;
+  --switch-width: 52px;
+  --switch-height: 32px;
+  --switch-dot: 16px;  /* grows by half when on */
+  --control-mark: calc(20px * var(--scale-display));  /* radio buttons and ticks */
+  --menu-width: 224px;
+}
+
+/* ---------- Top bar ---------- */
+[data-os="android"] .bar { padding-inline: var(--space-tight); }
+[data-os="android"] .home-bar { padding-inline: var(--space-page) var(--space-small); }
+[data-os="android"] .bar-title strong, [data-os="android"] .bar-plain { font-size: var(--type-heading-size); line-height: var(--type-heading-line); }
+[data-os="android"] .wordmark { font-size: var(--type-lead-size); line-height: var(--type-lead-line); }
+[data-os="android"] .bar.is-editing { background: var(--surface-strong); padding-inline: var(--space-tight); }
+[data-os="android"] .bar.is-editing .edit-count { text-align: start; font-size: var(--type-heading-size); line-height: var(--type-heading-line); padding-inline-start: var(--space-small); }
+
+/* ---------- Press: a layer of colour under the finger, nothing shrinks ---------- */
+[data-os="android"] :is(.icon-btn, .text-btn, .btn, .send, .mode, .rail-item, .reply, .filechip, .estimate, .add-late, .fchip):active { transform: none; }
+[data-os="android"] .icon-btn { border-radius: var(--radius-round); }
+[data-os="android"] .icon-btn:active, [data-os="android"] .icon-btn.is-pressed { background: var(--surface-strong); }
+.ripple { position: absolute; border-radius: var(--radius-round); background: currentColor; opacity: 0.12; pointer-events: none; transform: scale(0); }
+
+/* ---------- Menus: small corners, icon first, over the button ---------- */
+[data-os="android"] .menu { border-radius: var(--radius-mark); padding: var(--space-small) 0; width: var(--menu-width); }
+[data-os="android"] .menu button .icon { order: -1; }
+[data-os="android"] .menu hr { margin: var(--space-small) 0; }
+[data-os="android"] .text-menu { border-radius: var(--radius-sheet); padding: 0 var(--space-small); width: fit-content; flex-wrap: nowrap; }
+[data-os="android"] .text-menu button { padding-inline: var(--space-medium); white-space: nowrap; }
+[data-os="android"] .text-menu .icon { order: 0; color: var(--text); }
+[data-os="android"].is-large .text-menu { flex-wrap: wrap; }
+
+/* ---------- Sheets: a handle to pull, no close button. Back and a tap outside close it. ---------- */
+[data-os="android"] .grabber { height: calc(var(--space-section) + var(--space-tight)); }
+[data-os="android"] .grabber::before { width: var(--space-section); height: var(--space-tight); }
+[data-os="android"] .sheet .sheet-close { display: none; }
+[data-os="android"] .sheet-head { padding-inline: var(--space-block); }
+[data-os="android"] .sheet-body, [data-os="android"] .sheet-foot { padding-inline: var(--space-block); }
+[data-os="android"] .sheet-foot:has(.picker-foot) { padding-inline: var(--space-base); }
+[data-os="android"] .share-sheet .sheet-body { padding-inline: var(--space-base); }
+[data-os="android"] .share-sheet .sheet-head { padding-inline: var(--space-page); }
+[data-os="android"] .share-sheet .sheet-head h2 { text-align: start; }
+
+/* ---------- Controls ---------- */
+[data-os="android"] .pick .radio { display: block; width: var(--control-mark); height: var(--control-mark); flex: none; border: var(--space-hair) solid var(--line-strong); border-radius: var(--radius-round); position: relative; }
+[data-os="android"] .pick[role="radio"] strong .icon { display: none; }
+[data-os="android"] .pick[aria-checked="true"] .radio { border-color: var(--text); }
+[data-os="android"] .pick[aria-checked="true"] .radio::after { content: ""; position: absolute; inset: calc(var(--space-hair) * 1.5); border-radius: inherit; background: var(--text); }
+[data-os="android"] .tick { border-width: var(--space-hair); border-radius: var(--space-hair); width: var(--control-mark); height: var(--control-mark); }
+[data-os="android"] :is(.switch, .company) > i { width: var(--switch-width); height: var(--switch-height); border: var(--space-hair) solid var(--line-strong); border-radius: var(--radius-switch); }
+[data-os="android"] :is(.switch, .company) > i::after { inset: auto; top: 50%; inset-inline-start: var(--space-small); width: var(--switch-dot); height: var(--switch-dot); border-radius: var(--radius-round); transform: translateY(-50%); transition: transform var(--time-appear) var(--ease-out); }
+[data-os="android"] :is(.switch, .company)[aria-checked="true"] > i::after { transform: translate(var(--switch-dot), -50%) scale(1.5); }
+[data-os="android"] .fchip { border-radius: var(--radius-control); }
+
+/* ---------- Choosing rows ---------- */
+[data-os="android"] .row.is-picking { gap: var(--space-base); }
+
+/* ---------- Short messages at the bottom ---------- */
+[data-os="android"] .toast { border-radius: var(--radius-mark); }
+[data-os="android"] .toast button { text-decoration: none; }
+
+/* ---------- Selected text ---------- */
+[data-os="android"] .selection::before, [data-os="android"] .selection::after { width: var(--space-page); height: var(--space-page); background: var(--strand); vertical-align: top; transform: translateY(var(--type-body-line)); position: relative; z-index: 1; }
+[data-os="android"] .selection::before { margin-inline: calc(var(--space-page) * -1) 0; border-radius: 50% 0 50% 50%; }
+[data-os="android"] .selection::after { margin-inline: 0 calc(var(--space-page) * -1); border-radius: 0 50% 50% 50%; }
+
+/* ---------- Search: back lives in the box, so there is no top bar ---------- */
+[data-os="android"] .search { padding-top: var(--space-tight); }
+
+/* ---------- Going back, held half way ---------- */
+.layer { position: absolute; inset: 0; display: flex; flex-direction: column; padding-top: var(--inset-top); background: var(--page); overflow: hidden; }
+.layer.is-behind::after { content: ""; position: absolute; inset: 0; background: var(--scrim); opacity: 0.45; z-index: 9; }
+.layer.is-ahead { transform: translateX(8%) scale(0.9); border-radius: var(--radius-sheet); box-shadow: var(--shadow-raised); z-index: 10; }
+.back-edge { position: absolute; z-index: 12; inset-inline-start: 0; top: 46%; width: var(--space-section); height: calc(var(--space-turn) * 1.5); border-radius: 0 var(--radius-sheet) var(--radius-sheet) 0; background: var(--text); color: var(--page); display: grid; place-items: center; }
+
+/* A narrow phone gives the Share sheet the same margin as any other composer. */
+@container screen (max-width: 380px) { [data-os="android"] .share-sheet .sheet-body { padding-inline: var(--space-small); } }
+
+/* Larger text */
+[data-os="android"].is-large .home-bar { padding-block: var(--space-small); }

@@ -1,0 +1,91 @@
+/* Stage, bench and stacking for the prototype. Prism's own styles live in prism.css, flows.css and android.css. */
+html, body { height: 100%; overscroll-behavior: none; }
+body { background: var(--bench); color: var(--bench-text); }
+.stage { min-height: 100%; display: flex; justify-content: center; align-items: center; gap: 48px; padding: 24px; }
+.panel { width: 270px; font-size: 15px; line-height: 22px; }
+.panel h1 { font-size: 20px; line-height: 26px; font-weight: 700; }
+.panel p { margin-top: 8px; color: var(--bench-muted); }
+.panel { max-height: calc(100vh - 24px); overflow-y: auto; scrollbar-width: none; }
+.controls { display: grid; margin-top: 8px; }
+.controls h2 { font-size: 13px; line-height: 18px; font-weight: 600; color: var(--bench-muted); padding: 16px 0 6px; }
+.controls button { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--bench-line); width: 100%; font-size: 15px; font-weight: 500; }
+.controls button span { color: var(--bench-muted); font-weight: 400; }
+.panel .bench-say { min-height: 44px; }
+.bench-say.is-new { color: inherit; font-weight: 500; }
+.bench-bar, .bench-tray { font-size: 14px; line-height: 20px; }
+.bench-bar { display: none; box-sizing: border-box; min-height: 44px; align-items: center; background: var(--bench-text); color: var(--bench); padding: env(safe-area-inset-top, 0px) 4px 0 16px; position: relative; z-index: 60; }
+.bench-bar .bench-say { flex: 1; min-width: 0; padding: 4px 0; font-size: 13px; line-height: 17px; }
+.bench-bar button { min-height: 44px; padding: 0 12px; font-weight: 600; flex: none; }
+.bench-tray { position: fixed; inset: calc(44px + env(safe-area-inset-top, 0px)) 0 auto; max-height: calc(100% - 44px); overflow-y: auto; z-index: 59; background: var(--bench); color: var(--bench-text); padding: 0 16px 20px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.3); }
+.bench-tray[hidden], .bench-bar[hidden] { display: none !important; }
+.bench-tray p { margin-top: 14px; color: var(--bench-muted); }
+.bench-tray a { color: var(--bench-text); }
+.panel a { color: inherit; }
+.haptics { margin-top: 20px; min-height: 48px; }
+.haptics b { display: block; color: var(--bench-text); }
+
+.view { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--page); will-change: transform; }
+.device .view { padding-top: var(--inset-top); }
+.device .statusbar { position: absolute; inset: 0 0 auto; z-index: 40; pointer-events: none; }
+.view[hidden] { display: none; }
+.view-shade { position: absolute; inset: 0; background: var(--scrim); opacity: 0; pointer-events: none; z-index: 10; }
+.view.is-front { box-shadow: 0 0 40px rgba(0, 0, 0, 0.12); }
+.foot-space { flex: none; height: var(--inset-bottom, 0px); }
+.device .keyboard { position: absolute; inset: auto 0 0; z-index: 35; height: calc(var(--keys-h) + var(--inset-bottom)); }
+.device .homebar { position: absolute; inset: auto 0 0; background: none; z-index: 45; pointer-events: none; }
+.homebar:has(button) { pointer-events: auto; }
+.homebar button { position: absolute; inset-block: 0; width: 34%; }
+.homebar button[aria-label="System home"] { inset-inline-start: 33%; }
+.device .sheet { z-index: 34; max-height: none; }
+.scrim { z-index: 33; }
+.menu { z-index: 36; }
+.menu .is-danger, .menu .is-danger .icon { color: var(--danger); }
+.sheet-foot[hidden] { display: none; }
+.outside { position: absolute; inset: 0; z-index: 38; display: flex; flex-direction: column; background: var(--page); padding-top: var(--inset-top); overflow: hidden; }
+.outside[hidden] { display: none; }
+.screen:has(.outside:not([hidden]) > .lock) > .statusbar { color: #fff; }
+.sysbox { z-index: 42; }
+.has-ripple { position: relative; overflow: hidden; }
+.first-step { height: 100%; }
+.you.is-editing { box-shadow: inset calc(var(--space-tight) * -1) 0 0 var(--accent); }
+.doc[contenteditable] { min-height: 100%; caret-color: var(--text); }
+.quiet-line + .out-dock { opacity: 0.5; pointer-events: none; }
+.turn-last { min-height: var(--turn-min, 0); }
+.panes { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+.pane { position: absolute; inset: 0; background: var(--page); will-change: transform; }
+.pane[hidden] { display: none; }
+.pane .scroll { position: absolute; inset: 0; }
+.dock-slot { flex: none; position: relative; z-index: 4; background: var(--page); }
+.copied { color: var(--done) !important; }
+.sheet .more-page { color: var(--text-soft); }
+.rows > * { overflow: hidden; }
+.toast-slot { position: absolute; inset-inline: 0; bottom: 100%; z-index: 6; }
+.toast-slot .toast { position: static; margin: 0 var(--space-medium) var(--space-small); }
+.composer.is-writing { display: flex; flex-direction: column; height: 100%; }
+.dock.is-full { position: absolute; inset: 0; z-index: 12; display: flex; }
+.device .dock.is-full { top: var(--inset-top); }
+.dock.is-full .composer { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.dock.is-full .composer-box { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.dock.is-full .field { flex: 1; max-height: none !important; height: auto !important; padding-inline-end: calc(var(--tap) + var(--space-small)); }
+.dock.is-full .reach { display: none; }
+
+@media (max-width: 760px) {
+  .panel { display: none; }
+  .bench-bar { display: flex; }
+  .has-bench .stage { min-height: calc(100% - 44px); }
+}
+@media (max-width: 520px) {
+  .stage { padding: 0; display: block; min-height: 0; }
+  .stage .device[data-size], .device { all: unset; display: block; position: fixed; inset: 0; --inset-top: env(safe-area-inset-top, 0px); --inset-bottom: max(env(safe-area-inset-bottom, 0px), 0px); }
+  .has-bench .stage .device[data-size], .has-bench .device { inset: calc(44px + env(safe-area-inset-top, 0px)) 0 0; --inset-top: 0px; }
+  .stage .device[data-size] > .screen, .device > .screen { width: 100%; height: var(--vv, 100dvh); border-radius: 0; }
+  .has-bench .stage .device[data-size] > .screen { height: calc(var(--vv, 100dvh) - 44px - env(safe-area-inset-top, 0px)); }
+  .device .statusbar, .device .keyboard, .device .homebar { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fade-in { animation: fade-in var(--time-appear) var(--ease-out) both; }
+  .menu.pop { animation: pop 150ms var(--ease-out) both; }
+}
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes pop { from { opacity: 0; transform: scale(0.95); } }
+.you { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } /* a long press here opens the menu */
