@@ -8,10 +8,10 @@
 Verify: `pnpm check`, `pnpm test`, build + budget. Deps: none.
 
 ## Task 2: Browser database (`packages/db-web`)
-- [ ] Worker runs SQLite on `opfs-sahpool` with `preserveOnInitFailure`, opened only while holding a Web Lock; retries with backoff
-- [ ] Implements the `SqlDb` interface from `packages/sync` (all, run, transaction, scratch)
-- [ ] Second tab becomes a follower and sends its calls to the leader; when the leader closes, a follower takes over and resends unconfirmed calls
-- [ ] Falls back to an in-memory database when OPFS is unavailable, and reports which one it is using
+- [x] Worker runs SQLite on `opfs-sahpool` with `preserveOnInitFailure`, opened only while holding a Web Lock; retries with backoff
+- [x] Implements the `SqlDb` interface from `packages/sync` (all, run, transaction, scratch)
+- [x] Second tab becomes a follower and sends its calls to the leader; when the leader closes, a follower takes over and resends unconfirmed calls
+- [x] Falls back to an in-memory database when OPFS is unavailable, and reports which one it is using
 Verify: Vitest browser tests on Chromium, including leader handover mid-write. Deps: 1.
 
 ### Checkpoint A: tasks 1–2 pass check and test; CI green.

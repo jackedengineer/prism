@@ -1,0 +1,24 @@
+{
+  "name": "@prism/db-web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./worker": "./src/worker.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@prism/sync": "workspace:*",
+    "@sqlite.org/sqlite-wasm": "3.55.0-build1"
+  },
+  "devDependencies": {
+    "@vitest/browser": "4.1.12",
+    "@vitest/browser-playwright": "4.1.12",
+    "playwright": "1.63.0",
+    "vite": "8.4.5"
+  }
+}

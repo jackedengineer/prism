@@ -25,6 +25,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+      - name: Install Chromium for browser tests
+        run: pnpm -F @prism/db-web exec playwright install --with-deps chromium
       - run: pnpm test
         env:
           # Property-based sync tests run fewer cases in CI; 10,000 locally before a release.
