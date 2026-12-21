@@ -47,6 +47,7 @@ export async function boot(reporter?: ErrorReporter): Promise<App> {
           if (!res.ok) throw new Error(`snapshot failed: ${res.status}`);
           return Snapshot.parse(await res.json());
         },
+        onTokenRefused: () => sessions.invalidate(),
         log,
       }),
   });

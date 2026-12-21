@@ -51,6 +51,11 @@ export interface SyncClientOptions {
   heartbeatMs?: number;
   /** Reconnect if nothing arrives for this long. */
   silenceMs?: number;
+  /**
+   * The server refused the token as expired. The app drops its cached token here, so the
+   * reconnect asks for a new one even when this device's clock thinks the old one is valid.
+   */
+  onTokenRefused?: () => void;
 }
 
 /**
@@ -260,6 +265,7 @@ export class SyncClient {
         // An expired token is retryable: the next connection asks getToken for a fresh one.
         if (msg.error.code === "unauthorized" && msg.error.retryable) {
           this.opts.log?.info("sync.token_expired", {});
+          this.opts.onTokenRefused?.();
           this.reconnectNow("token_expired");
           return;
         }

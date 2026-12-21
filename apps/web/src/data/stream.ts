@@ -17,6 +17,8 @@ export interface StreamState {
 export interface StreamDeps {
   url: (runId: string) => string;
   getToken: () => Promise<string>;
+  /** The server refused the token: drop the cached one so the retry gets a new one. */
+  onTokenRefused?: () => void;
   fetchImpl?: typeof fetch;
   now?: () => number;
   /** Retry timing; tests pass zero. */
@@ -105,6 +107,7 @@ export class RunStream {
           this.set({ unreachable: true });
           return;
         }
+        if (res.status === 401) this.deps.onTokenRefused?.();
         if (!res.ok || !res.body) throw new Error(`stream ${res.status}`);
         const before = this.state.nextOffset;
         await this.read(res.body);

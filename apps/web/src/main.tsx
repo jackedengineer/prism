@@ -46,6 +46,7 @@ const services = {
   streams: new StreamRegistry({
     url: (runId) => `${API_URL}/v1/runs/${runId}/events`,
     getToken: () => app.sessions.getToken(),
+    onTokenRefused: () => app.sessions.invalidate(),
   }),
   deviceId: app.session.deviceId,
   log: app.log,

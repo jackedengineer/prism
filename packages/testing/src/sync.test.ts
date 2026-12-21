@@ -194,9 +194,10 @@ describe("sync client", () => {
     expect(t?.head_message_id).toBe(followUp);
   });
 
-  it("reconnects instead of stopping when the server says the session expired", async () => {
+  it("reconnects with a new token instead of stopping when the server says the session expired", async () => {
     const net = new SimNetwork();
-    const phone = await SimDevice.create(net);
+    let refused = 0;
+    const phone = await SimDevice.create(net, undefined, { onTokenRefused: () => refused++ });
     phone.client.start();
     await SimDevice.settle(net, [phone]);
     const link = (net as unknown as { links: Map<string, { toClient: string[] }> }).links.get(
@@ -211,6 +212,8 @@ describe("sync client", () => {
     await SimDevice.settle(net, [phone]);
     expect(phone.fatal).toEqual([]);
     expect(phone.status).toBe("live");
+    // The cached token is dropped, so a device whose clock thinks it is still valid asks again.
+    expect(refused).toBe(1);
   });
 
   it("sends a device that is behind the kept history a fresh copy", async () => {

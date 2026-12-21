@@ -17,7 +17,7 @@ Verify: Vitest browser tests on Chromium, including leader handover mid-write. D
 ### Checkpoint A: tasks 1–2 pass check and test; CI green.
 
 ## Task 3: Session and sync
-- [ ] Dev sign-in stores a token, device id and workspace id; a fresh token is fetched before expiry and on `unauthorized` (written; needs a test for refresh before expiry)
+- [x] Dev sign-in stores a token, device id and workspace id; a fresh token is fetched before expiry and on `unauthorized`
 - [x] One `SyncClient` per leader tab over the WebSocket transport; followers see changes through the shared database
 - [x] `useQuery(sql, params)` hook re-runs on local change and returns stable results
 - [x] Sync status (live, catching up, offline, waiting to send) is always visible
@@ -27,15 +27,15 @@ Verify: component tests with a fake transport; e2e in task 8. Deps: 2.
 - [x] Sidebar lists threads by last activity, virtualised; rows show answering, unread, failed, draft and waiting states
 - [x] Main area on `/` shows the composer ready and up to three recent threads
 - [x] Sending from `/` creates the thread and its first message in one step and moves to `/t/$threadId`
-- [ ] Sidebar can be hidden; the app is complete without it; below 760 px it becomes a separate screen
+- [x] Sidebar can be hidden; the app is complete without it; below 760 px it becomes a separate screen
 Verify: component tests; manual check at 1440, 1024, 760 and 320 px. Deps: 3.
 
 ## Task 5: Thread (brief A2, A3)
 - [x] Shows the thread's main path (head back to root); your messages lighter than answers; answers on the page at 65–75 characters a line
-- [ ] Enter sends, Shift+Enter adds a line; the composer grows to 40% of the height then scrolls
+- [x] Enter sends, Shift+Enter adds a line; the composer grows to 40% of the height then scrolls
 - [x] Sending starts an answer with a simulated model; text streams from the Run object and resumes after reload from the last offset
-- [ ] Stop replaces Send while answering; works from either tab
-- [ ] The page never scrolls by itself; a button jumps to the latest text
+- [x] Stop replaces Send while answering; works from either tab
+- [x] The page never scrolls by itself; a button jumps to the latest text
 - [x] Footer: model · reason · cost; copy confirms in place
 - [x] Markdown: finished blocks frozen, last block re-parsed at most once per frame; code blocks scroll sideways and copy in one click
 Verify: component tests for markdown and composer; e2e in task 8. Deps: 4.

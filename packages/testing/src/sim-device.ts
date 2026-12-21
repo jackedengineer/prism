@@ -1,5 +1,5 @@
 import type { ClientOp, ErrorBody } from "@prism/protocol";
-import { LocalStore, SyncClient, type SyncStatus } from "@prism/sync";
+import { LocalStore, SyncClient, type SyncClientOptions, type SyncStatus } from "@prism/sync";
 import { nodeDb } from "@prism/sync/testing";
 import { uuidv7 } from "uuidv7";
 import { ManualTimers } from "./fake-timers";
@@ -25,7 +25,11 @@ export class SimDevice {
     });
   }
 
-  static async create(net: SimNetwork, deviceId = uuidv7()): Promise<SimDevice> {
+  static async create(
+    net: SimNetwork,
+    deviceId = uuidv7(),
+    options: Partial<SyncClientOptions> = {},
+  ): Promise<SimDevice> {
     const db = nodeDb();
     const store = await LocalStore.open(db);
     const timers = new ManualTimers();
@@ -37,6 +41,7 @@ export class SimDevice {
       now: () => 0,
       setTimer: timers.set,
       clearTimer: timers.clear,
+      ...options,
     });
     return new SimDevice(deviceId, store, client, timers, () => db.close());
   }

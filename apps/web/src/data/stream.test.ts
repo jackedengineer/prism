@@ -60,6 +60,24 @@ describe("answer stream", () => {
     expect(done).toMatchObject({ text: "Hello, world", status: "done", nextOffset: 5 });
   });
 
+  it("asks for a new token when the server refuses the old one, then carries on", async () => {
+    const { fetchImpl: serve } = server(events, []);
+    let calls = 0;
+    let refused = 0;
+    const fetchImpl = (async (url: string, init?: RequestInit) =>
+      ++calls === 1 ? new Response("expired", { status: 401 }) : serve(url, init)) as typeof fetch;
+    const s = new RunStream("r1", {
+      url: () => "x",
+      getToken: async () => "t",
+      onTokenRefused: () => refused++,
+      fetchImpl,
+      delay: () => 0,
+    });
+    const done = await follow(s);
+    expect(refused).toBe(1);
+    expect(done).toMatchObject({ text: "Hello, world", status: "done" });
+  });
+
   it("resumes after a dropped connection from the last event it saw, without repeating text", async () => {
     const { fetchImpl, requests } = server(events, [2, 3]);
     const s = new RunStream("r1", {
