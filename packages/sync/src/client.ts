@@ -281,6 +281,13 @@ export class SyncClient {
     const pending = (await this.opts.store.pending()).filter(
       (o) => !this.sentThisConnection.has(o.opId),
     );
+    if (pending.length === 0) return;
+    // Marked first: a change must never be on the wire without the device knowing it may be.
+    await this.opts.store.markSent(
+      pending.map((o) => o.opId),
+      Date.now(),
+    );
+    if (this.status !== "live" || !this.conn) return;
     for (let i = 0; i < pending.length; i += MAX_OPS_PER_PUSH) {
       const batch = pending.slice(i, i + MAX_OPS_PER_PUSH);
       for (const o of batch) this.sentThisConnection.add(o.opId);

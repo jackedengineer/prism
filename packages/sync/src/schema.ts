@@ -51,6 +51,10 @@ export const MIGRATIONS: readonly string[] = [
   );
   CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   `,
+  // When a change first went out. Once sent, the server may have it, so it can't be taken back.
+  `
+  ALTER TABLE outbox ADD COLUMN sent_at INTEGER;
+  `,
 ];
 
 /** Tables that mirror the server. Cleared when a fresh copy is loaded. */

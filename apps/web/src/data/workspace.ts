@@ -101,9 +101,22 @@ export class Workspace {
     this.post({ t: "outbox" });
   }
 
+  /**
+   * Takes back changes that haven't been sent, for example a message the person no longer
+   * wants to send. Only safe while offline: a change already on the wire may still arrive.
+   */
+  async discard(...opIds: string[]): Promise<void> {
+    if (opIds.length === 0) return;
+    await this.store.drop(...opIds);
+    this.changed();
+    this.post({ t: "changed" });
+  }
+
   /** Changes saved here but not yet confirmed by the server. */
-  async waitingCount(): Promise<number> {
-    return (await this.store.pending()).length;
+  async waitingCount(): Promise<{ messages: number; other: number }> {
+    const pending = await this.store.pending();
+    const messages = pending.filter((op) => op.type === "message.append").length;
+    return { messages, other: pending.length - messages };
   }
 
   close(): void {

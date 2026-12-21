@@ -103,7 +103,7 @@ describe("workspace across tabs", () => {
     await follower.w.mutate(createThread(deviceId));
     await settle();
     expect(net.snapshot().threads).toHaveLength(1);
-    expect(await follower.w.waitingCount()).toBe(0);
+    expect(await follower.w.waitingCount()).toEqual({ messages: 0, other: 0 });
   });
 
   it("tells a tab opened later what the leader's sync status is", async () => {

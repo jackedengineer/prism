@@ -5,6 +5,7 @@ import { Answer } from "../components/answer";
 import { Composer } from "../components/composer";
 import { Icon } from "../components/icon";
 import { Markdown } from "../components/markdown";
+import { StaleWaiting } from "../components/stale-waiting";
 import { scrollBehavior } from "../components/use-media";
 import { type ThreadMessage, threadView } from "../data/queries";
 import { useLiveQuery } from "../data/react";
@@ -62,6 +63,7 @@ export function ThreadScreen() {
               return (
                 <section key={m.id} className="turn" data-message-id={m.id}>
                   <UserMessage message={m} />
+                  <StaleWaiting threadId={view.thread.id} message={m} />
                   {answer && (
                     <Answer
                       answer={answer}

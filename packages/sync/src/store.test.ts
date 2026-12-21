@@ -104,6 +104,19 @@ describe("LocalStore", () => {
     expect(good.status === "fulfilled" && good.value).toHaveLength(1);
   });
 
+  it("remembers which unsent changes have ever gone out, until they are confirmed", async () => {
+    const store = await LocalStore.open(nodeDb());
+    const a = createThread();
+    const b = createThread();
+    await store.enqueue(a, b);
+    expect(await store.everSent()).toEqual(new Set());
+    await store.markSent([a.opId], 10);
+    await store.markSent([a.opId], 20);
+    expect(await store.everSent()).toEqual(new Set([a.opId]));
+    await store.applyConfirmed([{ seq: 1, opId: a.opId, deviceId: device, at: 9, op: a }]);
+    expect(await store.everSent()).toEqual(new Set());
+  });
+
   it("refuses to queue an invalid change", async () => {
     const store = await LocalStore.open(nodeDb());
     await expect(

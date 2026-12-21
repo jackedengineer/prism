@@ -4,6 +4,7 @@ import { useApp } from "../app-context";
 import { threadList } from "../data/queries";
 import { useLiveQuery } from "../data/react";
 import { Icon } from "./icon";
+import { RejectionNotices } from "./rejection-notices";
 import { SyncStatus } from "./sync-status";
 import { ThreadList } from "./thread-list";
 import { NARROW, useMedia } from "./use-media";
@@ -91,6 +92,7 @@ export function Shell() {
           )}
           {(narrow || hidden) && <SyncStatus />}
         </div>
+        <RejectionNotices />
         <Outlet />
       </div>
     </div>

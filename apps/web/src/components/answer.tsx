@@ -47,7 +47,13 @@ export function Answer(props: {
       {text ? (
         <Markdown text={text} streaming={working} />
       ) : working ? (
-        <p className="answer-waiting">{answer.status === "queued" ? "Starting" : "Writing"}</p>
+        <p className="answer-waiting">
+          {!answer.sent
+            ? "Starts when your message is sent"
+            : answer.status === "queued"
+              ? "Starting"
+              : "Writing"}
+        </p>
       ) : null}
       <AnswerNotice
         answer={answer}
@@ -85,7 +91,8 @@ function AnswerNotice(props: {
   let message: string | null = null;
   switch (status) {
     case "failed":
-      message = "The model couldn't answer. Try again.";
+      // The server writes this for people and never includes the provider's own words.
+      message = props.answer.error ?? "The model couldn't answer. Try again.";
       break;
     case "interrupted":
       message = props.hasText

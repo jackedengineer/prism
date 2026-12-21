@@ -593,6 +593,71 @@
     margin-top: var(--space-small);
   }
 
+  /* A message waiting ten minutes offline: ask, in place, beside it. */
+  .stale {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-small) var(--space-base);
+    margin-block: var(--space-small) var(--space-base);
+    margin-inline-start: max(
+      var(--space-turn),
+      calc((100% - var(--measure)) / 2 + var(--space-section))
+    );
+    color: var(--text-soft);
+    font-size: var(--type-ui-size);
+    line-height: var(--type-ui-line);
+  }
+  .stale-actions {
+    display: flex;
+    gap: var(--space-small);
+  }
+
+  /* Refused changes: above the page, until dismissed, with the person's text to copy. */
+  .rejections {
+    display: grid;
+    gap: var(--space-small);
+    width: min(var(--measure), 100% - var(--space-page) * 2);
+    margin: 0 auto var(--space-small);
+  }
+  .rejection {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: var(--space-small);
+    padding: var(--space-medium) var(--space-base);
+    background: var(--danger-tint);
+    border-radius: var(--radius-field);
+    font-size: var(--type-ui-size);
+    line-height: var(--type-ui-line);
+  }
+  .rejection > .icon {
+    margin-top: var(--space-hair);
+    color: var(--danger);
+  }
+  .rejection-title {
+    font-weight: var(--weight-strong);
+  }
+  .rejection-reason {
+    color: var(--text-soft);
+  }
+  .rejection-text {
+    margin-top: var(--space-small);
+    padding-inline-start: var(--space-medium);
+    border-inline-start: var(--space-hair) solid var(--line-strong);
+    max-height: calc(var(--type-body-line) * 4);
+    overflow: hidden;
+    color: var(--text);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  .rejection-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-small);
+    margin-top: var(--space-small);
+  }
+
   /* The receipt line, then the actions. */
   .answer-footer {
     margin-top: var(--space-tight);

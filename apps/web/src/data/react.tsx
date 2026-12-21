@@ -75,6 +75,13 @@ export function useSyncStatus(): TabSyncStatus {
 export function useRejections(): { list: Rejection[]; dismiss: (opId: string) => void } {
   const ws = useWorkspace();
   const [list, setList] = useState<Rejection[]>([]);
-  useEffect(() => ws.onRejected((r) => setList((l) => [...l, r])), [ws]);
+  useEffect(
+    () =>
+      ws.onRejected((r) =>
+        // The same refusal can reach a tab twice (its own client and the tab bus).
+        setList((l) => (l.some((x) => x.op.opId === r.op.opId) ? l : [...l, r])),
+      ),
+    [ws],
+  );
   return { list, dismiss: (opId) => setList((l) => l.filter((r) => r.op.opId !== opId)) };
 }

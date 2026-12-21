@@ -52,8 +52,104 @@ async function device() {
   return { net, ws, settle, actions: new Actions(ws, deviceId), deviceId, rejections };
 }
 
+const draftText = (ws: Workspace, deviceId: string, key: string) =>
+  ws.store.read(async (tx) => {
+    const rows = await tx.all<{ text: string }>(
+      "SELECT text FROM drafts WHERE thread_key = ? AND device_id = ?",
+      [key, deviceId],
+    );
+    return rows[0]?.text ?? null;
+  });
+
 const text = (m: { parts: { type: string; text?: string }[] } | undefined) =>
   m?.parts.map((p) => p.text ?? "").join("");
+
+describe("withdrawing a message that is still waiting to send", () => {
+  it("records when each waiting message was written", async () => {
+    const { ws, actions } = await device();
+    const before = Date.now();
+    const threadId = await actions.startThread("Later");
+    const view = await threadView(ws.store, threadId);
+    expect(view?.path[0]?.waitingSince).toBeGreaterThanOrEqual(before);
+  });
+
+  it("removes a waiting first message with its thread, so nothing is ever sent", async () => {
+    const { ws, actions, net, settle, deviceId } = await device();
+    const threadId = await actions.startThread("Never mind");
+    const first = (await threadView(ws.store, threadId))?.path[0];
+    if (!first) throw new Error("no message");
+    expect(first.withdrawable).toBe(true);
+    expect(await actions.withdraw(threadId, first.id)).toEqual({ threadGone: true });
+    expect(await threadView(ws.store, threadId)).toBeNull();
+    expect(await draftText(ws, deviceId, "new")).toBe("Never mind");
+    expect(await threadList(ws.store, "any")).toEqual([]);
+    await settle();
+    expect(net.snapshot().threads).toEqual([]);
+    expect(net.startedRuns).toEqual([]);
+  });
+
+  it("removes only a waiting reply, keeping the thread and its saved messages", async () => {
+    const { ws, actions, net, settle, deviceId } = await device();
+    const threadId = await actions.startThread("First");
+    await settle();
+    net.cut(deviceId);
+    const view = await threadView(ws.store, threadId);
+    if (!view) throw new Error("no view");
+    await actions.reply(view, "Second");
+    const reply = (await threadView(ws.store, threadId))?.path.at(-1);
+    if (!reply?.waiting) throw new Error("reply should be waiting");
+    await actions.withdraw(threadId, reply.id);
+    const after = await threadView(ws.store, threadId);
+    expect(after?.path.map(text)).toEqual(["First"]);
+    expect(await draftText(ws, deviceId, threadId)).toBe("Second");
+    const left = (await ws.store.pending()).map((op) => op.type);
+    expect(left.filter((t) => t === "message.append" || t === "run.start")).toEqual([]);
+  });
+
+  it("also withdraws a waiting message written after it in the same thread", async () => {
+    const { ws, actions, net, settle, deviceId } = await device();
+    const threadId = await actions.startThread("First");
+    await settle();
+    net.cut(deviceId);
+    const v1 = await threadView(ws.store, threadId);
+    if (!v1) throw new Error("no view");
+    await actions.reply(v1, "Second");
+    const v2 = await threadView(ws.store, threadId);
+    if (!v2) throw new Error("no view");
+    await actions.reply(v2, "Third");
+    const second = v2.path.at(-1);
+    if (!second) throw new Error("no reply");
+    await actions.withdraw(threadId, second.id);
+    expect((await threadView(ws.store, threadId))?.path.map(text)).toEqual(["First"]);
+    // Nothing left that the server would refuse for pointing at a withdrawn message.
+    const left = (await ws.store.pending()).map((op) => op.type);
+    expect(left.filter((t) => t === "message.append" || t === "run.start")).toEqual([]);
+  });
+
+  it("refuses to withdraw a message that went out on a connection that then dropped", async () => {
+    const { ws, actions, net, settle, deviceId } = await device();
+    await settle(); // connected
+    const threadId = await actions.startThread("Maybe sent");
+    await new Promise((r) => setTimeout(r, 10)); // the client puts it on the wire
+    net.cut(deviceId); // and the connection dies before anyone knows if it arrived
+    const view = await threadView(ws.store, threadId);
+    const first = view?.path[0];
+    if (!first) throw new Error("no message");
+    expect(first.waiting).toBe(true);
+    expect(first.withdrawable).toBe(false);
+    await expect(actions.withdraw(threadId, first.id)).rejects.toThrow(/already sent/);
+  });
+
+  it("refuses to withdraw a message the server already has", async () => {
+    const { ws, actions, settle } = await device();
+    const threadId = await actions.startThread("Sent");
+    await settle();
+    const first = (await threadView(ws.store, threadId))?.path[0];
+    if (!first) throw new Error("no message");
+    await expect(actions.withdraw(threadId, first.id)).rejects.toThrow(/already sent/);
+    expect((await threadView(ws.store, threadId))?.path.map(text)).toEqual(["Sent"]);
+  });
+});
 
 describe("starting and continuing a thread", () => {
   it("shows the first message at once, marked waiting, with an answer on its way", async () => {

@@ -60,6 +60,65 @@ export class Actions {
     await this.save(run(threadId, promptMessageId, modelId));
   }
 
+  /**
+   * Takes back a message that is still waiting to send, with the answer it asked for and any
+   * waiting replies to it. A thread whose first message is withdrawn goes too: it was never
+   * sent. The text goes back into the message box as a draft. Throws if the server already
+   * has the message.
+   */
+  async withdraw(threadId: string, messageId: string): Promise<{ threadGone: boolean }> {
+    const pending = await this.ws.store.pending();
+    const target = pending.find(
+      (op) => op.type === "message.append" && op.message.id === messageId,
+    );
+    const sent = await this.ws.store.everSent();
+    if (!target || target.type !== "message.append" || sent.has(target.opId))
+      throw new Error("That message was already sent.");
+
+    const threadIsNew =
+      target.message.parentId === null &&
+      pending.some((op) => op.type === "thread.create" && op.threadId === threadId);
+    const gone = new Set([messageId]);
+    for (const op of pending) {
+      if (op.type === "message.append" && op.message.parentId && gone.has(op.message.parentId))
+        gone.add(op.message.id);
+    }
+    const runs = new Set(
+      pending.flatMap((op) =>
+        op.type === "run.start" &&
+        (threadIsNew ? op.threadId === threadId : gone.has(op.promptMessageId))
+          ? [op.runId]
+          : [],
+      ),
+    );
+    const drop = pending.filter((op) => {
+      if (threadIsNew && "threadId" in op && op.threadId === threadId) return true;
+      switch (op.type) {
+        case "message.append":
+          return gone.has(op.message.id) || (threadIsNew && op.message.threadId === threadId);
+        case "run.start":
+        case "run.stop":
+          return runs.has(op.runId);
+        default:
+          return false;
+      }
+    });
+    await this.ws.discard(...drop.map((op) => op.opId));
+
+    // Back into the message box, ahead of anything already drafted there: nothing typed is lost.
+    const text = target.message.parts.map((p) => (p.type === "text" ? p.text : "")).join("");
+    const key = threadIsNew ? null : threadId;
+    const existing = await this.ws.store.read(async (tx) => {
+      const rows = await tx.all<{ text: string }>(
+        "SELECT text FROM drafts WHERE thread_key = ? AND device_id = ?",
+        [key ?? "new", this.deviceId],
+      );
+      return rows[0]?.text ?? "";
+    });
+    await this.saveDraft(key, existing.trim() ? `${text}\n\n${existing}` : text);
+    return { threadGone: threadIsNew };
+  }
+
   async stop(runId: string): Promise<void> {
     await this.save({ type: "run.stop", runId });
   }

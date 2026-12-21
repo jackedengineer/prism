@@ -101,6 +101,10 @@ export interface ThreadMessage {
   parts: MessagePart[];
   /** True while only on this device. */
   waiting: boolean;
+  /** When it was written, while it is waiting to send. */
+  waitingSince: number | null;
+  /** Waiting and never sent, so it can still be taken back. */
+  withdrawable: boolean;
 }
 
 export interface ThreadAnswer {
@@ -128,8 +132,21 @@ export interface ThreadView {
 /** One thread as the user should see it, or null if it doesn't exist (or was deleted). */
 export async function threadView(store: LocalStore, threadId: string): Promise<ThreadView | null> {
   return store.read(async (tx, pending) => {
-    const pendingIds = new Set(
-      pending.flatMap((op) => (op.type === "message.append" ? [op.message.id] : [])),
+    const sentOps = new Set(
+      (await tx.all<{ op_id: string }>("SELECT op_id FROM outbox WHERE sent_at IS NOT NULL")).map(
+        (r) => r.op_id,
+      ),
+    );
+    const sentMessages = new Set(
+      pending.flatMap((op) =>
+        op.type === "message.append" && sentOps.has(op.opId) ? [op.message.id] : [],
+      ),
+    );
+    // Message id → when it was written, for messages only on this device.
+    const pendingAt = new Map(
+      pending.flatMap((op) =>
+        op.type === "message.append" ? [[op.message.id, op.at] as const] : [],
+      ),
     );
     const pendingRuns = new Set(
       pending.flatMap((op) => (op.type === "run.start" ? [op.runId] : [])),
@@ -166,7 +183,9 @@ export async function threadView(store: LocalStore, threadId: string): Promise<T
         id: m.id,
         role: m.role === "assistant" ? "assistant" : "user",
         parts: partsOf(m),
-        waiting: pendingIds.has(m.id),
+        waiting: pendingAt.has(m.id),
+        waitingSince: pendingAt.get(m.id) ?? null,
+        withdrawable: pendingAt.has(m.id) && !sentMessages.has(m.id),
       })),
       answers,
       hasBranches: rows.length > path.length,

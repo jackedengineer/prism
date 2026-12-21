@@ -39,13 +39,19 @@ export function Composer(props: ComposerProps) {
     [draftKey, deviceId],
   );
 
-  // Load this device's draft once; never replace what is being typed (architecture §8).
+  // Load this device's draft, and take a newer one (such as a withdrawn message) while the box
+  // is empty; never replace what is being typed (architecture §8).
   const loaded = useRef<string | null>(null);
   useEffect(() => {
-    if (saved === undefined || loaded.current === draftKey) return;
-    loaded.current = draftKey;
-    if (!dirty.current) setText(saved[0]?.text ?? "");
-  }, [saved, draftKey]);
+    if (saved === undefined) return;
+    const draft = saved[0]?.text ?? "";
+    if (loaded.current !== draftKey) {
+      loaded.current = draftKey;
+      if (!dirty.current) setText(draft);
+    } else if (!dirty.current && text === "" && draft !== "") {
+      setText(draft);
+    }
+  }, [saved, draftKey, text]);
 
   useEffect(() => {
     if (!dirty.current) return;

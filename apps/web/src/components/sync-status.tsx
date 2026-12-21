@@ -11,7 +11,7 @@ const QUIET_MS = 2_000;
 export function SyncStatus() {
   const status = useSyncStatus();
   const ws = useWorkspace();
-  const [waiting, setWaiting] = useState(0);
+  const [waiting, setWaiting] = useState<Waiting>({ messages: 0, other: 0 });
   const [shown, setShown] = useState<TabSyncStatus>(status);
 
   useEffect(() => {
@@ -34,7 +34,7 @@ export function SyncStatus() {
     return () => clearTimeout(t);
   }, [status]);
 
-  const label = describe(shown, waiting);
+  const label = describeSync(shown, waiting);
   return (
     <p className="sync-status" data-status={shown} aria-live="polite">
       <span className="sync-dot" aria-hidden="true" />
@@ -43,13 +43,26 @@ export function SyncStatus() {
   );
 }
 
-function describe(s: TabSyncStatus, waiting: number): string {
-  const queued = waiting > 0 ? `${waiting} waiting to send` : "";
+export interface Waiting {
+  /** Messages the person wrote that haven't reached the server. */
+  messages: number;
+  /** Other changes: renames, drafts, read marks. */
+  other: number;
+}
+
+/** What the sync line says. Counts what the person did, not the changes behind it. */
+export function describeSync(s: TabSyncStatus, w: Waiting): string {
+  const queued =
+    w.messages > 0
+      ? `${w.messages} ${w.messages === 1 ? "message" : "messages"} waiting to send`
+      : w.other > 0
+        ? "Changes waiting to send"
+        : "";
   switch (s) {
     case "live":
-      return queued || "Up to date";
+      return w.messages > 0 ? queued : w.other > 0 ? "Saving changes" : "Up to date";
     case "offline":
-      return waiting > 0 ? `Offline. ${queued}.` : "Offline. Changes send when you reconnect.";
+      return queued ? `Offline. ${queued}.` : "Offline. Changes send when you reconnect.";
     case "connecting":
     case "catching_up":
     case "starting":

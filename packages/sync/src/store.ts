@@ -76,8 +76,31 @@ export class LocalStore {
     return rows.map((r) => JSON.parse(r.op) as ClientOp);
   }
 
-  async drop(opId: string): Promise<void> {
-    await this.db.run("DELETE FROM outbox WHERE op_id = ?", [opId]);
+  /**
+   * Marks changes as having gone out. Called before they are sent, so a change is never on the
+   * wire without the mark; the first time is kept.
+   */
+  async markSent(opIds: readonly string[], at: number): Promise<void> {
+    if (opIds.length === 0) return;
+    await this.db.transaction(async (tx) => {
+      for (const id of opIds)
+        await tx.run("UPDATE outbox SET sent_at = COALESCE(sent_at, ?) WHERE op_id = ?", [at, id]);
+    });
+  }
+
+  /** Unconfirmed changes that have gone out at least once: the server may already have them. */
+  async everSent(): Promise<Set<string>> {
+    const rows = await this.db.all<{ op_id: string }>(
+      "SELECT op_id FROM outbox WHERE sent_at IS NOT NULL",
+    );
+    return new Set(rows.map((r) => r.op_id));
+  }
+
+  /** Removes unsent changes, together. */
+  async drop(...opIds: string[]): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      for (const id of opIds) await tx.run("DELETE FROM outbox WHERE op_id = ?", [id]);
+    });
   }
 
   // ---- confirmed changes ----
