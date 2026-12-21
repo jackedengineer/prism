@@ -106,13 +106,14 @@ One hostname (`STAGING_HOST`, for example `staging.example.com`) serves everythi
 | `GOOGLE_CLIENT_ID_WEB` | Variable | Web OAuth client; its JavaScript origins include `https://<STAGING_HOST>` |
 | `STAGING_DATABASE_URL` | Secret | Neon's **direct** connection string (not the `-pooler` host) for the staging role |
 | `STAGING_AUTH_SECRET` | Secret | `openssl rand -base64 32`; signs access tokens |
+| `SENTRY_PROJECT_API`, `SENTRY_PROJECT_WEB` | Variable | The two Sentry projects' slugs (from their URLs); used to upload source maps. Without them deploys still work, with a warning |
 | `CLOUDFLARE_API_TOKEN` | Secret | "Edit Cloudflare Workers", plus Account → Hyperdrive → Edit and, for the staging zone, Zone → DNS → Edit |
 
 Run **Actions → Verify settings** after changing any of them; it checks each one without printing it.
 
 ### Deploy
 
-Automatic after CI passes on `main`; by hand with **Actions → Deploy staging → Run workflow** (any branch). Order: Hyperdrive config, database migrations, API, runner, web, smoke test (`scripts/smoke-staging.sh <host>`, which you can also run yourself), then the deploy is recorded in Sentry. One deploy runs at a time; a re-run is safe.
+Automatic after CI passes on `main`; by hand with **Actions → Deploy staging → Run workflow** (any branch). Order: Hyperdrive config, database migrations, API, runner, web, smoke test (`scripts/smoke-staging.sh <host>`, which you can also run yourself), then releases, source maps and the deploy go to Sentry. A Sentry failure only warns: the deploy is already live. One deploy runs at a time; a re-run is safe.
 
 Migrations must be additive (add tables and columns; drop them only in a later release, after no deployed version uses them), because the old version keeps serving while the new one deploys, and a rollback does not undo a migration.
 

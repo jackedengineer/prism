@@ -154,19 +154,14 @@ jobs:
           pnpm -F @prism/web exec vite build --mode staging
           node apps/web/scripts/budget.mjs
 
-      # Source maps go to Sentry, never to the public site.
-      - name: Source maps to Sentry
+      # Source maps never go to the public site. Debug IDs tie each file to its map; the maps
+      # are kept aside and sent to Sentry after the deploy.
+      - name: Keep the web source maps aside
         run: |
-          SENTRY_DSN="$VITE_SENTRY_DSN" $SENTRY_CLI release create "$SENTRY_ORG/$RELEASE_WEB" --ref "$SHA"
-          SENTRY_DSN="$VITE_SENTRY_DSN" $SENTRY_CLI sourcemap inject apps/web/dist
-          SENTRY_DSN="$VITE_SENTRY_DSN" $SENTRY_CLI sourcemap upload apps/web/dist --release "$RELEASE_WEB"
+          $SENTRY_CLI sourcemap inject apps/web/dist
+          cp -R apps/web/dist "$RUNNER_TEMP/web-sentry"
           find apps/web/dist -name '*.map' -delete
-          for part in server:api runner:runner; do
-            name=${part%%:*}; dir=${part##*:}
-            release=$([ "$name" = server ] && echo "$RELEASE_SERVER" || echo "$RELEASE_RUNNER")
-            SENTRY_DSN="$SENTRY_DSN_API" $SENTRY_CLI release create "$SENTRY_ORG/$release" --ref "$SHA"
-            SENTRY_DSN="$SENTRY_DSN_API" $SENTRY_CLI sourcemap upload "$RUNNER_TEMP/$dir-bundle" --release "$release" --no-rewrite
-          done
+          if [ -n "$(find apps/web/dist -name "*.map" -print -quit)" ]; then echo "::error::source maps left in dist"; exit 1; fi
 
       - name: Deploy the web app on https://${{ vars.STAGING_HOST }}
         working-directory: apps/web
@@ -175,13 +170,28 @@ jobs:
       - name: Smoke test
         run: scripts/smoke-staging.sh "$STAGING_HOST"
 
-      - name: Record the deploy in Sentry
+      # Error reports work without this; it adds source lines and the deploy marker. A Sentry
+      # outage or a missing setting warns instead of failing a deploy that already went out.
+      - name: Releases, source maps and the deploy to Sentry
+        continue-on-error: true
+        env:
+          SENTRY_PROJECT_API: ${{ vars.SENTRY_PROJECT_API }}
+          SENTRY_PROJECT_WEB: ${{ vars.SENTRY_PROJECT_WEB }}
         run: |
-          for r in "$RELEASE_SERVER:$SENTRY_DSN_API" "$RELEASE_RUNNER:$SENTRY_DSN_API" "$RELEASE_WEB:$VITE_SENTRY_DSN"; do
-            release=${r%%:*}; dsn=${r#*:}
-            SENTRY_DSN="$dsn" $SENTRY_CLI release deploy "$SENTRY_ORG/$release" staging --url "https://$STAGING_HOST"
-            SENTRY_DSN="$dsn" $SENTRY_CLI release finalize "$SENTRY_ORG/$release"
-          done
+          if [ -z "$SENTRY_PROJECT_API" ] || [ -z "$SENTRY_PROJECT_WEB" ]; then
+            echo "::warning::Set the variables SENTRY_PROJECT_API and SENTRY_PROJECT_WEB (project slugs) to send source maps to Sentry"
+            exit 0
+          fi
+          send() { # <project> <release> <dir> [upload flags]
+            local project=$1 release=$2 dir=$3; shift 3
+            $SENTRY_CLI release create "$SENTRY_ORG/$release" -p "$project" --ref "$SHA"
+            $SENTRY_CLI sourcemap upload "$SENTRY_ORG/$project" "$dir" --release "$release" "$@"
+            $SENTRY_CLI release deploy "$SENTRY_ORG/$release" staging --url "https://$STAGING_HOST"
+            $SENTRY_CLI release finalize "$SENTRY_ORG/$release"
+          }
+          send "$SENTRY_PROJECT_WEB" "$RELEASE_WEB" "$RUNNER_TEMP/web-sentry" --no-rewrite
+          send "$SENTRY_PROJECT_API" "$RELEASE_SERVER" "$RUNNER_TEMP/api-bundle" --no-rewrite
+          send "$SENTRY_PROJECT_API" "$RELEASE_RUNNER" "$RUNNER_TEMP/runner-bundle" --no-rewrite
 
       - name: Summary
         if: always()
