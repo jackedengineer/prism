@@ -24,9 +24,18 @@ function tokens(): Plugin {
   };
 }
 
+/** Same origin as when deployed: API paths go to the local API Worker. */
+const API = process.env.PRISM_API_ORIGIN ?? "http://localhost:8787";
+const proxy = {
+  "/v1": { target: API, ws: true },
+  "/dev": { target: API },
+  "/health": { target: API },
+};
+
 export default defineConfig({
   plugins: [tokens(), react(), tailwindcss()],
-  server: { port: 5173, strictPort: true },
+  server: { port: 5173, strictPort: true, proxy },
+  preview: { port: 5173, strictPort: true, proxy },
   build: {
     target: "es2022",
     manifest: true,

@@ -1,90 +1,170 @@
 import { describe, expect, it } from "vitest";
-import { expiryOf, SessionManager, type SessionStore } from "./session";
+import { SessionManager, type SessionStore, SignedOutError } from "./session";
 
-/** A JWT-shaped token: only `exp` matters to the client, which never verifies it. */
-function jwt(expSeconds: number, n: number): string {
-  const body = btoa(JSON.stringify({ exp: expSeconds, n }))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_");
-  return `h.${body}.s`;
-}
+const U = "0193f3b0-0000-7000-8000-0000000000a1";
+const D = "0193f3b0-0000-7000-8000-0000000000d1";
+const W = "0193f3b0-0000-7000-8000-0000000000e1";
 
 function memoryStore(): SessionStore & { data: Map<string, string> } {
   const data = new Map<string, string>();
-  return { data, getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v) };
+  return {
+    data,
+    getItem: (k) => data.get(k) ?? null,
+    setItem: (k, v) => void data.set(k, v),
+    removeItem: (k) => void data.delete(k),
+  };
 }
 
-/** A fake sign-in server: issues tokens valid for `ttlMs`, and records what it was sent. */
+interface Call {
+  path: string;
+  body: Record<string, unknown>;
+  headers: Headers;
+  credentials: RequestCredentials | undefined;
+}
+
+/** A fake API: answers sign-in and refresh with tokens valid for `ttlMs`, and records calls. */
 function server(clock: { now: number }, ttlMs = 15 * 60_000) {
-  const bodies: Record<string, unknown>[] = [];
+  const calls: Call[] = [];
   let issued = 0;
-  const fetchImpl = (async (_url: string, init?: RequestInit) => {
-    const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
-    bodies.push(body);
+  let refresh: "ok" | "signed_out" | "offline" = "ok";
+  const session = () => {
     issued++;
-    return new Response(
-      JSON.stringify({
-        userId: body.userId ?? "u1",
-        deviceId: body.deviceId ?? "d1",
-        workspaceId: body.workspaceId ?? "w1",
-        token: jwt(Math.floor((clock.now + ttlMs) / 1000), issued),
-      }),
-      { status: 200 },
-    );
+    return Response.json({
+      token: `t${issued}`,
+      expiresAt: clock.now + ttlMs,
+      userId: U,
+      deviceId: D,
+      workspaceId: W,
+      workspaceIds: [W],
+    });
+  };
+  const fetchImpl = (async (url: string, init: RequestInit = {}) => {
+    const path = new URL(url, "https://app.test").pathname;
+    calls.push({
+      path,
+      body: JSON.parse(String(init.body ?? "{}")) as Record<string, unknown>,
+      headers: new Headers(init.headers),
+      credentials: init.credentials,
+    });
+    if (path === "/v1/auth/refresh") {
+      if (refresh === "offline") throw new TypeError("Failed to fetch");
+      if (refresh === "signed_out") {
+        return Response.json({ error: { code: "unauthorized" } }, { status: 401 });
+      }
+    }
+    if (path === "/v1/auth/sign-out") return new Response(null, { status: 204 });
+    if (path === "/v1/auth/nonce") return Response.json({ nonce: "n".repeat(64) });
+    return session();
   }) as typeof fetch;
-  return { fetchImpl, bodies, issued: () => issued };
+  return {
+    fetchImpl,
+    calls,
+    issued: () => issued,
+    set refresh(v: typeof refresh) {
+      refresh = v;
+    },
+  };
+}
+
+function manager(clock = { now: 1_000_000 }, store = memoryStore()) {
+  const api = server(clock);
+  const sessions = new SessionManager({
+    storage: store,
+    fetchImpl: api.fetchImpl,
+    now: () => clock.now,
+    withLock: (fn) => fn(),
+  });
+  return { sessions, api, store, clock };
 }
 
 describe("SessionManager", () => {
-  it("signs in once on a first visit and keeps the same device after a reload", async () => {
+  it("has no account until someone signs in, and stores no token", async () => {
+    const { sessions, store } = manager();
+    expect(sessions.account()).toBeNull();
+    const account = await sessions.signInForDevelopment();
+    expect(account).toEqual({ userId: U, deviceId: D, workspaceId: W });
+    expect(sessions.account()).toEqual(account);
+    expect([...store.data.values()].join()).not.toContain("t1");
+  });
+
+  it("signs in with Google, sending the credential and this browser's device", async () => {
+    const { sessions, api } = manager();
+    await sessions.signInForDevelopment();
+    await sessions.signOut();
+    await sessions.signInWithGoogle("google-id-token");
+    const call = api.calls.find((c) => c.path === "/v1/auth/google");
+    expect(call?.body).toEqual({ credential: "google-id-token", deviceId: D });
+    expect(call?.headers.get("X-Prism-Request")).toBe("1");
+    expect(call?.credentials).toBe("same-origin");
+  });
+
+  it("reuses a token until a minute is left, then refreshes through the cookie", async () => {
+    const { sessions, api, clock } = manager();
+    await sessions.signInForDevelopment();
+    expect(await sessions.getToken()).toBe("t1");
+    clock.now += 14 * 60_000 + 1;
+    expect(await sessions.getToken()).toBe("t2");
+    const refresh = api.calls.find((c) => c.path === "/v1/auth/refresh");
+    expect(refresh?.headers.get("X-Prism-Request")).toBe("1");
+    expect(refresh?.credentials).toBe("same-origin");
+  });
+
+  it("starts a reloaded page by refreshing, without signing in again", async () => {
     const clock = { now: 1_000_000 };
     const store = memoryStore();
-    const srv = server(clock);
-    const first = await new SessionManager(store, srv.fetchImpl, () => clock.now).session();
-    const again = await new SessionManager(store, srv.fetchImpl, () => clock.now).session();
-    expect(again).toEqual(first);
-    expect(srv.issued()).toBe(1);
+    await manager(clock, store).sessions.signInForDevelopment();
+    const { sessions, api } = manager(clock, store);
+    expect(sessions.account()?.userId).toBe(U);
+    expect(await sessions.getToken()).toBe("t1");
+    expect(api.calls.map((c) => c.path)).toEqual(["/v1/auth/refresh"]);
   });
 
-  it("reuses a token until a minute is left, then fetches one for the same session", async () => {
-    const clock = { now: 1_000_000 };
-    const srv = server(clock);
-    const s = new SessionManager(memoryStore(), srv.fetchImpl, () => clock.now);
-    const a = await s.getToken();
-    clock.now += 13 * 60_000; // two minutes left
-    expect(await s.getToken()).toBe(a);
-    clock.now += 61_000; // under a minute left
-    const b = await s.getToken();
-    expect(b).not.toBe(a);
-    expect(expiryOf(b)).toBeGreaterThan(clock.now + 60_000);
-    expect(srv.bodies.at(-1)).toEqual({ userId: "u1", deviceId: "d1", workspaceId: "w1" });
+  it("lets callers who ask at the same time share one refresh", async () => {
+    const { sessions, api, clock } = manager();
+    await sessions.signInForDevelopment();
+    clock.now += 15 * 60_000;
+    const [a, b] = await Promise.all([sessions.getToken(), sessions.getToken()]);
+    expect(a).toBe(b);
+    expect(api.calls.filter((c) => c.path === "/v1/auth/refresh")).toHaveLength(1);
   });
 
-  it("lets callers who ask at the same time share one request", async () => {
-    const clock = { now: 1_000_000 };
-    const srv = server(clock);
-    const s = new SessionManager(memoryStore(), srv.fetchImpl, () => clock.now);
-    const tokens = await Promise.all([s.getToken(), s.getToken(), s.getToken()]);
-    expect(new Set(tokens).size).toBe(1);
-    expect(srv.issued()).toBe(1);
+  it("forgets the account and says so when the server has ended the session", async () => {
+    const { sessions, api, clock } = manager();
+    await sessions.signInForDevelopment();
+    let told = 0;
+    sessions.onSignedOut(() => told++);
+    api.refresh = "signed_out";
+    clock.now += 15 * 60_000;
+    await expect(sessions.getToken()).rejects.toBeInstanceOf(SignedOutError);
+    expect(sessions.account()).toBeNull();
+    expect(told).toBe(1);
   });
 
-  it("fetches a new token after the server said the old one was refused", async () => {
-    const clock = { now: 1_000_000 };
-    const srv = server(clock);
-    const s = new SessionManager(memoryStore(), srv.fetchImpl, () => clock.now);
-    const a = await s.getToken();
-    s.invalidate();
-    expect(await s.getToken()).not.toBe(a);
+  it("keeps the account when offline, so the app still opens", async () => {
+    const { sessions, api, clock } = manager();
+    await sessions.signInForDevelopment();
+    api.refresh = "offline";
+    clock.now += 15 * 60_000;
+    await expect(sessions.getToken()).rejects.toThrow("Failed to fetch");
+    expect(sessions.account()).not.toBeNull();
   });
 
-  it("starts a new session when the stored one can't be read", async () => {
-    const clock = { now: 1_000_000 };
-    const store = memoryStore();
-    store.setItem("prism.session", "{not json");
-    const srv = server(clock);
-    const s = await new SessionManager(store, srv.fetchImpl, () => clock.now).session();
-    expect(s.deviceId).toBe("d1");
-    expect(srv.bodies[0]).toEqual({});
+  it("fetches a new token after the server refused the old one", async () => {
+    const { sessions } = manager();
+    await sessions.signInForDevelopment();
+    sessions.invalidate();
+    expect(await sessions.getToken()).toBe("t2");
+  });
+
+  it("signs out on the server and here, keeping the device for next time", async () => {
+    const { sessions, api, store } = manager();
+    await sessions.signInForDevelopment();
+    let told = 0;
+    sessions.onSignedOut(() => told++);
+    await sessions.signOut();
+    expect(api.calls.at(-1)?.path).toBe("/v1/auth/sign-out");
+    expect(sessions.account()).toBeNull();
+    expect(told).toBe(1);
+    expect([...store.data.values()].join()).toContain(D);
   });
 });

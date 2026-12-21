@@ -2,12 +2,14 @@
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { Engine, type RawDb } from "./engine";
 import {
+  ACCOUNT,
   type Bus,
   type Call,
-  CHANNEL,
+  channelFor,
   type ErrorShape,
   type FromWorker,
-  LOCK,
+  lockFor,
+  poolFor,
   type Storage,
   type ToWorker,
   TX_LOST,
@@ -20,11 +22,16 @@ import {
 declare const self: DedicatedWorkerGlobalScope;
 
 const me = crypto.randomUUID();
-const bus = new BroadcastChannel(CHANNEL);
 const LOCAL = `local:${me}`;
 
+/** Set by the tab's first message; until then nothing else arrives. */
+let account = "";
+let bus: BroadcastChannel;
 let engine: Engine | null = null;
 let storage: Storage | null = null;
+/** Closes and deletes the open file. Null for an in-memory database. */
+let removeFile: (() => Promise<unknown>) | null = null;
+let wiped = false;
 /** The leader this worker currently forwards to. */
 let leader: string | null = null;
 
@@ -41,7 +48,10 @@ const post = (m: FromWorker) => self.postMessage(m);
 
 self.onmessage = (e: MessageEvent<ToWorker>) => {
   const m = e.data;
-  if (m.t !== "call") return;
+  if (m.t === "open") {
+    if (!account && ACCOUNT.test(m.account)) start(m.account);
+    return;
+  }
   handleLocal(m.call).then(
     (value) => post({ t: "result", id: m.id, ok: true, value }),
     (error: unknown) => post({ t: "result", id: m.id, ok: false, error: shape(error) }),
@@ -49,8 +59,17 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
 };
 
 function handleLocal(call: Call): Promise<unknown> {
-  if (engine) return engine.handle(LOCAL, call);
+  if (engine) return serve(LOCAL, call);
   return forward(call);
+}
+
+/** Leader only: one call from a tab. */
+async function serve(from: string, call: Call): Promise<unknown> {
+  if (wiped || !engine) throw { name: "Wiped", message: "This account's data was removed." };
+  if (call.k !== "wipe") return engine.handle(from, call);
+  wiped = true;
+  await removeFile?.();
+  return undefined;
 }
 
 /** Sends a call to the leader. Transaction calls fail if the leader changes meanwhile. */
@@ -68,7 +87,7 @@ function send(id: number): void {
   if (engine) {
     // We became the leader while it waited.
     pending.delete(id);
-    engine.handle(LOCAL, p.call).then(p.resolve, (e: unknown) => p.reject(shape(e)));
+    serve(LOCAL, p.call).then(p.resolve, (e: unknown) => p.reject(shape(e)));
     return;
   }
   if (!leader) return; // Sent when a leader announces itself.
@@ -91,7 +110,7 @@ function onLeaderChanged(): void {
   }
 }
 
-bus.onmessage = (e: MessageEvent<Bus>) => {
+function onBus(e: MessageEvent<Bus>): void {
   const m = e.data;
   switch (m.t) {
     case "who":
@@ -104,7 +123,7 @@ bus.onmessage = (e: MessageEvent<Bus>) => {
       return;
     case "call": {
       if (!engine || m.leader !== me) return;
-      engine.handle(m.from, m.call).then(
+      serve(m.from, m.call).then(
         (value) =>
           bus.postMessage({ t: "reply", to: m.from, id: m.id, ok: true, value } satisfies Bus),
         (error: unknown) =>
@@ -128,23 +147,30 @@ bus.onmessage = (e: MessageEvent<Bus>) => {
       return;
     }
   }
-};
+}
 
-post({ t: "role", role: "follower", storage: null, fallbackReason: null });
-bus.postMessage({ t: "who" } satisfies Bus);
+function start(name: string): void {
+  account = name;
+  bus = new BroadcastChannel(channelFor(account));
+  bus.onmessage = onBus;
+  post({ t: "role", role: "follower", storage: null, fallbackReason: null });
+  bus.postMessage({ t: "who" } satisfies Bus);
+  // Held for the life of this worker; released by the browser when the tab closes.
+  void navigator.locks.request(lockFor(account), lead);
+}
 
-// Held for the life of this worker; released by the browser when the tab closes.
-navigator.locks.request(LOCK, async () => {
+async function lead(): Promise<never> {
   const opened = await openDatabase();
   engine = new Engine(opened.db);
   storage = opened.storage;
+  removeFile = opened.remove;
   leader = me;
   post({ t: "role", role: "leader", storage, fallbackReason: opened.fallbackReason });
   bus.postMessage({ t: "leader", leader: me, storage } satisfies Bus);
   // Calls forwarded to the old leader that never got an answer.
   onLeaderChanged();
-  await new Promise<never>(() => {});
-});
+  return new Promise<never>(() => {});
+}
 
 const OPEN_ATTEMPTS = 8;
 
@@ -157,6 +183,7 @@ async function openDatabase(): Promise<{
   db: RawDb;
   storage: Storage;
   fallbackReason: string | null;
+  remove: (() => Promise<unknown>) | null;
 }> {
   const sqlite3 = await sqlite3InitModule();
   let lastError: unknown = null;
@@ -166,14 +193,20 @@ async function openDatabase(): Promise<{
       const options: Parameters<typeof sqlite3.installOpfsSAHPoolVfs>[0] & {
         forceReinitIfPreviouslyFailed?: boolean;
       } = {
-        name: "prism",
+        // One pool (an OPFS directory) per account: a pool is held by one worker at a time,
+        // and two accounts may be open in two tabs.
+        name: poolFor(account),
         preserveOnInitFailure: true,
         forceReinitIfPreviouslyFailed: attempt > 0,
       };
       const pool = await sqlite3.installOpfsSAHPoolVfs(options);
       const db = new pool.OpfsSAHPoolDb("/prism.sqlite3");
       db.exec("PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;");
-      return { db: db as unknown as RawDb, storage: "opfs", fallbackReason: null };
+      const remove = async () => {
+        db.close();
+        await pool.removeVfs();
+      };
+      return { db: db as unknown as RawDb, storage: "opfs", fallbackReason: null, remove };
     } catch (err) {
       lastError = err;
       if (String(err).includes("Missing required OPFS APIs")) break;
@@ -184,6 +217,7 @@ async function openDatabase(): Promise<{
     db: new sqlite3.oo1.DB(":memory:") as unknown as RawDb,
     storage: "memory",
     fallbackReason: shape(lastError).message,
+    remove: null,
   };
 }
 

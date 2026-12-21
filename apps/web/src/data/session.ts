@@ -1,64 +1,109 @@
+import { AUTH_REQUEST_HEADER, AuthNonce, AuthSession } from "@prism/protocol";
 import { API_URL } from "./config";
 
 /**
- * Who this browser is. Development sign-in only: the real one arrives in Phase 1 and replaces
- * `signIn` and `fetchToken`; everything else reads the session through `getToken`.
+ * Who is signed in on this browser. The refresh token is an HttpOnly cookie that scripts can't
+ * read; this keeps only the short access token, in memory. What is stored (account and device
+ * ids) is not secret, and lets the app open offline.
  */
-export interface Session {
+export interface Account {
   userId: string;
   deviceId: string;
   workspaceId: string;
 }
 
-const KEY = "prism.session";
-/** Fetch a new token when the current one has less than this left. */
-const REFRESH_MARGIN_MS = 60_000;
+/** The session ended on the server (signed out elsewhere, expired, or revoked). */
+export class SignedOutError extends Error {
+  constructor() {
+    super("Signed out");
+    this.name = "SignedOutError";
+  }
+}
 
 export interface SessionStore {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
+  removeItem(key: string): void;
 }
 
-interface TokenResponse extends Session {
-  token: string;
+const ACCOUNT_KEY = "prism.account";
+/** Kept across sign-outs, so the same person signing in again gets the same device. */
+const DEVICE_KEY = "prism.device";
+/** Fetch a new token when the current one has less than this left. */
+const REFRESH_MARGIN_MS = 60_000;
+/** Tabs refresh one at a time, so each sends the cookie the one before it received. */
+const REFRESH_LOCK = "prism-auth-refresh";
+
+export interface SessionOptions {
+  storage?: SessionStore;
+  fetchImpl?: typeof fetch;
+  now?: () => number;
+  withLock?: <T>(fn: () => Promise<T>) => Promise<T>;
 }
 
 export class SessionManager {
   private token: { value: string; expiresAt: number } | null = null;
   private inflight: Promise<string> | null = null;
+  private readonly signedOut = new Set<() => void>();
+  private readonly storage: SessionStore;
+  private readonly fetchImpl: typeof fetch;
+  private readonly now: () => number;
+  private readonly withLock: <T>(fn: () => Promise<T>) => Promise<T>;
 
-  constructor(
-    private readonly storage: SessionStore = localStorage,
-    private readonly fetchImpl: typeof fetch = (...a) => fetch(...a),
-    private readonly now: () => number = Date.now,
-  ) {}
+  constructor(opts: SessionOptions = {}) {
+    this.storage = opts.storage ?? localStorage;
+    this.fetchImpl = opts.fetchImpl ?? ((...a) => fetch(...a));
+    this.now = opts.now ?? Date.now;
+    this.withLock = opts.withLock ?? ((fn) => navigator.locks.request(REFRESH_LOCK, () => fn()));
+  }
 
-  /** The stored session, or a new development one. */
-  async session(): Promise<Session> {
-    const stored = this.read();
-    if (stored) return stored;
-    const res = await this.request({});
-    const s = { userId: res.userId, deviceId: res.deviceId, workspaceId: res.workspaceId };
-    this.storage.setItem(KEY, JSON.stringify(s));
-    this.keep(res.token);
-    return s;
+  /** The signed-in account, or null. Known without the network. */
+  account(): Account | null {
+    const raw = this.storage.getItem(ACCOUNT_KEY);
+    if (!raw) return null;
+    try {
+      const a = JSON.parse(raw) as Partial<Account>;
+      if (a.userId && a.deviceId && a.workspaceId) {
+        return { userId: a.userId, deviceId: a.deviceId, workspaceId: a.workspaceId };
+      }
+    } catch {
+      // Unreadable: treat as signed out.
+    }
+    return null;
+  }
+
+  /** A nonce for Google's ID token, tied to this browser by a cookie the server set. */
+  async googleNonce(): Promise<string> {
+    const res = await this.fetchImpl(`${API_URL}/v1/auth/nonce`, { credentials: "same-origin" });
+    if (!res.ok) throw new Error(`nonce failed: ${res.status}`);
+    return AuthNonce.parse(await res.json()).nonce;
+  }
+
+  signInWithGoogle(credential: string): Promise<Account> {
+    return this.signIn("/v1/auth/google", { credential, ...this.device() });
+  }
+
+  /** Development builds only; the server refuses it anywhere else. */
+  signInForDevelopment(): Promise<Account> {
+    return this.signIn("/dev/sign-in", this.device());
   }
 
   /** A token with at least a minute left. Concurrent callers share one request. */
   async getToken(): Promise<string> {
     if (this.token && this.token.expiresAt - this.now() > REFRESH_MARGIN_MS)
       return this.token.value;
-    this.inflight ??= (async () => {
-      try {
-        const s = await this.session();
-        if (this.token && this.token.expiresAt - this.now() > REFRESH_MARGIN_MS)
-          return this.token.value;
-        const res = await this.request(s);
-        return this.keep(res.token);
-      } finally {
-        this.inflight = null;
+    if (!this.account()) throw new SignedOutError();
+    this.inflight ??= this.withLock(async () => {
+      const res = await this.post("/v1/auth/refresh", {});
+      if (res.status === 401) {
+        this.forget();
+        throw new SignedOutError();
       }
-    })();
+      if (!res.ok) throw new Error(`refresh failed: ${res.status}`);
+      return this.keep(AuthSession.parse(await res.json()));
+    }).finally(() => {
+      this.inflight = null;
+    });
     return this.inflight;
   }
 
@@ -67,45 +112,61 @@ export class SessionManager {
     this.token = null;
   }
 
-  private read(): Session | null {
-    const raw = this.storage.getItem(KEY);
-    if (!raw) return null;
+  /** Ends the session on the server (best effort when offline) and here. */
+  async signOut(): Promise<void> {
     try {
-      const s = JSON.parse(raw) as Partial<Session>;
-      if (s.userId && s.deviceId && s.workspaceId) {
-        return { userId: s.userId, deviceId: s.deviceId, workspaceId: s.workspaceId };
-      }
-    } catch {
-      // Unreadable: start a new session.
+      await this.post("/v1/auth/sign-out", {});
+    } finally {
+      this.forget();
     }
-    return null;
   }
 
-  private async request(body: Partial<Session>): Promise<TokenResponse> {
-    const res = await this.fetchImpl(`${API_URL}/dev/token`, {
+  onSignedOut(fn: () => void): () => void {
+    this.signedOut.add(fn);
+    return () => this.signedOut.delete(fn);
+  }
+
+  private async signIn(path: string, body: Record<string, unknown>): Promise<Account> {
+    const res = await this.post(path, body);
+    if (!res.ok) throw new SignInError(res.status);
+    const s = AuthSession.parse(await res.json());
+    const account = { userId: s.userId, deviceId: s.deviceId, workspaceId: s.workspaceId };
+    this.storage.setItem(ACCOUNT_KEY, JSON.stringify(account));
+    this.storage.setItem(DEVICE_KEY, s.deviceId);
+    this.keep(s);
+    return account;
+  }
+
+  private device(): { deviceId?: string } {
+    const id = this.storage.getItem(DEVICE_KEY);
+    return id ? { deviceId: id } : {};
+  }
+
+  private post(path: string, body: Record<string, unknown>): Promise<Response> {
+    return this.fetchImpl(`${API_URL}${path}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json", [AUTH_REQUEST_HEADER]: "1" },
       body: JSON.stringify(body),
     });
-    if (!res.ok) throw new Error(`sign-in failed: ${res.status}`);
-    return (await res.json()) as TokenResponse;
   }
 
-  private keep(token: string): string {
-    this.token = { value: token, expiresAt: expiryOf(token) };
-    return token;
+  private keep(s: AuthSession): string {
+    this.token = { value: s.token, expiresAt: s.expiresAt };
+    return s.token;
+  }
+
+  private forget(): void {
+    const had = this.account() !== null;
+    this.token = null;
+    this.storage.removeItem(ACCOUNT_KEY);
+    if (had) for (const fn of this.signedOut) fn();
   }
 }
 
-/** Reads `exp` from a JWT without verifying it; the server verifies. */
-export function expiryOf(token: string): number {
-  const part = token.split(".")[1];
-  if (!part) return 0;
-  try {
-    const json = atob(part.replace(/-/g, "+").replace(/_/g, "/"));
-    const exp = (JSON.parse(json) as { exp?: number }).exp;
-    return typeof exp === "number" ? exp * 1000 : 0;
-  } catch {
-    return 0;
+export class SignInError extends Error {
+  constructor(readonly status: number) {
+    super(`sign-in failed: ${status}`);
+    this.name = "SignInError";
   }
 }

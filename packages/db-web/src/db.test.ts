@@ -5,8 +5,11 @@ import { Engine, type RawDb } from "./engine";
 
 const open: WebDb[] = [];
 
-function tab(): WebDb {
-  const db = openWebDb(new Worker(new URL("./worker.ts", import.meta.url), { type: "module" }));
+function tab(account = "0193f3b0-0000-7000-8000-000000000001"): WebDb {
+  const db = openWebDb(
+    new Worker(new URL("./worker.ts", import.meta.url), { type: "module" }),
+    account,
+  );
   open.push(db);
   return db;
 }
@@ -88,6 +91,29 @@ describe("browser database", () => {
     await new Promise((r) => setTimeout(r, 200));
     const again = tab();
     expect(await again.all("SELECT id FROM t")).toEqual([{ id: "kept" }]);
+  });
+
+  it("keeps each account's data apart, each with its own leader", async () => {
+    const a = tab("0193f3b0-0000-7000-8000-00000000000a");
+    const b = tab("0193f3b0-0000-7000-8000-00000000000b");
+    await Promise.all([role(a, "leader"), role(b, "leader")]);
+    await fresh(a);
+    await a.run("INSERT INTO t (id) VALUES ('only-a')");
+    expect(await b.all("SELECT name FROM sqlite_master WHERE name = 't'")).toEqual([]);
+  });
+
+  it("wipes one account's data and leaves the file gone after reopening", async () => {
+    const account = "0193f3b0-0000-7000-8000-00000000000c";
+    const first = tab(account);
+    await role(first, "leader");
+    await fresh(first);
+    await first.run("INSERT INTO t (id) VALUES ('private')");
+    await first.wipe();
+    first.close();
+    await new Promise((r) => setTimeout(r, 200));
+    const again = tab(account);
+    await role(again, "leader");
+    expect(await again.all("SELECT name FROM sqlite_master WHERE name = 't'")).toEqual([]);
   });
 
   it("lets a second tab read and write through the leader", async () => {

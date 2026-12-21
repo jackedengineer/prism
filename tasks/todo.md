@@ -25,10 +25,10 @@ Verify: API tests with tokens signed by a test key standing in for Google's. Dep
 ### Checkpoint A: accounts and sessions work end to end locally.
 
 ## Task 4: Web sign-in
-- [ ] Sign-in screen (brief A7 step 2): Google's own button (FedCM), the 18+ line under it
-- [ ] Session through the cookie; refresh under a Web Lock; sign-out in the sidebar
-- [ ] One local database per account; sign-out wipes it
-- [ ] Development sign-in button only in development builds
+- [x] Sign-in screen (brief A7 step 2): Google's own button (FedCM), the 18+ line under it
+- [x] Session through the cookie; refresh under a Web Lock; sign-out in the sidebar
+- [x] One local database per account; sign-out wipes it
+- [x] Development sign-in button only in development builds
 Verify: Playwright signs in (development), reloads, signs out and sees an empty app. Deps: 3.
 
 ## Task 5: Hosting
@@ -48,4 +48,6 @@ Verify: a real deploy to staging and a sign-in with Google. Deps: 5, and the own
 ### Checkpoint B: staging is live; owner signs in with Google.
 
 ## Carried over
+- [ ] Sign-out with changes not yet sent: say how many and ask first (today they are removed with the rest)
+- [ ] Phone app: send the refresh token in the body from secure storage (step 3)
 - [ ] After a restore, send devices' changes newer than the restore point back to the server (review finding 7)

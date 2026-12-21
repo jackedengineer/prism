@@ -1088,6 +1088,57 @@
       padding: var(--space-tight) var(--space-small) var(--space-small);
     }
   }
+  /* Sign in (brief A7 step 2): one column, the way in and the terms under it. */
+  .sign-in {
+    display: grid;
+    align-content: start;
+    justify-items: center;
+    gap: var(--space-turn);
+    min-height: 100dvh;
+    padding: var(--space-section) var(--space-page);
+  }
+  .sign-in > .brand {
+    flex: none;
+  }
+  .sign-in-card {
+    display: grid;
+    gap: var(--space-base);
+    width: min(100%, 26rem);
+  }
+  .sign-in-lede {
+    margin: 0;
+    font-size: var(--type-lead-size);
+    line-height: var(--type-lead-line);
+    font-weight: var(--weight-strong);
+    text-wrap: balance;
+  }
+  .sign-in h2 {
+    margin: 0;
+    font-size: var(--type-ui-size);
+    line-height: var(--type-ui-line);
+    font-weight: var(--weight-medium);
+    color: var(--text-soft);
+  }
+  .sign-in .ways {
+    display: grid;
+    gap: var(--space-small);
+  }
+  .sign-in .ways .btn {
+    width: 100%;
+  }
+  .google-button {
+    min-height: 44px;
+  }
+  .sign-in .terms {
+    margin: 0;
+    font-size: var(--type-ui-size);
+    line-height: var(--type-ui-line);
+    color: var(--text-soft);
+    text-wrap: pretty;
+  }
+  .side-foot .sign-out {
+    margin-inline-start: auto;
+  }
 }
 
 @keyframes fade-in {

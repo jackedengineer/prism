@@ -31,6 +31,8 @@ export default defineConfig({
       // The production build: speed budgets are about what people get, not React's debug build.
       command:
         "pnpm -F @prism/web exec vite build && pnpm -F @prism/web exec vite preview --port 5173 --strictPort",
+      // Development sign-in only: the button is left out of every other build.
+      env: { VITE_DEV_SIGN_IN: "1" },
       url: "http://localhost:5173",
       reuseExistingServer: !CI,
       timeout: 120_000,

@@ -10,6 +10,7 @@ export interface AppServices {
   deviceId: string;
   log: Logger;
   timings: Timings;
+  signOut: () => Promise<void>;
 }
 
 const AppContext = createContext<AppServices | null>(null);

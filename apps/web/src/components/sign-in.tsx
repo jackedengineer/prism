@@ -1,0 +1,164 @@
+import { useEffect, useRef, useState } from "react";
+import type { Account, SessionManager } from "../data/session";
+
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+const DEV_SIGN_IN = import.meta.env.VITE_DEV_SIGN_IN === "1";
+const GSI_SCRIPT = "https://accounts.google.com/gsi/client";
+
+/**
+ * Brief A7 step 2, for the web: one way in for now (Google). The age and terms line sits under
+ * the buttons, not behind them. The Google button is Google's own, drawn by its script.
+ */
+export function SignIn(props: { sessions: SessionManager; onSignedIn: (a: Account) => void }) {
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [online, setOnline] = useState(navigator.onLine);
+  const { sessions, onSignedIn } = props;
+
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
+
+  const finish = async (signIn: () => Promise<Account>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      onSignedIn(await signIn());
+    } catch {
+      setError("That didn't work. Check your connection and try again.");
+      setBusy(false);
+    }
+  };
+
+  return (
+    <main className="sign-in" aria-labelledby="sign-in-title">
+      <p className="brand">Prism</p>
+      <div className="sign-in-card">
+        <h1 className="sign-in-lede">Ask several AI models at once and see where they differ.</h1>
+        <h2 id="sign-in-title">Sign in or create an account</h2>
+        {!online && (
+          <p className="inline-error" role="status">
+            You’re offline. Signing in needs a connection.
+          </p>
+        )}
+        {error && (
+          <p className="inline-error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="ways" aria-busy={busy}>
+          {GOOGLE_CLIENT_ID && online && (
+            <GoogleButton
+              clientId={GOOGLE_CLIENT_ID}
+              sessions={sessions}
+              onCredential={(c) => void finish(() => sessions.signInWithGoogle(c))}
+              onError={() => setError("Google sign-in couldn't load. Try again in a moment.")}
+            />
+          )}
+          {DEV_SIGN_IN && (
+            <button
+              type="button"
+              className="btn"
+              disabled={busy || !online}
+              onClick={() => void finish(() => sessions.signInForDevelopment())}
+            >
+              Continue (development)
+            </button>
+          )}
+          {!GOOGLE_CLIENT_ID && !DEV_SIGN_IN && (
+            <p className="inline-error">Sign-in isn't set up for this copy of Prism.</p>
+          )}
+        </div>
+        <p className="terms">By continuing you confirm you are 18 or over and accept the Terms.</p>
+      </div>
+    </main>
+  );
+}
+
+interface GoogleId {
+  initialize(opts: {
+    client_id: string;
+    callback: (r: { credential: string }) => void;
+    nonce: string;
+    use_fedcm_for_button: boolean;
+    ux_mode: "popup";
+    context: "signin";
+  }): void;
+  renderButton(el: HTMLElement, opts: Record<string, string | number>): void;
+}
+
+declare global {
+  interface Window {
+    google?: { accounts: { id: GoogleId } };
+  }
+}
+
+function GoogleButton(props: {
+  clientId: string;
+  sessions: SessionManager;
+  onCredential: (credential: string) => void;
+  onError: () => void;
+}) {
+  const el = useRef<HTMLDivElement>(null);
+  const { clientId, sessions } = props;
+  // Callbacks change each render; the button is drawn once.
+  const latest = useRef(props);
+  latest.current = props;
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        // The nonce first: Google puts it in the ID token, and the server checks it against
+        // the cookie it set just now, so the token only works in this browser.
+        const [nonce] = await Promise.all([sessions.googleNonce(), loadScript(GSI_SCRIPT)]);
+        const id = window.google?.accounts.id;
+        if (cancelled || !el.current || !id) return;
+        id.initialize({
+          client_id: clientId,
+          callback: (r) => latest.current.onCredential(r.credential),
+          nonce,
+          use_fedcm_for_button: true,
+          ux_mode: "popup",
+          context: "signin",
+        });
+        id.renderButton(el.current, {
+          type: "standard",
+          theme: matchMedia("(prefers-color-scheme: dark)").matches ? "filled_black" : "outline",
+          size: "large",
+          text: "continue_with",
+          shape: "rectangular",
+          logo_alignment: "left",
+          width: Math.min(400, el.current.clientWidth || 320),
+        });
+      } catch {
+        if (!cancelled) latest.current.onError();
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [clientId, sessions]);
+  return <div ref={el} className="google-button" />;
+}
+
+let loading: Promise<void> | null = null;
+function loadScript(src: string): Promise<void> {
+  loading ??= new Promise<void>((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = src;
+    s.async = true;
+    s.onload = () => resolve();
+    s.onerror = () => {
+      loading = null;
+      reject(new Error("script failed to load"));
+    };
+    document.head.append(s);
+  });
+  return loading;
+}

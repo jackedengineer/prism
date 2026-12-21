@@ -1,11 +1,13 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { signInIfAsked } from "./sign-in";
 
 /** Echo budget (brief: your message on screen within 50 ms). CI machines are slower and shared. */
 const ECHO_MS = process.env.CI ? 150 : 50;
 
 async function ready(page: Page) {
   await page.goto("/");
+  await signInIfAsked(page);
   await expect(page.locator(".composer textarea")).toBeVisible();
   await expect(page.locator(".sync-status").first()).toHaveAttribute("data-status", "live");
 }

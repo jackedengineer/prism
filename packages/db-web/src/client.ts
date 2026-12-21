@@ -1,6 +1,6 @@
 import type { SqlDb, SqlTx, SqlValue } from "@prism/sync";
 import type { Call, ErrorShape, FromWorker, Storage, ToWorker } from "./protocol";
-import { TX_LOST } from "./protocol";
+import { ACCOUNT, TX_LOST } from "./protocol";
 
 export interface DbRole {
   role: "leader" | "follower";
@@ -14,6 +14,8 @@ export interface WebDb extends SqlDb {
   onRole(fn: (r: DbRole) => void): () => void;
   /** Ends this tab's worker. Another tab takes over the database. */
   close(): void;
+  /** Deletes this account's database, for signing out. Every tab must then stop using it. */
+  wipe(): Promise<void>;
 }
 
 /** A transaction that may have to run again on a new leader. */
@@ -27,14 +29,18 @@ export class DbError extends Error {
 }
 
 /** Opens the shared browser database in a new worker for this tab. */
-export function openBrowserDb(): WebDb {
+/** Opens one account's database. Each account has its own file, wiped on sign-out. */
+export function openBrowserDb(account: string): WebDb {
   return openWebDb(
     new Worker(new URL("./worker.ts", import.meta.url), { type: "module", name: "prism-db" }),
+    account,
   );
 }
 
 /** Opens the shared browser database over a given worker running `./worker.ts`. */
-export function openWebDb(worker: Worker): WebDb {
+export function openWebDb(worker: Worker, account: string): WebDb {
+  if (!ACCOUNT.test(account)) throw new Error("account must be a UUID");
+  worker.postMessage({ t: "open", account } satisfies ToWorker);
   let nextId = 1;
   const waiting = new Map<
     number,
@@ -126,6 +132,7 @@ export function openWebDb(worker: Worker): WebDb {
     all: atomic,
     transaction: (fn) => serial(() => runTx(fn, true)),
     scratch: (fn) => serial(() => runTx(fn, false)),
+    wipe: () => serial(() => call<void>({ k: "wipe" })),
     close: () => {
       worker.terminate();
       for (const w of waiting.values())

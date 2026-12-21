@@ -3,28 +3,33 @@ import { consoleSink, createLogger, type ErrorReporter, type Logger } from "@pri
 import { Snapshot } from "@prism/protocol";
 import { SyncClient, webSocketTransport } from "@prism/sync";
 import { API_URL, socketUrl } from "./config";
-import { type Session, SessionManager } from "./session";
+import type { Account, SessionManager } from "./session";
 import { Workspace } from "./workspace";
 
 export interface App {
   workspace: Workspace;
-  session: Session;
+  session: Account;
   sessions: SessionManager;
   db: WebDb;
   log: Logger;
 }
 
-/** Opens this tab's database, session and workspace. Called once at start-up. */
-export async function boot(reporter?: ErrorReporter): Promise<App> {
+/**
+ * Opens this tab's database and workspace for the signed-in account. Called once at start-up,
+ * and works offline: the account is known locally and sync catches up when it can.
+ */
+export async function boot(
+  sessions: SessionManager,
+  session: Account,
+  reporter?: ErrorReporter,
+): Promise<App> {
   const log = createLogger({
     service: "web",
     sink: consoleSink,
     level: import.meta.env.DEV ? "debug" : "warn",
     ...(reporter ? { reporter } : {}),
   });
-  const sessions = new SessionManager();
-  const session = await sessions.session();
-  const db = openBrowserDb();
+  const db = openBrowserDb(session.userId);
   db.onRole((r) => {
     if (r.storage === "memory") log.warn("db.memory_fallback", { reason: r.fallbackReason });
   });

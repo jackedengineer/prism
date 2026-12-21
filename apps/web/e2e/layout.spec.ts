@@ -1,9 +1,11 @@
 import { expect, type Page, test } from "@playwright/test";
+import { signInIfAsked } from "./sign-in";
 
 /** Step 2, tasks 4 and 5: the shell, the composer and scrolling, checked in a real browser. */
 
 async function ready(page: Page) {
   await page.goto("/");
+  await signInIfAsked(page);
   await expect(page.locator(".composer textarea")).toBeVisible();
   await expect(page.locator(".sync-status").first()).toHaveAttribute("data-status", "live");
 }

@@ -3,11 +3,13 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { onCLS, onINP, onLCP } from "web-vitals";
 import { AppProvider } from "./app-context";
+import { SignIn } from "./components/sign-in";
 import { Actions } from "./data/actions";
 import { boot } from "./data/boot";
 import { API_URL } from "./data/config";
 import { BufferedReporter, startSentry } from "./data/error-reporting";
 import { WorkspaceProvider } from "./data/react";
+import { type Account, SessionManager } from "./data/session";
 import { StreamRegistry } from "./data/stream";
 import { Telemetry } from "./data/telemetry";
 import { Timings } from "./data/timings";
@@ -25,7 +27,14 @@ const early = (e: ErrorEvent | PromiseRejectionEvent) =>
 window.addEventListener("error", early);
 window.addEventListener("unhandledrejection", early);
 
-const app = await bootOrExplain(root);
+const sessions = new SessionManager();
+// Signed out here or in another tab, or the server ended the session: start again at sign-in.
+sessions.onSignedOut(() => location.replace("/"));
+window.addEventListener("storage", (e) => {
+  if (e.key === "prism.account" && e.newValue === null) location.replace("/");
+});
+const account = sessions.account() ?? (await signInFirst(root, sessions));
+const app = await bootOrExplain(root, sessions, account);
 const telemetry = new Telemetry({
   url: `${API_URL}/v1/telemetry`,
   getToken: () => app.sessions.getToken(),
@@ -50,6 +59,15 @@ const services = {
   }),
   deviceId: app.session.deviceId,
   log: app.log,
+  /** Removes this account's data from the browser, then ends the session. */
+  signOut: async () => {
+    try {
+      await app.db.wipe();
+    } catch (err) {
+      app.log.warn("auth.wipe_failed", { err });
+    }
+    await sessions.signOut().catch(() => location.replace("/"));
+  },
 };
 
 createRoot(root).render(
@@ -78,15 +96,37 @@ if (dsn) {
 }
 
 /** The first visit needs the server to sign in; after that the app starts offline. */
-async function bootOrExplain(el: HTMLElement): ReturnType<typeof boot> {
+/** Nobody is signed in on this browser: show sign-in until someone is. */
+function signInFirst(el: HTMLElement, sessions: SessionManager): Promise<Account> {
+  return new Promise((resolve) => {
+    const screen = createRoot(el);
+    screen.render(
+      <StrictMode>
+        <SignIn
+          sessions={sessions}
+          onSignedIn={(a) => {
+            screen.unmount();
+            resolve(a);
+          }}
+        />
+      </StrictMode>,
+    );
+  });
+}
+
+async function bootOrExplain(
+  el: HTMLElement,
+  sessions: SessionManager,
+  account: Account,
+): ReturnType<typeof boot> {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await boot(reporter);
+      return await boot(sessions, account, reporter);
     } catch {
       el.innerHTML = "";
       const p = document.createElement("p");
       p.className = "boot-error";
-      p.textContent = "Can't reach Prism to sign in. Trying again.";
+      p.textContent = "Prism couldn't start. Trying again.";
       el.append(p);
       await new Promise((r) => setTimeout(r, Math.min(30_000, 1_000 * 2 ** attempt)));
     }

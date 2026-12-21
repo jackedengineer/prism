@@ -19,7 +19,9 @@ export type Call =
   | { k: "commit"; tx: string; rpcId: string }
   | { k: "rollback"; tx: string }
   /** After losing the answer to a commit: did it happen? */
-  | { k: "committed"; rpcId: string };
+  | { k: "committed"; rpcId: string }
+  /** Signing out: close and delete this account's database. Every later call fails. */
+  | { k: "wipe" };
 
 export type Storage = "opfs" | "memory";
 
@@ -28,8 +30,8 @@ export interface ErrorShape {
   message: string;
 }
 
-/** Tab → its worker. */
-export type ToWorker = { t: "call"; id: number; call: Call };
+/** Tab → its worker. `open` comes first and names the account whose database this is. */
+export type ToWorker = { t: "open"; account: string } | { t: "call"; id: number; call: Call };
 
 /** Worker → its tab. */
 export type FromWorker =
@@ -51,8 +53,12 @@ export type Bus =
   | { t: "reply"; to: string; id: number; ok: true; value: unknown }
   | { t: "reply"; to: string; id: number; ok: false; error: ErrorShape };
 
-export const CHANNEL = "prism-db";
-export const LOCK = "prism-db-leader";
+/** Each account has its own storage pool, leader and channel, so two never share one. */
+export const channelFor = (account: string) => `prism-db:${account}`;
+export const lockFor = (account: string) => `prism-db-leader:${account}`;
+export const poolFor = (account: string) => `prism-${account}`;
+/** Account ids are UUIDs; anything else never reaches a file name. */
+export const ACCOUNT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** The transaction belonged to a leader that is gone. The caller runs it again. */
 export const TX_LOST = "TxLost";
