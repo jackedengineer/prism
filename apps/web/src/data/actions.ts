@@ -1,0 +1,111 @@
+import { DEFAULT_MODEL } from "@prism/models";
+import type { ClientOp } from "@prism/protocol";
+import { uuidv7 } from "uuidv7";
+import type { ThreadView } from "./queries";
+import type { Workspace } from "./workspace";
+
+/** Distributive Omit, so each change keeps its own fields. */
+type Body<T> = T extends ClientOp ? Omit<T, "opId" | "deviceId" | "at"> : never;
+
+/** Builds and saves changes for one device. Every user action goes through here. */
+export class Actions {
+  constructor(
+    private readonly ws: Workspace,
+    private readonly deviceId: string,
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  private op(body: Body<ClientOp>): ClientOp {
+    return { ...body, opId: uuidv7(), deviceId: this.deviceId, at: this.now() } as ClientOp;
+  }
+
+  /** One user action: saved in one transaction and shown once. */
+  private async save(...bodies: Body<ClientOp>[]): Promise<void> {
+    await this.ws.mutate(...bodies.map((b) => this.op(b)));
+  }
+
+  /**
+   * Starts a thread with its first message and asks for an answer. Returns the thread id at
+   * once, so the screen can move there while the changes are still being sent.
+   */
+  async startThread(text: string, modelId = DEFAULT_MODEL): Promise<string> {
+    const threadId = uuidv7();
+    const messageId = uuidv7();
+    await this.save(
+      { type: "thread.create", threadId, title: null },
+      message(threadId, messageId, null, text),
+      run(threadId, messageId, modelId),
+      { type: "draft.delete", threadId: null },
+    );
+    return threadId;
+  }
+
+  /** Replies at the open end of a thread: to the latest answer if it was saved, else the head. */
+  async reply(view: ThreadView, text: string, modelId = DEFAULT_MODEL): Promise<void> {
+    const { thread } = view;
+    const head = thread.head_message_id;
+    const answer = head ? view.answers.get(head) : undefined;
+    const answered = answer && view.path.some((m) => m.id === answer.answerMessageId);
+    const parentId = answered ? answer.answerMessageId : head;
+    const messageId = uuidv7();
+    await this.save(
+      message(thread.id, messageId, parentId, text),
+      run(thread.id, messageId, modelId),
+      { type: "draft.delete", threadId: thread.id },
+    );
+  }
+
+  /** Asks again for an answer to the same message, for example after a failure. */
+  async retry(threadId: string, promptMessageId: string, modelId = DEFAULT_MODEL): Promise<void> {
+    await this.save(run(threadId, promptMessageId, modelId));
+  }
+
+  async stop(runId: string): Promise<void> {
+    await this.save({ type: "run.stop", runId });
+  }
+
+  async markRead(threadId: string): Promise<void> {
+    await this.save({ type: "thread.read", threadId, readAt: this.now() });
+  }
+
+  async saveDraft(threadId: string | null, text: string): Promise<void> {
+    await this.save(
+      text.trim() ? { type: "draft.upsert", threadId, text } : { type: "draft.delete", threadId },
+    );
+  }
+
+  async pin(threadId: string, pinned: boolean): Promise<void> {
+    await this.save({ type: "thread.pin", threadId, pinned });
+  }
+
+  async rename(threadId: string, title: string): Promise<void> {
+    await this.save({ type: "thread.rename", threadId, title });
+  }
+
+  async delete(threadId: string): Promise<void> {
+    await this.save({ type: "thread.delete", threadId });
+  }
+}
+
+function message(
+  threadId: string,
+  id: string,
+  parentId: string | null,
+  text: string,
+): Body<ClientOp> {
+  return {
+    type: "message.append",
+    message: { id, threadId, parentId, role: "user", parts: [{ type: "text", text }] },
+  };
+}
+
+function run(threadId: string, promptMessageId: string, modelId: string): Body<ClientOp> {
+  return {
+    type: "run.start",
+    runId: uuidv7(),
+    threadId,
+    promptMessageId,
+    answerMessageId: uuidv7(),
+    modelId,
+  };
+}

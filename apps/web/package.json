@@ -11,6 +11,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@prism/db-web": "workspace:*",
+    "@prism/models": "workspace:*",
     "@prism/observability": "workspace:*",
     "@prism/protocol": "workspace:*",
     "@prism/sync": "workspace:*",
@@ -23,6 +25,7 @@
     "uuidv7": "1.2.1"
   },
   "devDependencies": {
+    "@prism/testing": "workspace:*",
     "@tailwindcss/vite": "4.3.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

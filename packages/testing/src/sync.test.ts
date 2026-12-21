@@ -230,4 +230,17 @@ describe("sync client", () => {
     expect(await laptop.store.threads()).toHaveLength(3);
     expect(await laptop.store.position()).toMatchObject({ lastSeq: 3 });
   });
+
+  it("sends changes another tab wrote into the shared database when kicked", async () => {
+    const net = new SimNetwork();
+    const leader = await SimDevice.create(net);
+    leader.client.start();
+    await SimDevice.settle(net, [leader]);
+    // A second tab writes straight into the same store, without its own connection.
+    await leader.store.enqueue(createThread(leader.deviceId));
+    leader.client.kick();
+    await SimDevice.settle(net, [leader]);
+    expect(net.snapshot().threads).toHaveLength(1);
+    expect(await leader.store.pending()).toEqual([]);
+  });
 });

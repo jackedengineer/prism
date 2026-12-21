@@ -26,11 +26,14 @@ export class DbError extends Error {
   }
 }
 
-/**
- * Opens the shared browser database. Pass a worker made with
- * `new Worker(new URL("@prism/db-web/worker", import.meta.url), { type: "module" })`
- * so the bundler includes it.
- */
+/** Opens the shared browser database in a new worker for this tab. */
+export function openBrowserDb(): WebDb {
+  return openWebDb(
+    new Worker(new URL("./worker.ts", import.meta.url), { type: "module", name: "prism-db" }),
+  );
+}
+
+/** Opens the shared browser database over a given worker running `./worker.ts`. */
 export function openWebDb(worker: Worker): WebDb {
   let nextId = 1;
   const waiting = new Map<
@@ -83,7 +86,7 @@ export function openWebDb(worker: Worker): WebDb {
       };
       const box: { result?: { value: T } } = {};
       try {
-        await call({ k: "begin", tx: txId });
+        await call({ k: "begin", tx: txId, scratch: !commit });
         try {
           box.result = { value: await fn(tx) };
         } catch (err) {

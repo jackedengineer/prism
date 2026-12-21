@@ -27,6 +27,12 @@ export class GapError extends Error {
  * changes live in the outbox and are applied on top at read time, inside a transaction that
  * is always rolled back. A rejected change therefore never leaves anything to undo.
  */
+interface QueuedRead {
+  fn: (tx: SqlTx, pending: readonly ClientOp[]) => Promise<unknown>;
+  resolve: (v: unknown) => void;
+  reject: (err: unknown) => void;
+}
+
 export class LocalStore {
   private constructor(private readonly db: SqlDb) {}
 
@@ -48,14 +54,20 @@ export class LocalStore {
   // ---- outbox ----
 
   /** Saves a change the user just made. The screen can show it as soon as this resolves. */
-  async enqueue(op: ClientOp): Promise<void> {
-    const valid = ClientOp.parse(op);
+  /**
+   * Queues changes in one transaction, in order: one user action is saved whole or not at all.
+   * Every change is checked before anything is written.
+   */
+  async enqueue(...ops: ClientOp[]): Promise<void> {
+    const valid = ops.map((op) => ClientOp.parse(op));
     await this.db.transaction(async (tx) => {
-      await tx.run(
-        `INSERT OR IGNORE INTO outbox (op_id, position, op, created_at)
-         VALUES (?, (SELECT COALESCE(MAX(position), 0) + 1 FROM outbox), ?, ?)`,
-        [valid.opId, JSON.stringify(valid), valid.at],
-      );
+      for (const op of valid) {
+        await tx.run(
+          `INSERT OR IGNORE INTO outbox (op_id, position, op, created_at)
+           VALUES (?, (SELECT COALESCE(MAX(position), 0) + 1 FROM outbox), ?, ?)`,
+          [op.opId, JSON.stringify(op), op.at],
+        );
+      }
     });
   }
 
@@ -111,14 +123,49 @@ export class LocalStore {
   // ---- reading ----
 
   /** Reads the workspace as the user should see it: confirmed state plus unsent changes. */
-  async read<T>(fn: (tx: SqlTx) => Promise<T>): Promise<T> {
-    const pending = await this.pending();
-    if (pending.length === 0) return fn(this.db);
-    return this.db.scratch(async (tx) => {
-      for (const op of pending)
-        await applyOp(tx, op, { deviceId: op.deviceId, at: op.at, seq: PENDING_SEQ });
-      return fn(tx);
+  /**
+   * Reads the state the user should see: confirmed data with unsent changes on top. Reads asked
+   * for in the same tick share one transaction and one replay of the unsent changes, because
+   * replaying is the expensive part and one change wakes every open screen at once.
+   */
+  read<T>(fn: (tx: SqlTx, pending: readonly ClientOp[]) => Promise<T>): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      if (!this.reads) {
+        this.reads = [];
+        queueMicrotask(() => void this.runReads());
+      }
+      this.reads.push({ fn, resolve, reject } as QueuedRead);
     });
+  }
+
+  private reads: QueuedRead[] | null = null;
+
+  private async runReads(): Promise<void> {
+    const batch = this.reads ?? [];
+    this.reads = null;
+    const runAll = async (tx: SqlTx, pending: readonly ClientOp[]) => {
+      for (const r of batch) {
+        try {
+          r.resolve(await r.fn(tx, pending));
+        } catch (err) {
+          r.reject(err);
+        }
+      }
+    };
+    try {
+      const pending = await this.pending();
+      if (pending.length === 0) {
+        await runAll(this.db, pending);
+        return;
+      }
+      await this.db.scratch(async (tx) => {
+        for (const op of pending)
+          await applyOp(tx, op, { deviceId: op.deviceId, at: op.at, seq: PENDING_SEQ });
+        await runAll(tx, pending);
+      });
+    } catch (err) {
+      for (const r of batch) r.reject(err); // no effect on reads already settled
+    }
   }
 
   threads(): Promise<ThreadRow[]> {

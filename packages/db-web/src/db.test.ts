@@ -62,6 +62,24 @@ describe("browser database", () => {
     );
   });
 
+  it("keeps the on-disk journal for saves while scratch reads use memory", async () => {
+    const db = tab();
+    await fresh(db);
+    const mode = async () =>
+      (await db.all<{ journal_mode: string }>("PRAGMA journal_mode"))[0]?.journal_mode;
+    expect(await mode()).toBe("persist");
+    const inside = await db.scratch(async (tx) => {
+      await tx.run("INSERT INTO t (id) VALUES ('s')");
+      return (await tx.all<{ journal_mode: string }>("PRAGMA journal_mode"))[0]?.journal_mode;
+    });
+    expect(inside).toBe("memory");
+    expect(await mode()).toBe("persist");
+    await db.transaction(async (tx) => {
+      await tx.run("INSERT INTO t (id) VALUES ('kept')");
+    });
+    expect((await db.all<{ id: string }>("SELECT id FROM t")).map((r) => r.id)).toEqual(["kept"]);
+  });
+
   it("keeps data after the tab closes and opens again", async () => {
     const first = tab();
     await fresh(first);
@@ -117,6 +135,14 @@ describe("engine", () => {
     db.exec("CREATE TABLE t (id TEXT PRIMARY KEY)");
     return db;
   }
+
+  it("refuses to commit a scratch transaction", async () => {
+    const engine = new Engine(await memory());
+    await engine.handle("tab", { k: "begin", tx: "x", scratch: true });
+    await expect(engine.handle("tab", { k: "commit", tx: "x", rpcId: "r" })).rejects.toThrow(
+      /scratch/,
+    );
+  });
 
   it("applies a resent write once and returns the first result", async () => {
     const engine = new Engine(await memory());

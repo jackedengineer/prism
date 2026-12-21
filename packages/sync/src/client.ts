@@ -107,8 +107,18 @@ export class SyncClient {
   }
 
   /** Saves a change locally, shows it at once, and sends it when possible. */
-  async mutate(op: ClientOp): Promise<void> {
-    await this.opts.store.enqueue(op);
+  /** Saves one user action's changes together, then shows them and sends them. */
+  async mutate(...ops: ClientOp[]): Promise<void> {
+    await this.opts.store.enqueue(...ops);
+    this.emit({ type: "changed" });
+    this.enqueueWork(() => this.flush());
+  }
+
+  /**
+   * Sends whatever is waiting in the outbox. For changes written to the shared database by
+   * another tab, which has no connection of its own.
+   */
+  kick(): void {
     this.emit({ type: "changed" });
     this.enqueueWork(() => this.flush());
   }

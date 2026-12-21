@@ -1,3 +1,4 @@
+import { isKnownModel } from "@prism/models";
 import {
   type Change,
   type ClientOp,
@@ -9,7 +10,6 @@ import {
   TERMINAL_RUN_STATUSES,
   type Usage,
 } from "@prism/protocol";
-import { isKnownModel } from "../models";
 import type { Sql, SqlVal } from "./sql";
 
 type ServerOp = Change["op"];

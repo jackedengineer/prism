@@ -14,12 +14,22 @@ export interface RawDb {
 }
 
 const IDLE_TX_MS = 10_000;
+
+/**
+ * Saves keep their undo journal on disk, so a crash mid-commit can be rolled back. Scratch
+ * transactions are always rolled back and, with cache spilling off, never write the database
+ * file, so a crash leaves it untouched: their journal can live in memory, which makes the
+ * replay of unsent changes behind every screen read about ten times cheaper.
+ */
+const DURABLE_JOURNAL = "PRAGMA journal_mode = PERSIST";
+const SCRATCH_JOURNAL = "PRAGMA journal_mode = MEMORY";
 const DONE_KEEP_MS = 24 * 60 * 60 * 1000;
 
 interface Open {
   tx: string;
   owner: string;
   timer: ReturnType<typeof setTimeout>;
+  scratch: boolean;
 }
 
 interface Waiting {
@@ -41,6 +51,7 @@ export class Engine {
     private readonly db: RawDb,
     private readonly now: () => number = Date.now,
   ) {
+    db.exec(`${DURABLE_JOURNAL}; PRAGMA cache_spill = OFF;`);
     db.exec(
       "CREATE TABLE IF NOT EXISTS _rpc_done (id TEXT PRIMARY KEY, result TEXT NOT NULL, at INTEGER NOT NULL)",
     );
@@ -89,10 +100,13 @@ export class Engine {
         return this.atomic(call.rpcId, call.sql, call.params);
       case "committed":
         return this.done(call.rpcId) !== undefined;
-      case "begin":
+      case "begin": {
+        const scratch = call.scratch === true;
+        if (scratch) this.db.exec(SCRATCH_JOURNAL);
         this.db.exec("BEGIN IMMEDIATE");
-        this.open = { tx: call.tx, owner, timer: this.idleTimer() };
+        this.open = { tx: call.tx, owner, timer: this.idleTimer(), scratch };
         return null;
+      }
       default:
         throw new Error(`unexpected ${call.k}`);
     }
@@ -111,6 +125,7 @@ export class Engine {
     }
     try {
       if (call.k === "commit") {
+        if (open.scratch) throw new Error("A scratch transaction can't be committed.");
         this.record(call.rpcId, null);
         this.db.exec("COMMIT");
       } else {
@@ -120,8 +135,7 @@ export class Engine {
       this.db.exec("ROLLBACK");
       throw err;
     } finally {
-      this.open = null;
-      this.pump();
+      this.close(open);
     }
     return null;
   }
@@ -165,14 +179,21 @@ export class Engine {
   }
 
   private abort(): void {
-    if (!this.open) return;
-    clearTimeout(this.open.timer);
+    const open = this.open;
+    if (!open) return;
+    clearTimeout(open.timer);
     try {
       this.db.exec("ROLLBACK");
     } catch {
       // Already rolled back.
     }
+    this.close(open);
+  }
+
+  /** Ends the open transaction's bookkeeping and lets the next caller in. */
+  private close(open: Open): void {
     this.open = null;
+    if (open.scratch) this.db.exec(DURABLE_JOURNAL);
     this.pump();
   }
 }

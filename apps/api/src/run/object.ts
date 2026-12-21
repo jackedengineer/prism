@@ -230,6 +230,7 @@ export class RunObject extends DurableObject<AppEnv> {
         clearTimeout(idle);
         idle = setTimeout(() => controller.abort(new TimedOut("stall")), stallMs);
         if (ev.type === "text") {
+          if (this.purged) break;
           if (!sawText) {
             sawText = true;
             this.ctx.storage.sql.exec("UPDATE run SET first_text_at = ?", Date.now());
@@ -333,6 +334,8 @@ export class RunObject extends DurableObject<AppEnv> {
         ...(run.error ? { error: run.error } : {}),
       }),
     );
+    // The thread may have been deleted while we waited: purge() has already removed this run.
+    if (this.purged) return;
     if (ok) {
       this.ctx.storage.sql.exec("UPDATE run SET reported = 1");
       await this.ctx.storage.setAlarm(Date.now() + KEEP_AFTER_REPORT_MS);

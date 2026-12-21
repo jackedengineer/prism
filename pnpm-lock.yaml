@@ -23,6 +23,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@prism/models':
+        specifier: workspace:*
+        version: link:../../packages/models
       '@prism/observability':
         specifier: workspace:*
         version: link:../../packages/observability
@@ -54,6 +57,12 @@ importers:
 
   apps/web:
     dependencies:
+      '@prism/db-web':
+        specifier: workspace:*
+        version: link:../../packages/db-web
+      '@prism/models':
+        specifier: workspace:*
+        version: link:../../packages/models
       '@prism/observability':
         specifier: workspace:*
         version: link:../../packages/observability
@@ -85,6 +94,9 @@ importers:
         specifier: 1.2.1
         version: 1.2.1
     devDependencies:
+      '@prism/testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
       '@tailwindcss/vite':
         specifier: 4.3.5
         version: 4.3.5(vite@8.4.5(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0))
@@ -125,6 +137,8 @@ importers:
       vite:
         specifier: 8.4.5
         version: 8.4.5(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)
+
+  packages/models: {}
 
   packages/observability: {}
 

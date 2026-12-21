@@ -1,8 +1,9 @@
-import { createRootRoute, createRoute, createRouter, Outlet } from "@tanstack/react-router";
+import { createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
+import { Shell } from "./components/shell";
 import { HomeScreen } from "./routes/home";
 import { ThreadScreen } from "./routes/thread";
 
-const rootRoute = createRootRoute({ component: () => <Outlet /> });
+const rootRoute = createRootRoute({ component: Shell });
 
 const homeRoute = createRoute({
   getParentRoute: () => rootRoute,

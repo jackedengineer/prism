@@ -172,9 +172,7 @@ async function openDatabase(): Promise<{
       };
       const pool = await sqlite3.installOpfsSAHPoolVfs(options);
       const db = new pool.OpfsSAHPoolDb("/prism.sqlite3");
-      db.exec(
-        "PRAGMA journal_mode = DELETE; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;",
-      );
+      db.exec("PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;");
       return { db: db as unknown as RawDb, storage: "opfs", fallbackReason: null };
     } catch (err) {
       lastError = err;

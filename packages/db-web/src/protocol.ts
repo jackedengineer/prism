@@ -12,7 +12,8 @@ import type { SqlValue } from "@prism/sync";
 export type Call =
   /** One statement in its own transaction. Recorded under `rpcId` if it changed anything. */
   | { k: "atomic"; rpcId: string; sql: string; params: readonly SqlValue[] }
-  | { k: "begin"; tx: string }
+  /** `scratch`: always rolled back, so it may keep its undo journal in memory. */
+  | { k: "begin"; tx: string; scratch?: boolean }
   | { k: "exec"; tx: string; sql: string; params: readonly SqlValue[] }
   /** Records `rpcId` and commits. */
   | { k: "commit"; tx: string; rpcId: string }

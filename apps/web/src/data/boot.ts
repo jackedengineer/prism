@@ -1,0 +1,53 @@
+import { openBrowserDb, type WebDb } from "@prism/db-web";
+import { consoleSink, createLogger, type Logger } from "@prism/observability";
+import { Snapshot } from "@prism/protocol";
+import { SyncClient, webSocketTransport } from "@prism/sync";
+import { API_URL, socketUrl } from "./config";
+import { type Session, SessionManager } from "./session";
+import { Workspace } from "./workspace";
+
+export interface App {
+  workspace: Workspace;
+  session: Session;
+  sessions: SessionManager;
+  db: WebDb;
+  log: Logger;
+}
+
+/** Opens this tab's database, session and workspace. Called once at start-up. */
+export async function boot(): Promise<App> {
+  const log = createLogger({
+    service: "web",
+    sink: consoleSink,
+    level: import.meta.env.DEV ? "debug" : "warn",
+  });
+  const sessions = new SessionManager();
+  const session = await sessions.session();
+  const db = openBrowserDb();
+  db.onRole((r) => {
+    if (r.storage === "memory") log.warn("db.memory_fallback", { reason: r.fallbackReason });
+  });
+  const workspace = await Workspace.open({
+    db,
+    roles: db,
+    bus: new BroadcastChannel(`prism-app:${session.workspaceId}`),
+    log,
+    makeClient: (store) =>
+      new SyncClient({
+        store,
+        transport: webSocketTransport({
+          url: socketUrl(`/v1/workspaces/${session.workspaceId}/sync`),
+          getToken: () => sessions.getToken(),
+        }),
+        fetchSnapshot: async () => {
+          const res = await fetch(`${API_URL}/v1/workspaces/${session.workspaceId}/snapshot`, {
+            headers: { Authorization: `Bearer ${await sessions.getToken()}` },
+          });
+          if (!res.ok) throw new Error(`snapshot failed: ${res.status}`);
+          return Snapshot.parse(await res.json());
+        },
+        log,
+      }),
+  });
+  return { workspace, session, sessions, db, log };
+}

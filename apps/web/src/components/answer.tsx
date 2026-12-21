@@ -1,0 +1,108 @@
+import { formatCost, modelInfo } from "@prism/models";
+import type { MessagePart } from "@prism/protocol";
+import { useEffect, useState } from "react";
+import { useApp } from "../app-context";
+import type { ThreadAnswer } from "../data/queries";
+import type { StreamState } from "../data/stream";
+import { CopyButton } from "./copy-button";
+import { Markdown } from "./markdown";
+
+function textOf(parts: MessagePart[]): string {
+  return parts.map((p) => (p.type === "text" ? p.text : "")).join("");
+}
+
+/** Follows one answer's live stream while it is being written. */
+function useStream(runId: string, live: boolean): StreamState | null {
+  const { streams } = useApp();
+  const [state, setState] = useState<StreamState | null>(null);
+  useEffect(() => {
+    if (!live) return;
+    return streams.get(runId).subscribe(setState);
+  }, [runId, live, streams]);
+  return state;
+}
+
+const WORKING = new Set(["queued", "running"]);
+
+/**
+ * One answer: the saved message once it exists, otherwise the live stream. Failure and stop
+ * states say what happened and what to do next (brief §16).
+ */
+export function Answer(props: {
+  answer: ThreadAnswer;
+  saved: MessagePart[] | null;
+  isLatest: boolean;
+  onRetry: () => void;
+}) {
+  const { answer, saved } = props;
+  const working = WORKING.has(answer.status);
+  // Until the server has the request there is nothing to stream (and asking would 404).
+  const stream = useStream(answer.runId, answer.sent && (working || saved === null));
+  const text = saved ? textOf(saved) : (stream?.text ?? "");
+  const model = modelInfo(answer.modelId)?.label ?? answer.modelId;
+
+  return (
+    <article className="answer" aria-busy={working} aria-label={`Answer from ${model}`}>
+      {text ? (
+        <Markdown text={text} streaming={working} />
+      ) : working ? (
+        <p className="answer-waiting">{answer.status === "queued" ? "Starting" : "Writing"}</p>
+      ) : null}
+      <AnswerNotice
+        answer={answer}
+        hasText={text.length > 0}
+        onRetry={props.onRetry}
+        isLatest={props.isLatest}
+      />
+      {!working && (
+        <footer className="answer-footer">
+          <span>
+            {model} · You chose it
+            {answer.usage ? ` · ${formatCost(answer.usage.costMicros)}` : ""}
+          </span>
+          {text && <CopyButton text={text} />}
+        </footer>
+      )}
+    </article>
+  );
+}
+
+function AnswerNotice(props: {
+  answer: ThreadAnswer;
+  hasText: boolean;
+  isLatest: boolean;
+  onRetry: () => void;
+}) {
+  const { status } = props.answer;
+  let message: string | null = null;
+  switch (status) {
+    case "failed":
+      message = "The model couldn't answer. Try again.";
+      break;
+    case "interrupted":
+      message = props.hasText
+        ? "This answer stopped early."
+        : "This answer stopped before it began.";
+      break;
+    case "stopped":
+      message = props.hasText
+        ? "You stopped this answer."
+        : "You stopped this answer before it began.";
+      break;
+    case "blocked":
+      message = "This answer was blocked.";
+      break;
+    default:
+      return null;
+  }
+  return (
+    <div className="answer-notice" role="status" data-status={status}>
+      <span>{message}</span>
+      {props.isLatest && status !== "blocked" && (
+        <button type="button" className="btn-quiet" onClick={props.onRetry}>
+          Try again
+        </button>
+      )}
+    </div>
+  );
+}

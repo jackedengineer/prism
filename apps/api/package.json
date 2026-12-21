@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@prism/models": "workspace:*",
     "@prism/observability": "workspace:*",
     "@prism/protocol": "workspace:*",
     "@sentry/cloudflare": "11.28.0",

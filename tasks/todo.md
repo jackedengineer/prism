@@ -17,27 +17,27 @@ Verify: Vitest browser tests on Chromium, including leader handover mid-write. D
 ### Checkpoint A: tasks 1–2 pass check and test; CI green.
 
 ## Task 3: Session and sync
-- [ ] Dev sign-in stores a token, device id and workspace id; a fresh token is fetched before expiry and on `unauthorized`
-- [ ] One `SyncClient` per leader tab over the WebSocket transport; followers see changes through the shared database
-- [ ] `useQuery(sql, params)` hook re-runs on local change and returns stable results
-- [ ] Sync status (live, catching up, offline, waiting to send) is always visible
+- [ ] Dev sign-in stores a token, device id and workspace id; a fresh token is fetched before expiry and on `unauthorized` (written; needs a test for refresh before expiry)
+- [x] One `SyncClient` per leader tab over the WebSocket transport; followers see changes through the shared database
+- [x] `useQuery(sql, params)` hook re-runs on local change and returns stable results
+- [x] Sync status (live, catching up, offline, waiting to send) is always visible
 Verify: component tests with a fake transport; e2e in task 8. Deps: 2.
 
 ## Task 4: Home and sidebar (brief A1, web)
-- [ ] Sidebar lists threads by last activity, virtualised; rows show answering, unread, failed, draft and waiting states
-- [ ] Main area on `/` shows the composer ready and up to three recent threads
-- [ ] Sending from `/` creates the thread and its first message in one step and moves to `/t/$threadId`
+- [x] Sidebar lists threads by last activity, virtualised; rows show answering, unread, failed, draft and waiting states
+- [x] Main area on `/` shows the composer ready and up to three recent threads
+- [x] Sending from `/` creates the thread and its first message in one step and moves to `/t/$threadId`
 - [ ] Sidebar can be hidden; the app is complete without it; below 760 px it becomes a separate screen
 Verify: component tests; manual check at 1440, 1024, 760 and 320 px. Deps: 3.
 
 ## Task 5: Thread (brief A2, A3)
-- [ ] Shows the thread's main path (head back to root); your messages lighter than answers; answers on the page at 65–75 characters a line
+- [x] Shows the thread's main path (head back to root); your messages lighter than answers; answers on the page at 65–75 characters a line
 - [ ] Enter sends, Shift+Enter adds a line; the composer grows to 40% of the height then scrolls
-- [ ] Sending starts an answer with a simulated model; text streams from the Run object and resumes after reload from the last offset
+- [x] Sending starts an answer with a simulated model; text streams from the Run object and resumes after reload from the last offset
 - [ ] Stop replaces Send while answering; works from either tab
 - [ ] The page never scrolls by itself; a button jumps to the latest text
-- [ ] Footer: model · reason · cost; copy confirms in place
-- [ ] Markdown: finished blocks frozen, last block re-parsed at most once per frame; code blocks scroll sideways and copy in one click
+- [x] Footer: model · reason · cost; copy confirms in place
+- [x] Markdown: finished blocks frozen, last block re-parsed at most once per frame; code blocks scroll sideways and copy in one click
 Verify: component tests for markdown and composer; e2e in task 8. Deps: 4.
 
 ### Checkpoint B: a full conversation works in the browser against `wrangler dev`.
@@ -46,7 +46,7 @@ Verify: component tests for markdown and composer; e2e in task 8. Deps: 4.
 - [ ] Offline: messages marked waiting, not sent; they send on reconnect; after 10 minutes "Still want to send this?"
 - [ ] Failed, stopped and interrupted answers say what happened and offer retry or continue
 - [ ] A rejected change shows beside what failed, with its text available to copy
-- [ ] Empty Home: one sentence and three example tasks
+- [x] Empty Home: one sentence and three example tasks
 Verify: component tests per state. Deps: 5.
 
 ## Task 7: Keyboard and accessibility (brief §13, §15)
@@ -65,7 +65,7 @@ Verify: e2e in CI. Deps: 5–7.
 
 ### Checkpoint C: step 2 done apart from the look; review with you.
 
-## Task 9: Strands look (blocked: needs `design/` in the repo)
+## Task 9: Strands look (design files now in the repo)
 - [ ] Tokens from the chosen direction, light and dark, in `packages/tokens`
 - [ ] Components restyled to match `design/web.html`; no behaviour changes
 Verify: side-by-side screenshots against the design at 1440 and 390 px; axe still clean. Deps: 8.

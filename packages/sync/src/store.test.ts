@@ -56,6 +56,54 @@ describe("LocalStore", () => {
     expect(await store.pending()).toHaveLength(1);
   });
 
+  it("queues several changes in one step, in order, or none of them", async () => {
+    const store = await LocalStore.open(nodeDb());
+    const a = createThread();
+    const b = createThread();
+    await store.enqueue(a, b);
+    expect((await store.pending()).map((o) => o.opId)).toEqual([a.opId, b.opId]);
+
+    const c = createThread();
+    await expect(
+      store.enqueue(c, { ...createThread(), threadId: "nope" } as ClientOp),
+    ).rejects.toThrow();
+    expect((await store.pending()).map((o) => o.opId)).toEqual([a.opId, b.opId]);
+  });
+
+  it("lets reads asked for together share one replay of the unsent changes", async () => {
+    const db = nodeDb();
+    let replays = 0;
+    const counted = {
+      ...db,
+      scratch: <T>(fn: Parameters<typeof db.scratch<T>>[0]) => {
+        replays++;
+        return db.scratch(fn);
+      },
+    };
+    const store = await LocalStore.open(counted);
+    const a = createThread();
+    await store.enqueue(a, createThread());
+    const [threads, seen] = await Promise.all([
+      store.threads(),
+      store.read(async (_tx, pending) => pending.map((o) => o.opId)),
+      store.read(async (tx) => tx.all("SELECT 1")),
+    ]);
+    expect(threads).toHaveLength(2);
+    expect(seen?.[0]).toBe(a.opId);
+    expect(replays).toBe(1);
+  });
+
+  it("keeps one failing read from failing the others read with it", async () => {
+    const store = await LocalStore.open(nodeDb());
+    await store.enqueue(createThread());
+    const [bad, good] = await Promise.allSettled([
+      store.read(async (tx) => tx.all("SELECT * FROM no_such_table")),
+      store.threads(),
+    ]);
+    expect(bad.status).toBe("rejected");
+    expect(good.status === "fulfilled" && good.value).toHaveLength(1);
+  });
+
   it("refuses to queue an invalid change", async () => {
     const store = await LocalStore.open(nodeDb());
     await expect(
