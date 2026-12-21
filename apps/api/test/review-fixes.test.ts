@@ -138,15 +138,18 @@ describe("fixes from the step 1 review", () => {
 
   it("closes a socket once its token has expired", async () => {
     const s = await signIn();
+    // Token expiry has whole-second precision: pick a time that leaves at least 1.5 s to connect.
+    const issuedAt = Date.now();
     const short = await issueToken(
       env.AUTH_SECRET,
       { userId: s.userId, deviceId: s.deviceId, workspaceIds: [s.workspaceId] },
-      Date.now(),
-      1,
+      issuedAt,
+      2,
     );
+    const expiresAt = (Math.floor(issuedAt / 1000) + 2) * 1000;
     const d = await Device.connect({ ...s, token: short });
     await d.hello();
-    await new Promise((r) => setTimeout(r, 1100));
+    await new Promise((r) => setTimeout(r, Math.max(0, expiresAt - Date.now()) + 50));
     d.send({ type: "push", ops: [ops.createThread(s.deviceId)] });
     const m = await d.next((x) => x.type === "error");
     expect(m).toMatchObject({ error: { code: "unauthorized", action: "sign_in" } });
