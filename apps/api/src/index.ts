@@ -6,7 +6,7 @@ import {
   statusClass,
   type TraceContext,
 } from "@prism/observability";
-import { ClientOp, Id, MAX_OPS_PER_PUSH } from "@prism/protocol";
+import { ClientOp, Id, MAX_OPS_PER_PUSH, TelemetryBatch } from "@prism/protocol";
 import * as Sentry from "@sentry/cloudflare";
 import { uuidv7 } from "uuidv7";
 import { z } from "zod";
@@ -92,6 +92,20 @@ route("GET", "/v1/workspaces/:id/snapshot", async (ctx, { id }) => {
   const caller = await callerFor(ctx, workspaceParam(id));
   const snap = await ctx.env.WORKSPACE.getByName(caller.workspaceId).snapshot(caller);
   return Response.json(snap, { headers: { "Cache-Control": "no-store" } });
+});
+
+/**
+ * Timings from the apps (echo, first words, start-up, web vitals). Only allowlisted names and
+ * numbers get through, so no content can reach the metrics store; labels stay low-cardinality.
+ */
+route("POST", "/v1/telemetry", async ({ request, env }) => {
+  await authenticate(request, env.AUTH_SECRET);
+  const batch = TelemetryBatch.parse(await readJson(request));
+  const metrics = makeMetrics(env);
+  for (const p of batch.points) {
+    metrics.record("client_timing", { metric: p.name, platform: p.platform }, { value: p.value });
+  }
+  return new Response(null, { status: 204 });
 });
 
 route("GET", "/v1/runs/:id/events", async (ctx, { id }) => {

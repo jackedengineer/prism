@@ -5,3 +5,4 @@ export * from "./ops";
 export * from "./runs";
 export * from "./snapshot";
 export * from "./sync";
+export * from "./telemetry";

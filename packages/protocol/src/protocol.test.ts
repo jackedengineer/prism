@@ -8,6 +8,7 @@ import {
   PROTOCOL_VERSION,
   RunEvent,
   ServerMessage,
+  TelemetryBatch,
 } from "./index";
 
 const base = () => ({ opId: uuidv7(), deviceId: uuidv7(), at: Date.now() });
@@ -117,5 +118,33 @@ describe("ErrorBody", () => {
   it("allows an optional action", () => {
     const e = { code: "rate_limited", message: "Slow down.", retryable: true, action: "retry" };
     expect(ErrorBody.parse(e)).toEqual(e);
+  });
+});
+
+describe("TelemetryBatch", () => {
+  it("accepts the allowlisted timings from a known platform", () => {
+    const ok = TelemetryBatch.safeParse({
+      points: [
+        { name: "echo_ms", value: 32, platform: "web" },
+        { name: "cls", value: 0.02, platform: "web" },
+      ],
+    });
+    expect(ok.success).toBe(true);
+  });
+
+  it("refuses anything else, so no content can ride along", () => {
+    const bad = [
+      { points: [{ name: "prompt", value: 1, platform: "web" }] },
+      { points: [{ name: "echo_ms", value: 1, platform: "web", text: "hello" }] },
+      { points: [{ name: "echo_ms", value: -1, platform: "web" }] },
+      { points: [{ name: "echo_ms", value: Number.NaN, platform: "web" }] },
+      { points: [{ name: "echo_ms", value: 1, platform: "fridge" }] },
+      { points: [] },
+      { points: [{ name: "echo_ms", value: 1, platform: "web" }], user: "x" },
+      {
+        points: Array.from({ length: 51 }, () => ({ name: "echo_ms", value: 1, platform: "web" })),
+      },
+    ];
+    for (const b of bad) expect(TelemetryBatch.safeParse(b).success).toBe(false);
   });
 });
