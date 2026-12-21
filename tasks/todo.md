@@ -77,4 +77,4 @@ Verify: side-by-side screenshots against the design at 1440 and 390 px; axe stil
 ## Follow-ups carried from step 1
 - [ ] Move the Run object to its own Worker (`apps/runner`) before the first production deploy (ADR 0001)
 - [ ] After a restore, send devices' changes newer than the restore point back to the server (review finding 7)
-- [ ] Real providers: make sure provider error messages can't carry prompt text into logs (before Phase 1)
+- [x] Real providers: make sure provider error messages can't carry prompt text into logs (before Phase 1)

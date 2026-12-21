@@ -276,7 +276,13 @@ export class RunObject extends DurableObject<AppEnv> {
         log.warn("run.timed_out", { kind: reason.kind });
         await settle("interrupted", "This answer stopped early.");
       } else if (err instanceof ProviderError) {
-        log.warn("run.provider_error", { err, sawText, retryable: err.retryable });
+        log.warn("run.provider_error", {
+          err,
+          kind: err.kind,
+          status: err.status,
+          sawText,
+          retryable: err.retryable,
+        });
         if (sawText || carried) await settle("interrupted", "This answer stopped early.");
         else await settle("failed", "The model couldn't answer. Try again or pick another model.");
       } else {

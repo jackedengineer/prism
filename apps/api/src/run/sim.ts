@@ -20,7 +20,7 @@ export class SimProvider implements Provider {
     const inputTokens = estimateTokens(req.messages.map(textOf).join(" "));
     switch (req.modelId) {
       case "sim/fail-early":
-        throw new ProviderError("The simulated provider is unavailable.", true);
+        throw new ProviderError("unavailable", { status: 503 });
       case "sim/cutoff": {
         // Cuts off a first attempt only, so continuing it can be tested end to end.
         if (carried) {
@@ -29,7 +29,7 @@ export class SimProvider implements Provider {
           return;
         }
         yield* this.words(words.slice(0, Math.ceil(words.length / 2)), req.signal);
-        throw new ProviderError("The simulated provider stopped midway.", true);
+        throw new ProviderError("cut_off");
       }
       case "sim/stall": {
         yield* this.words(words.slice(0, 3), req.signal);
