@@ -2,12 +2,14 @@ import type { Logger } from "@prism/observability";
 import { createContext, type ReactNode, useContext } from "react";
 import type { Actions } from "./data/actions";
 import type { StreamRegistry } from "./data/stream";
+import type { Timings } from "./data/timings";
 
 export interface AppServices {
   actions: Actions;
   streams: StreamRegistry;
   deviceId: string;
   log: Logger;
+  timings: Timings;
 }
 
 const AppContext = createContext<AppServices | null>(null);

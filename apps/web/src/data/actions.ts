@@ -2,6 +2,7 @@ import { DEFAULT_MODEL } from "@prism/models";
 import type { ClientOp } from "@prism/protocol";
 import { uuidv7 } from "uuidv7";
 import type { ThreadView } from "./queries";
+import type { Timings } from "./timings";
 import type { Workspace } from "./workspace";
 
 /** Distributive Omit, so each change keeps its own fields. */
@@ -13,6 +14,8 @@ export class Actions {
     private readonly ws: Workspace,
     private readonly deviceId: string,
     private readonly now: () => number = Date.now,
+    /** Times echo and first words for telemetry; none in tests that don't care. */
+    private readonly timings: Timings | null = null,
   ) {}
 
   private op(body: Body<ClientOp>): ClientOp {
@@ -47,13 +50,14 @@ export class Actions {
     const threadId = uuidv7();
     const messageId = uuidv7();
     const answer = run(threadId, messageId, modelId);
+    this.timings?.sent(messageId, answer.runId);
     await this.save(
       { type: "thread.create", threadId, title: null },
       message(threadId, messageId, null, text),
       answer,
       { type: "draft.delete", threadId: null },
     );
-    this.last = { threadId, text, runId: answer.runId };
+    this.last = { threadId, messageId, text, runId: answer.runId };
     return threadId;
   }
 
@@ -65,11 +69,12 @@ export class Actions {
     const answered = answer && view.path.some((m) => m.id === answer.answerMessageId);
     const parentId = answered ? answer.answerMessageId : head;
     const messageId = uuidv7();
-    await this.save(
-      message(thread.id, messageId, parentId, text),
-      run(thread.id, messageId, modelId),
-      { type: "draft.delete", threadId: thread.id },
-    );
+    const next = run(thread.id, messageId, modelId);
+    this.timings?.sent(messageId, next.runId);
+    await this.save(message(thread.id, messageId, parentId, text), next, {
+      type: "draft.delete",
+      threadId: thread.id,
+    });
   }
 
   /** Asks again for an answer to the same message, for example after a failure. */
@@ -177,6 +182,7 @@ function message(
 
 export interface StartedThread {
   threadId: string;
+  messageId: string;
   text: string;
   runId: string;
 }

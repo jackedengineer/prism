@@ -1,6 +1,6 @@
 import { formatCost, modelInfo } from "@prism/models";
 import type { MessagePart } from "@prism/protocol";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { useApp } from "../app-context";
 import type { ThreadAnswer } from "../data/queries";
 import type { StreamState } from "../data/stream";
@@ -43,6 +43,11 @@ export function Answer(props: {
   // Until the server has the request there is nothing to stream (and asking would 404).
   const stream = useStream(answer.runId, answer.sent && (working || saved === null));
   const text = saved ? textOf(saved) : (stream?.text ?? "");
+  const { timings } = useApp();
+  const hasText = text !== "";
+  useLayoutEffect(() => {
+    if (hasText) timings.firstText(answer.runId);
+  }, [hasText, answer.runId, timings]);
   const model = modelInfo(answer.modelId)?.label ?? answer.modelId;
 
   return (

@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../app-context";
 import { Answer } from "../components/answer";
 import { Composer } from "../components/composer";
@@ -139,12 +139,9 @@ export function ThreadScreen() {
       <div className="thread-scroll" ref={scroller} onScroll={onScroll}>
         <div className="thread-column">
           <h1 className="thread-heading">{title}</h1>
-          {!view && (
+          {!view && started && (
             <section className="turn">
-              <div className="user-message">
-                <h2 className="sr-only">You asked</h2>
-                <p className="whitespace-pre-wrap">{started?.text}</p>
-              </div>
+              <JustSent messageId={started.messageId} text={started.text} />
             </section>
           )}
           {view?.path.map((m, i) => {
@@ -248,7 +245,21 @@ function selectable(view: NonNullable<Awaited<ReturnType<typeof threadView>>>) {
   return out;
 }
 
+/** The message this tab just sent in a new thread, drawn before the thread's first read. */
+function JustSent(props: { messageId: string; text: string }) {
+  const { timings } = useApp();
+  useLayoutEffect(() => timings.shown(props.messageId), [timings, props.messageId]);
+  return (
+    <div className="user-message">
+      <h2 className="sr-only">You asked</h2>
+      <p className="whitespace-pre-wrap">{props.text}</p>
+    </div>
+  );
+}
+
 function UserMessage(props: { message: ThreadMessage; selected: boolean }) {
+  const { timings } = useApp();
+  useLayoutEffect(() => timings.shown(props.message.id), [timings, props.message.id]);
   return (
     <div
       className={props.selected ? "user-message is-selected" : "user-message"}

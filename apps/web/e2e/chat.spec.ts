@@ -166,3 +166,24 @@ for (const scheme of ["light", "dark"] as const) {
     expect(await scan()).toEqual([]);
   });
 }
+
+test("timings reach the server when the page is hidden: numbers only, no text", async ({
+  page,
+}) => {
+  await ready(page);
+  await sendTimed(page, "Time me, but never read me");
+  await expect(finished(page)).toBeVisible();
+  const sent = page.waitForRequest(
+    (r) => r.url().endsWith("/v1/telemetry") && r.method() === "POST",
+  );
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  const request = await sent;
+  const body = request.postData() ?? "";
+  expect(body).not.toContain("Time me");
+  const names = (JSON.parse(body) as { points: { name: string }[] }).points.map((p) => p.name);
+  expect(names).toEqual(expect.arrayContaining(["app_start_ms", "echo_ms", "first_text_ms"]));
+  expect((await request.response())?.status()).toBe(204);
+});

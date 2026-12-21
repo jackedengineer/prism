@@ -1,0 +1,93 @@
+# Checks that the deploy and error-reporting settings in GitHub are present and work, without
+# printing any of them. Run it after changing a secret or variable (Actions → Verify settings →
+# Run workflow). It sends one test event to each Sentry project, marked "Prism settings check".
+name: Verify settings
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/workflows/verify-settings.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      SENTRY_DSN_API: ${{ secrets.SENTRY_DSN_API }}
+      VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN }}
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+      SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+    steps:
+      - name: Every setting is present
+        run: |
+          missing=0
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID SENTRY_DSN_API VITE_SENTRY_DSN SENTRY_AUTH_TOKEN SENTRY_ORG; do
+            if [ -z "${!name}" ]; then echo "::error::$name is not set (or is a secret where a variable is expected, or the other way round)"; missing=1; else echo "ok: $name is set"; fi
+          done
+          exit $missing
+
+      - name: Cloudflare token is active and can manage Workers in the account
+        run: |
+          set -u
+          ok() { jq -e '.success == true' >/dev/null; }
+          if curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+               "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/tokens/verify" | ok \
+             || curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+               "https://api.cloudflare.com/client/v4/user/tokens/verify" | ok; then
+            echo "ok: token is active"
+          else
+            echo "::error::CLOUDFLARE_API_TOKEN is not active"; exit 1
+          fi
+          res=$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts")
+          if echo "$res" | ok; then
+            echo "ok: token can read Workers in account (scripts now: $(echo "$res" | jq '.result | length'))"
+          else
+            echo "::error::Token can't read Workers in CLOUDFLARE_ACCOUNT_ID. Codes: $(echo "$res" | jq -c '[.errors[]?.code]')"
+            exit 1
+          fi
+
+      - name: Sentry auth token can reach the organisation and its releases
+        run: |
+          set -u
+          found=""
+          for host in sentry.io de.sentry.io us.sentry.io; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $SENTRY_AUTH_TOKEN" \
+              "https://$host/api/0/organizations/$SENTRY_ORG/")
+            if [ "$code" = "200" ]; then found=$host; break; fi
+            echo "$host: HTTP $code"
+          done
+          if [ -z "$found" ]; then echo "::error::SENTRY_AUTH_TOKEN can't read organisation SENTRY_ORG"; exit 1; fi
+          echo "ok: organisation found on $found"
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $SENTRY_AUTH_TOKEN" \
+            "https://$found/api/0/organizations/$SENTRY_ORG/releases/?per_page=1")
+          if [ "$code" != "200" ]; then echo "::error::Token can't read releases (HTTP $code): it needs project:releases to upload source maps"; exit 1; fi
+          echo "ok: token can manage releases"
+
+      - name: Both Sentry projects accept an event
+        run: |
+          set -u
+          for name in SENTRY_DSN_API VITE_SENTRY_DSN; do
+            dsn="${!name}"
+            if ! [[ "$dsn" =~ ^https://([^@]+)@([^/]+)/([0-9]+)$ ]]; then
+              echo "::error::$name doesn't look like a DSN (https://key@host/project)"; exit 1
+            fi
+            key="${BASH_REMATCH[1]}"; host="${BASH_REMATCH[2]}"; project="${BASH_REMATCH[3]}"
+            id=$(cat /proc/sys/kernel/random/uuid | tr -d -)
+            now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+            header="{\"event_id\":\"$id\",\"sent_at\":\"$now\"}"
+            item='{"type":"event"}'
+            event="{\"event_id\":\"$id\",\"timestamp\":\"$now\",\"level\":\"info\",\"platform\":\"other\",\"environment\":\"settings-check\",\"message\":{\"formatted\":\"Prism settings check ($name). Safe to resolve.\"},\"tags\":{\"check\":\"settings\"}}"
+            code=$(printf '%s\n%s\n%s\n' "$header" "$item" "$event" | curl -sS -o /dev/null -w '%{http_code}' \
+              -H "Content-Type: application/x-sentry-envelope" \
+              -H "X-Sentry-Auth: Sentry sentry_version=7, sentry_key=$key, sentry_client=prism-settings-check/1.0" \
+              --data-binary @- "https://$host/api/$project/envelope/")
+            if [ "$code" != "200" ]; then echo "::error::$name: Sentry refused the event (HTTP $code)"; exit 1; fi
+            echo "ok: $name accepted an event"
+          done

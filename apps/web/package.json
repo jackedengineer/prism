@@ -21,6 +21,7 @@
     "@prism/protocol": "workspace:*",
     "@prism/sync": "workspace:*",
     "@prism/tokens": "workspace:*",
+    "@sentry/browser": "11.28.0",
     "@tanstack/react-router": "1.171.0",
     "@tanstack/react-virtual": "3.15.4",
     "marked": "18.4.2",
