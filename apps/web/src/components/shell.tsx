@@ -3,12 +3,14 @@ import { useEffect, useState } from "react";
 import { useApp } from "../app-context";
 import { threadList } from "../data/queries";
 import { useLiveQuery } from "../data/react";
+import { Icon } from "./icon";
 import { SyncStatus } from "./sync-status";
 import { ThreadList } from "./thread-list";
 import { NARROW, useMedia } from "./use-media";
 
-const MOD =
-  typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
+const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+const MOD = MAC ? "⌘" : "Ctrl+";
+const SHIFT = MAC ? "⇧" : "Shift+";
 
 /** Sidebar, thread and nothing else. Complete with the sidebar hidden (brief §6). */
 export function Shell() {
@@ -46,12 +48,25 @@ export function Shell() {
             <Link to="/" className="brand">
               Prism
             </Link>
-            <Link to="/" className="btn-quiet" title={`New thread (${MOD}⇧O)`}>
-              New thread
-            </Link>
           </header>
+          <div className="side-top">
+            <Link
+              to="/"
+              activeOptions={{ exact: true }}
+              className="btn-quiet new-thread"
+              title={`New thread (${MOD}${SHIFT}O)`}
+              aria-label="New thread"
+              aria-keyshortcuts={MAC ? "Meta+Shift+O" : "Control+Shift+O"}
+            >
+              <Icon name="compose" />
+              <span>New thread</span>
+              <kbd>{`${MOD}${SHIFT}O`}</kbd>
+            </Link>
+          </div>
           {threads && <ThreadList threads={threads} />}
-          <SyncStatus />
+          <div className="side-foot">
+            <SyncStatus />
+          </div>
         </aside>
       )}
       <div className="main" id="main">
@@ -59,17 +74,19 @@ export function Shell() {
           {!narrow && (
             <button
               type="button"
-              className="btn-quiet"
+              className="icon-btn"
               aria-pressed={!hidden}
               title={`${hidden ? "Show" : "Hide"} sidebar (${MOD}B)`}
               onClick={() => setHidden((h) => !h)}
             >
-              {hidden ? "Show threads" : "Hide threads"}
+              <Icon name="sidebar" />
+              <span className="sr-only">{hidden ? "Show threads" : "Hide threads"}</span>
             </button>
           )}
           {(narrow || hidden) && (
-            <Link to="/" className="btn-quiet">
-              Home
+            <Link to="/" className="btn-quiet home-link">
+              <Icon name="back" />
+              <span>Home</span>
             </Link>
           )}
           {(narrow || hidden) && <SyncStatus />}

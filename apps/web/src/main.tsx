@@ -8,6 +8,7 @@ import { API_URL } from "./data/config";
 import { WorkspaceProvider } from "./data/react";
 import { StreamRegistry } from "./data/stream";
 import { router } from "./router";
+import "./styles/fonts.css";
 import "./styles/app.css";
 
 const root = document.getElementById("root");

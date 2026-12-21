@@ -1,84 +1,193 @@
-/* Generated from @prism/tokens by `pnpm -F @prism/web tokens`. Do not edit. */
+/* Generated from @prism/tokens (strands.json) by the web app's Vite plugin. Do not edit. */
 
 :root {
-  --p-bg: #ffffff;
-  --p-surface: #f6f6f5;
-  --p-raised: #ffffff;
-  --p-user-message: #f1f1ef;
-  --p-text: #1b1b1a;
-  --p-text-muted: #5d5d59;
-  --p-border: #dededa;
-  --p-accent: #1d5bd6;
-  --p-on-accent: #ffffff;
-  --p-strand: #0f7d74;
-  --p-ok: #2a7a3b;
-  --p-warn: #8a5a00;
-  --p-danger: #b3261e;
-  --p-focus: #1d5bd6;
-  --p-code-bg: #f4f4f2;
+  --font-text: "Commissioner", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-code: "Spline Sans Mono", ui-monospace, monospace;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-strong: 600;
+  --weight-heavy: 700;
+  --type-position-size: calc(0.8125rem + 13px);
+  --type-position-line: calc(0.9375rem + 15px);
+  --type-lead-size: calc(0.71875rem + 11.5px);
+  --type-lead-line: calc(0.90625rem + 14.5px);
+  --type-heading-size: calc(0.59375rem + 9.5px);
+  --type-heading-line: calc(0.78125rem + 12.5px);
+  --type-body-size: 1.0625rem;
+  --type-body-line: 1.5625rem;
+  --type-ui-size: 1rem;
+  --type-ui-line: 1.375rem;
+  --type-meta-size: 0.875rem;
+  --type-meta-line: 1.25rem;
+  --type-small-size: 0.8125rem;
+  --type-small-line: 1.0625rem;
+  --type-code-size: 0.84375rem;
+  --type-code-line: 1.3125rem;
+  --space-hair: 2px;
+  --space-tight: 4px;
+  --space-small: 8px;
+  --space-medium: 12px;
+  --space-base: 16px;
+  --space-page: 20px;
+  --space-block: 24px;
+  --space-section: 32px;
+  --space-turn: 40px;
+  --radius-mark: 5px;
+  --radius-control: 10px;
+  --radius-field: 14px;
+  --radius-sheet: 18px;
+  --radius-round: 50%;
+  --tap: 44px;
+  --control-height: 48px;
+  --send-width: 44px;
+  --send-height: 36px;
+  --header-height: 52px;
+  --icon-size: calc(0.6875rem + 11px);
+  --icon-size-small: calc(0.5625rem + 9px);
+  --border: 1px;
+  --border-strong: 1.5px;
+  --measure: 40.5rem;
+  --sidebar-width: 16.75rem;
+  --panel-width: 23.75rem;
+  --panel-width-wide: 34rem;
+  --pop-width: 26rem;
+  --dialog-width: 40rem;
+  --compare-column-min: 22.5rem;
+  --strand-width: 3px;
+  --strand-pitch: 7px;
+  --strand-bend: 9px;
+  --strand-inset: calc(1.375rem + 22px);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --time-press: 120ms;
+  --time-exit: 130ms;
+  --time-appear: 180ms;
+  --time-panel: 240ms;
+  --time-strand: 420ms;
+}
+
+@media (min-width: 47.5em) and (pointer: fine) {
+  :root {
+    --tap: 36px;
+    --control-height: 40px;
+    --send-height: 32px;
+    --type-ui-size: 0.9375rem;
+    --type-ui-line: 1.3125rem;
+    --icon-size: calc(0.625rem + 10px);
+  }
+}
+
+:root {
   color-scheme: light;
+  --page: #fdfdfb;
+  --surface: #f2f2ee;
+  --surface-strong: #e5e5df;
+  --raised: #ffffff;
+  --line: #dcdcd5;
+  --line-strong: #85857c;
+  --text: #1b1b18;
+  --text-soft: #43433d;
+  --text-muted: #5d5d56;
+  --accent: #ffc629;
+  --accent-pressed: #f0b400;
+  --on-accent: #1b1b18;
+  --mark: #ffe694;
+  --strand: #2b5ca8;
+  --strand-quiet: #a7b8d3;
+  --strand-tint: #e9eff8;
+  --danger: #b3261e;
+  --danger-tint: #fbebe9;
+  --caution: #874a00;
+  --caution-tint: #faf0e2;
+  --done: #1e6b3f;
+  --focus: #1b1b18;
+  --scrim: rgba(27, 27, 24, 0.38);
+  --shadow-raised: 0px 1px 2px 0px rgba(27, 27, 24, 0.08), 0px 8px 28px 0px rgba(27, 27, 24, 0.16);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --p-bg: #141413;
-    --p-surface: #1c1c1b;
-    --p-raised: #262625;
-    --p-user-message: #232322;
-    --p-text: #ececea;
-    --p-text-muted: #a6a6a1;
-    --p-border: #34342f;
-    --p-accent: #7aa7ff;
-    --p-on-accent: #0b1a33;
-    --p-strand: #4fc4b8;
-    --p-ok: #6fcf83;
-    --p-warn: #e3b25a;
-    --p-danger: #ff8a80;
-    --p-focus: #7aa7ff;
-    --p-code-bg: #1f1f1e;
     color-scheme: dark;
+    --page: #171816;
+    --surface: #232420;
+    --surface-strong: #32332e;
+    --raised: #282925;
+    --line: #3a3b35;
+    --line-strong: #84857b;
+    --text: #f0efe9;
+    --text-soft: #d2d1ca;
+    --text-muted: #abaaa2;
+    --accent: #ffc629;
+    --accent-pressed: #e3ab0c;
+    --on-accent: #1b1b18;
+    --mark: #5f4b0c;
+    --strand: #96baf2;
+    --strand-quiet: #4c5f7d;
+    --strand-tint: #202b3b;
+    --danger: #ff9f95;
+    --danger-tint: #3b211e;
+    --caution: #f1b673;
+    --caution-tint: #38290f;
+    --done: #88d0a1;
+    --focus: #f0efe9;
+    --scrim: rgba(0, 0, 0, 0.56);
+    --shadow-raised: 0px 0px 0px 1px rgba(240, 239, 233, 0.08), 0px 8px 28px 0px rgba(0, 0, 0, 0.5);
   }
 }
 
 :root[data-theme="dark"] {
-  --p-bg: #141413;
-  --p-surface: #1c1c1b;
-  --p-raised: #262625;
-  --p-user-message: #232322;
-  --p-text: #ececea;
-  --p-text-muted: #a6a6a1;
-  --p-border: #34342f;
-  --p-accent: #7aa7ff;
-  --p-on-accent: #0b1a33;
-  --p-strand: #4fc4b8;
-  --p-ok: #6fcf83;
-  --p-warn: #e3b25a;
-  --p-danger: #ff8a80;
-  --p-focus: #7aa7ff;
-  --p-code-bg: #1f1f1e;
   color-scheme: dark;
+  --page: #171816;
+  --surface: #232420;
+  --surface-strong: #32332e;
+  --raised: #282925;
+  --line: #3a3b35;
+  --line-strong: #84857b;
+  --text: #f0efe9;
+  --text-soft: #d2d1ca;
+  --text-muted: #abaaa2;
+  --accent: #ffc629;
+  --accent-pressed: #e3ab0c;
+  --on-accent: #1b1b18;
+  --mark: #5f4b0c;
+  --strand: #96baf2;
+  --strand-quiet: #4c5f7d;
+  --strand-tint: #202b3b;
+  --danger: #ff9f95;
+  --danger-tint: #3b211e;
+  --caution: #f1b673;
+  --caution-tint: #38290f;
+  --done: #88d0a1;
+  --focus: #f0efe9;
+  --scrim: rgba(0, 0, 0, 0.56);
+  --shadow-raised: 0px 0px 0px 1px rgba(240, 239, 233, 0.08), 0px 8px 28px 0px rgba(0, 0, 0, 0.5);
 }
 
 @theme inline {
-  --color-bg: var(--p-bg);
-  --color-surface: var(--p-surface);
-  --color-raised: var(--p-raised);
-  --color-user-message: var(--p-user-message);
-  --color-text: var(--p-text);
-  --color-text-muted: var(--p-text-muted);
-  --color-border: var(--p-border);
-  --color-accent: var(--p-accent);
-  --color-on-accent: var(--p-on-accent);
-  --color-strand: var(--p-strand);
-  --color-ok: var(--p-ok);
-  --color-warn: var(--p-warn);
-  --color-danger: var(--p-danger);
-  --color-focus: var(--p-focus);
-  --color-code-bg: var(--p-code-bg);
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
-  --radius-sm: 4px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-surface-strong: var(--surface-strong);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-text: var(--text);
+  --color-text-soft: var(--text-soft);
+  --color-text-muted: var(--text-muted);
+  --color-accent: var(--accent);
+  --color-accent-pressed: var(--accent-pressed);
+  --color-on-accent: var(--on-accent);
+  --color-mark: var(--mark);
+  --color-strand: var(--strand);
+  --color-strand-quiet: var(--strand-quiet);
+  --color-strand-tint: var(--strand-tint);
+  --color-danger: var(--danger);
+  --color-danger-tint: var(--danger-tint);
+  --color-caution: var(--caution);
+  --color-caution-tint: var(--caution-tint);
+  --color-done: var(--done);
+  --color-focus: var(--focus);
+  --color-scrim: var(--scrim);
+  --font-sans: var(--font-text);
+  --font-mono: var(--font-code);
 }
 

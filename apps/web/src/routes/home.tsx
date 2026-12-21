@@ -26,8 +26,12 @@ export function HomeScreen() {
 
   return (
     <main className="home">
+      <h1 className="sr-only">Home</h1>
+      {/* First in reading order: the composer is the main action. Below 760 it docks at the foot. */}
+      <div className="home-composer">
+        <Composer threadId={null} answering={false} autoFocus onSend={start} />
+      </div>
       <div className="home-column">
-        <h1 className="sr-only">Home</h1>
         {threads !== undefined && threads.length === 0 && (
           <section className="home-empty">
             <p>
@@ -59,9 +63,6 @@ export function HomeScreen() {
           </section>
         )}
         {narrow && threads && threads.length > 0 && <ThreadList threads={threads} />}
-      </div>
-      <div className="thread-composer">
-        <Composer threadId={null} answering={false} autoFocus onSend={start} />
       </div>
     </main>
   );

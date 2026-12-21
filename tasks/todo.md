@@ -65,9 +65,11 @@ Verify: e2e in CI. Deps: 5–7.
 
 ### Checkpoint C: step 2 done apart from the look; review with you.
 
-## Task 9: Strands look (design files now in the repo)
-- [ ] Tokens from the chosen direction, light and dark, in `packages/tokens`
-- [ ] Components restyled to match `design/web.html`; no behaviour changes
+## Task 9: Strands look
+- [x] Tokens from `prism-design/tokens.json`, light and dark, in `packages/tokens` (drift-guarded by a test)
+- [x] Components restyled to match `prism-design/web.html`; no behaviour changes
+- [ ] Larger first sentence of an answer (needs safe sentence splitting in streamed Markdown)
+- [ ] A stopped answer shows the cost of what arrived (the simulated model reports no usage when stopped)
 Verify: side-by-side screenshots against the design at 1440 and 390 px; axe still clean. Deps: 8.
 
 ## Follow-ups carried from step 1

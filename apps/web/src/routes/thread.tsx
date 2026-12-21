@@ -3,7 +3,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "../app-context";
 import { Answer } from "../components/answer";
 import { Composer } from "../components/composer";
+import { Icon } from "../components/icon";
 import { Markdown } from "../components/markdown";
+import { scrollBehavior } from "../components/use-media";
 import { type ThreadMessage, threadView } from "../data/queries";
 import { useLiveQuery } from "../data/react";
 import { threadRoute } from "../router";
@@ -87,9 +89,13 @@ export function ThreadScreen() {
           type="button"
           className="jump-latest"
           onClick={() =>
-            scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" })
+            scroller.current?.scrollTo({
+              top: scroller.current.scrollHeight,
+              behavior: scrollBehavior(),
+            })
           }
         >
+          <Icon name="latest" small />
           Jump to latest
         </button>
       )}
@@ -103,7 +109,7 @@ export function ThreadScreen() {
             // The one scroll Prism makes: your new message moves near the top (brief A2).
             requestAnimationFrame(() => {
               const el = scroller.current?.querySelector(".turn:last-of-type");
-              el?.scrollIntoView({ block: "start", behavior: "smooth" });
+              el?.scrollIntoView({ block: "start", behavior: scrollBehavior() });
             });
           }}
         />
@@ -120,6 +126,7 @@ export function ThreadScreen() {
 function UserMessage(props: { message: ThreadMessage }) {
   return (
     <div className="user-message" data-waiting={props.message.waiting || undefined}>
+      <h2 className="sr-only">You asked</h2>
       <p className="whitespace-pre-wrap">{firstText(props.message)}</p>
       {props.message.waiting && <span className="message-waiting">Waiting to send</span>}
     </div>

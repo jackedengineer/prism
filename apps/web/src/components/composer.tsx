@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useApp } from "../app-context";
 import { useLiveQuery } from "../data/react";
+import { Icon } from "./icon";
 
 const DRAFT_SAVE_MS = 1_000;
 
@@ -118,12 +119,14 @@ export function Composer(props: ComposerProps) {
       <div className="composer-bar">
         <span className="composer-model">Simulated</span>
         {props.answering ? (
-          <button type="button" className="btn-primary" onClick={props.onStop}>
-            Stop
+          <button type="button" className="send is-stop" title="Stop" onClick={props.onStop}>
+            <Icon name="stop" />
+            <span className="sr-only">Stop</span>
           </button>
         ) : (
-          <button type="submit" className="btn-primary" disabled={!canSend}>
-            Send
+          <button type="submit" className="send" title="Send (Enter)" disabled={!canSend}>
+            <Icon name="send" />
+            <span className="sr-only">Send</span>
           </button>
         )}
       </div>

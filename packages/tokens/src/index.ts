@@ -1,140 +1,239 @@
 /**
  * Design tokens shared by the web and phone apps (architecture D7).
  *
- * PROVISIONAL: neutral values until the Strands files from `design/` are in the repo (step 2,
- * task 9). Components read only these names, so restyling changes this file, not behaviour.
+ * The source is `strands.json`, a copy of the designer's `prism-design/tokens.json` (a test
+ * keeps the two equal). Everything here is derived from it; components read only these names.
  */
+import strands from "./strands.json" with { type: "json" };
+
+export { strands };
 
 export type Theme = "light" | "dark";
 
-/** Colour roles. Each has one job (brief §11). */
-export interface Palette {
-  /** Page background. */
-  bg: string;
-  /** Sidebar and quiet areas. */
-  surface: string;
-  /** Things that truly float: menus, dialogs, sheets. */
-  raised: string;
-  /** Your own messages: lighter than answers. */
-  userMessage: string;
-  text: string;
-  /** Secondary text. Still at least 4.5:1 on bg. */
-  textMuted: string;
-  border: string;
-  /** The main action and the current selection, nothing else. */
-  accent: string;
-  /** Text and icons on accent. */
-  onAccent: string;
-  /** Branches and comparison. */
-  strand: string;
-  ok: string;
-  warn: string;
-  danger: string;
-  focus: string;
-  codeBg: string;
-}
+/** Colour roles, named by purpose. Each has one job (design notes: "Decisions"). */
+export const colorRoles = [
+  "page",
+  "surface",
+  "surfaceStrong",
+  "raised",
+  "line",
+  "lineStrong",
+  "text",
+  "textSoft",
+  "textMuted",
+  /** Yellow: the main action and what is chosen. A fill, never text. */
+  "accent",
+  "accentPressed",
+  "onAccent",
+  "mark",
+  /** Blue: comparison and branches only. */
+  "strand",
+  "strandQuiet",
+  "strandTint",
+  /** Red and amber are only for status. */
+  "danger",
+  "dangerTint",
+  "caution",
+  "cautionTint",
+  "done",
+  "focus",
+  "scrim",
+] as const;
+
+export type ColorRole = (typeof colorRoles)[number];
+export type Palette = Record<ColorRole, string>;
 
 export const palettes: Record<Theme, Palette> = {
-  light: {
-    bg: "#ffffff",
-    surface: "#f6f6f5",
-    raised: "#ffffff",
-    userMessage: "#f1f1ef",
-    text: "#1b1b1a",
-    textMuted: "#5d5d59",
-    border: "#dededa",
-    accent: "#1d5bd6",
-    onAccent: "#ffffff",
-    strand: "#0f7d74",
-    ok: "#2a7a3b",
-    warn: "#8a5a00",
-    danger: "#b3261e",
-    focus: "#1d5bd6",
-    codeBg: "#f4f4f2",
-  },
-  dark: {
-    bg: "#141413",
-    surface: "#1c1c1b",
-    raised: "#262625",
-    userMessage: "#232322",
-    text: "#ececea",
-    textMuted: "#a6a6a1",
-    border: "#34342f",
-    accent: "#7aa7ff",
-    onAccent: "#0b1a33",
-    strand: "#4fc4b8",
-    ok: "#6fcf83",
-    warn: "#e3b25a",
-    danger: "#ff8a80",
-    focus: "#7aa7ff",
-    codeBg: "#1f1f1e",
-  },
+  light: strands.theme.light.color,
+  dark: strands.theme.dark.color,
 };
 
-export const type = {
-  /** System faces until the licensed Strands faces are chosen. */
-  sans: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
-  mono: 'ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace',
-  /** Body text on phones is at least 16 px (brief §11). */
-  size: { xs: 12, sm: 14, base: 16, lg: 18, xl: 22, xxl: 28 },
-  lineHeight: { tight: 1.25, body: 1.6 },
-  /** Answers: about 65–75 characters a line on the web (brief A2). */
-  measureCh: 70,
+export interface Shadow {
+  x: number;
+  y: number;
+  blur: number;
+  spread: number;
+  color: string;
+}
+
+/** The one shadow: things that truly float (menus, popovers, the Latest button). */
+export const shadows: Record<Theme, { raised: readonly Shadow[] }> = {
+  light: strands.theme.light.shadow,
+  dark: strands.theme.dark.shadow,
+};
+
+export const fonts = {
+  text: [...strands.font.text.families, "system-ui", "sans-serif"],
+  code: [...strands.font.code.families, "ui-monospace", "monospace"],
 } as const;
 
-export const space = {
-  0: 0,
-  1: 4,
-  2: 8,
-  3: 12,
-  4: 16,
-  5: 20,
-  6: 24,
-  8: 32,
-  10: 40,
-  12: 48,
-} as const;
+export const weight: Record<keyof typeof strands.weight, number> = strands.weight;
 
-/** Not everything fully rounded (brief §11). */
-export const radius = { sm: 4, md: 8, lg: 12 } as const;
+export type TypeRole = keyof typeof strands.type;
 
-export const motion = {
-  /** Menus and popovers 125–200 ms; panels 200–300 ms; exits faster (brief §12). */
-  menuMs: 150,
-  panelMs: 240,
-  exitMs: 120,
-  easeOut: "cubic-bezier(0.2, 0.8, 0.2, 1)",
-  easeInOut: "cubic-bezier(0.4, 0, 0.2, 1)",
-} as const;
+export interface TypeStyle {
+  family: "text" | "code";
+  /** px at default browser text size. */
+  size: number;
+  lineHeight: number;
+  weight: number;
+  /** "full" follows the browser text size exactly; "half" grows half as fast. */
+  scales: "full" | "half";
+  use: string;
+}
 
-/** Minimum touch target, in CSS px (brief §13). */
-export const touchTarget = 44;
+function typeStyle(role: string, t: Record<string, unknown>): TypeStyle {
+  const { family, scales, size, lineHeight, weight: w, use } = t;
+  if (
+    (family !== "text" && family !== "code") ||
+    (scales !== "full" && scales !== "half") ||
+    typeof size !== "number" ||
+    typeof lineHeight !== "number" ||
+    typeof w !== "number" ||
+    typeof use !== "string"
+  ) {
+    throw new Error(`strands.json: type.${role} is malformed`);
+  }
+  return { family, scales, size, lineHeight, weight: w, use };
+}
+
+export const type = Object.fromEntries(
+  Object.entries(strands.type).map(([role, t]) => [role, typeStyle(role, t)]),
+) as Record<TypeRole, TypeStyle>;
+
+/** Spacing in px. It stays put when text grows, so large text gets the room. */
+export const space: Record<keyof typeof strands.space, number> = strands.space;
+
+export const radius: {
+  mark: number;
+  control: number;
+  field: number;
+  sheet: number;
+  round: string;
+} = strands.radius;
+
+export const size = strands.size;
+export const strand = strands.strand;
+export const breakpoint = strands.breakpoint;
+
+export const motion: {
+  duration: Record<keyof typeof strands.motion.duration, number>;
+  easing: Record<keyof typeof strands.motion.easing, readonly number[]>;
+  spring: typeof strands.motion.spring;
+  gesture: typeof strands.motion.gesture;
+  reducedMotion: string;
+} = strands.motion;
+
+/** Minimum touch target on iPhone, in CSS px (brief §13). */
+export const touchTarget = size.tap.ios;
+
+// ---------- CSS ----------
 
 function kebab(s: string): string {
   return s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 }
 
+const num = (n: number) => String(Number(n.toFixed(5)));
+const px = (n: number) => `${num(n)}px`;
+const rem = (n: number) => `${num(n / 16)}rem`;
+/** Half rem, half px: the browser's text size moves it half as far. */
+const half = (n: number) => `calc(${rem(n / 2)} + ${px(n / 2)})`;
+const scaled = (n: number, scales: "full" | "half") => (scales === "full" ? rem(n) : half(n));
+const GENERIC = new Set(["system-ui", "sans-serif", "ui-monospace", "monospace"]);
+const familyList = (f: readonly string[]) =>
+  f.map((x) => (GENERIC.has(x) ? x : `"${x}"`)).join(", ");
+const shadowCss = (s: readonly Shadow[]) =>
+  s.map((x) => `${px(x.x)} ${px(x.y)} ${px(x.blur)} ${px(x.spread)} ${x.color}`).join(", ");
+const bezier = (b: readonly number[]) => `cubic-bezier(${b.join(", ")})`;
+
+/** Everything but colour: type, space, corners, sizes and motion. */
+function layoutVars(): [string, string][] {
+  const v: [string, string][] = [
+    ["font-text", familyList(fonts.text)],
+    ["font-code", familyList(fonts.code)],
+  ];
+  for (const [k, w] of Object.entries(weight)) v.push([`weight-${k}`, String(w)]);
+  for (const [k, t] of Object.entries(type)) {
+    v.push([`type-${k}-size`, scaled(t.size, t.scales)]);
+    v.push([`type-${k}-line`, scaled(t.lineHeight, t.scales)]);
+  }
+  for (const [k, s] of Object.entries(space)) v.push([`space-${k}`, px(s)]);
+  for (const [k, r] of Object.entries(radius)) {
+    v.push([`radius-${k}`, typeof r === "number" ? px(r) : r]);
+  }
+  v.push(
+    ["tap", px(size.tap.ios)],
+    ["control-height", px(size.controlHeight.touch)],
+    ["send-width", px(size.sendWidth)],
+    ["send-height", px(size.sendHeight.touch)],
+    ["header-height", px(size.headerHeight)],
+    ["icon-size", half(size.icon.touch)],
+    ["icon-size-small", half(size.iconSmall)],
+    ["border", px(size.border)],
+    ["border-strong", px(size.borderStrong)],
+    // Widths that hold text are in rem, so they grow with it.
+    ["measure", rem(size.measure)],
+    ["sidebar-width", rem(size.sidebarWidth)],
+    ["panel-width", rem(size.panelWidth)],
+    ["panel-width-wide", rem(size.panelWidthWide)],
+    ["pop-width", rem(size.pickerWidth)],
+    ["dialog-width", rem(size.dialogWidth)],
+    ["compare-column-min", rem(size.compareColumnMin)],
+    ["strand-width", px(strand.width)],
+    ["strand-pitch", px(strand.pitch)],
+    ["strand-bend", px(strand.bend)],
+    ["strand-inset", half(strand.inset)],
+    ["ease-out", bezier(motion.easing.out)],
+    ["ease-in-out", bezier(motion.easing.inOut)],
+  );
+  for (const [k, ms] of Object.entries(motion.duration)) v.push([`time-${k}`, `${ms}ms`]);
+  return v;
+}
+
+/** A mouse needs less room than a thumb. Reading text stays the same size. */
+function pointerVars(): [string, string][] {
+  return [
+    ["tap", px(size.tap.pointer)],
+    ["control-height", px(size.controlHeight.pointer)],
+    ["send-height", px(size.sendHeight.pointer)],
+    ["type-ui-size", rem(size.uiTextPointer.size)],
+    ["type-ui-line", rem(size.uiTextPointer.lineHeight)],
+    ["icon-size", half(size.icon.pointer)],
+  ];
+}
+
+function colorVars(theme: Theme): [string, string][] {
+  return [
+    ...colorRoles.map((r): [string, string] => [kebab(r), palettes[theme][r]]),
+    ["shadow-raised", shadowCss(shadows[theme].raised)],
+  ];
+}
+
+const block = (vars: [string, string][], indent: string) =>
+  vars.map(([k, v]) => `${indent}--${k}: ${v};`).join("\n");
+
+/** `47.5em`: the phone layout ends at 760 px, measured in em so larger text moves it too. */
+const WIDE = `${num(breakpoint.phoneLayoutBelow / 16)}em`;
+
 /**
- * The web stylesheet for these tokens: palette custom properties (light by default, dark by
- * system setting or `data-theme="dark"` on the root) and a Tailwind `@theme` block that maps
- * utilities such as `bg-surface` and `text-muted` onto them.
+ * The web stylesheet for these tokens: custom properties named as in the design's tokens.css
+ * (`--page`, `--text-muted`, `--type-body-size`, `--space-page`…), colours light by default and
+ * dark by system setting or `data-theme="dark"` on the root, and a Tailwind `@theme` block that
+ * maps utilities such as `bg-surface` and `text-text-muted` onto them.
  */
 export function toCss(): string {
-  const vars = (p: Palette, indent: string) =>
-    Object.entries(p)
-      .map(([k, v]) => `${indent}--p-${kebab(k)}: ${v};`)
-      .join("\n");
   const theme = [
-    ...Object.keys(palettes.light).map((k) => `  --color-${kebab(k)}: var(--p-${kebab(k)});`),
-    `  --font-sans: ${type.sans};`,
-    `  --font-mono: ${type.mono};`,
-    ...Object.entries(radius).map(([k, v]) => `  --radius-${k}: ${v}px;`),
+    ...colorRoles.map((r) => `  --color-${kebab(r)}: var(--${kebab(r)});`),
+    "  --font-sans: var(--font-text);",
+    "  --font-mono: var(--font-code);",
   ].join("\n");
   return [
-    "/* Generated from @prism/tokens by `pnpm -F @prism/web tokens`. Do not edit. */",
-    `:root {\n${vars(palettes.light, "  ")}\n  color-scheme: light;\n}`,
-    `@media (prefers-color-scheme: dark) {\n  :root:not([data-theme="light"]) {\n${vars(palettes.dark, "    ")}\n    color-scheme: dark;\n  }\n}`,
-    `:root[data-theme="dark"] {\n${vars(palettes.dark, "  ")}\n  color-scheme: dark;\n}`,
+    "/* Generated from @prism/tokens (strands.json) by the web app's Vite plugin. Do not edit. */",
+    `:root {\n${block(layoutVars(), "  ")}\n}`,
+    `@media (min-width: ${WIDE}) and (pointer: fine) {\n  :root {\n${block(pointerVars(), "    ")}\n  }\n}`,
+    `:root {\n  color-scheme: light;\n${block(colorVars("light"), "  ")}\n}`,
+    `@media (prefers-color-scheme: dark) {\n  :root:not([data-theme="light"]) {\n    color-scheme: dark;\n${block(colorVars("dark"), "    ")}\n  }\n}`,
+    `:root[data-theme="dark"] {\n  color-scheme: dark;\n${block(colorVars("dark"), "  ")}\n}`,
     `@theme inline {\n${theme}\n}`,
     "",
   ].join("\n\n");

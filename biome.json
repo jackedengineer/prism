@@ -7,7 +7,9 @@
       "**",
       "!**/worker-configuration.d.ts",
       "!**/*.md",
-      "!apps/web/src/styles/tokens.css"
+      "!apps/web/src/styles/tokens.css",
+      "!prism-design",
+      "!packages/tokens/src/strands.json"
     ]
   },
   "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },

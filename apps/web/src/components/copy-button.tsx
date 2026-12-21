@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Icon } from "./icon";
 
 /** Copies text and confirms in place, not with a banner over the text (brief §9). */
 export function CopyButton(props: { text: string; label?: string }) {
@@ -11,12 +12,18 @@ export function CopyButton(props: { text: string; label?: string }) {
   return (
     <button
       type="button"
-      className="btn-quiet"
+      className="copy-btn"
+      data-copied={copied || undefined}
+      title={props.label ?? "Copy"}
       onClick={() => {
         void navigator.clipboard.writeText(props.text).then(() => setCopied(true));
       }}
     >
-      <span aria-live="polite">{copied ? "Copied" : (props.label ?? "Copy")}</span>
+      <Icon name={copied ? "check" : "copy"} />
+      {/* The name stays in the button; "Copied" shows beside the tick. */}
+      <span aria-live="polite" className={copied ? undefined : "sr-only"}>
+        {copied ? "Copied" : (props.label ?? "Copy")}
+      </span>
     </button>
   );
 }

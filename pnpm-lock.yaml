@@ -57,6 +57,15 @@ importers:
 
   apps/web:
     dependencies:
+      '@fontsource/commissioner':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/ibm-plex-sans-arabic':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/spline-sans-mono':
+        specifier: 5.3.1
+        version: 5.3.1
       '@prism/db-web':
         specifier: workspace:*
         version: link:../../packages/db-web
@@ -492,6 +501,15 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
+
+  '@fontsource/commissioner@5.3.1':
+    resolution: {integrity: sha512-jejDzOhvX4Pq237GrjiEpvRn1ZkHUGSAajju/YKvHQjavEkvgeSrey5yf02PLDoL2pfv2Jk2msSQP+is1Z5gqQ==}
+
+  '@fontsource/ibm-plex-sans-arabic@5.3.1':
+    resolution: {integrity: sha512-MGCFBnmbHH3AAsJCVVQE6MteuXGHhTub4RiRkgWog/Gqso7U1tGVQfH7Y6QgxKaF5am/b3i4g1wMvA/OpKuafw==}
+
+  '@fontsource/spline-sans-mono@5.3.1':
+    resolution: {integrity: sha512-kGJcjGXhQKNucQFak0HWIxjFynoc6dRHb9TOzzSdRYdOXsH3/dWxGnLQHk+iobY1VL1g4gezux6tpyIOBn8g3w==}
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -2136,6 +2154,12 @@ snapshots:
 
   '@esbuild/win32-x64@0.28.2':
     optional: true
+
+  '@fontsource/commissioner@5.3.1': {}
+
+  '@fontsource/ibm-plex-sans-arabic@5.3.1': {}
+
+  '@fontsource/spline-sans-mono@5.3.1': {}
 
   '@img/colour@1.1.0': {}
 

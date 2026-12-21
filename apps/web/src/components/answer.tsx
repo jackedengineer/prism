@@ -5,6 +5,7 @@ import { useApp } from "../app-context";
 import type { ThreadAnswer } from "../data/queries";
 import type { StreamState } from "../data/stream";
 import { CopyButton } from "./copy-button";
+import { Icon } from "./icon";
 import { Markdown } from "./markdown";
 
 function textOf(parts: MessagePart[]): string {
@@ -56,11 +57,18 @@ export function Answer(props: {
       />
       {!working && (
         <footer className="answer-footer">
-          <span>
-            {model} · You chose it
-            {answer.usage ? ` · ${formatCost(answer.usage.costMicros)}` : ""}
-          </span>
-          {text && <CopyButton text={text} />}
+          <p className="receipt">
+            <span>{model}</span>
+            <span>You chose it</span>
+            {answer.usage && (
+              <span className="receipt-cost">{formatCost(answer.usage.costMicros)}</span>
+            )}
+          </p>
+          {text && (
+            <div className="answer-actions">
+              <CopyButton text={text} />
+            </div>
+          )}
         </footer>
       )}
     </article>
@@ -97,9 +105,10 @@ function AnswerNotice(props: {
   }
   return (
     <div className="answer-notice" role="status" data-status={status}>
-      <span>{message}</span>
+      <Icon name="alert" small />
+      <p>{message}</p>
       {props.isLatest && status !== "blocked" && (
-        <button type="button" className="btn-quiet" onClick={props.onRetry}>
+        <button type="button" className="btn" onClick={props.onRetry}>
           Try again
         </button>
       )}

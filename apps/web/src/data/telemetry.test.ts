@@ -10,7 +10,10 @@ function fakeServer(status = 204) {
     batches.push(JSON.parse(String(init?.body)));
     return new Response(null, { status });
   }) as typeof fetch;
-  return { batches, fetchImpl, goOffline: () => void (fail = true) };
+  const goOffline = () => {
+    fail = true;
+  };
+  return { batches, fetchImpl, goOffline };
 }
 
 function make(fetchImpl: typeof fetch) {

@@ -12,5 +12,13 @@ export function useMedia(query: string): boolean {
   );
 }
 
-/** Below this the web app uses the phone layout (brief §14). */
-export const NARROW = "(max-width: 759px)";
+/**
+ * Below 760 the web app uses the phone layout (brief §14). In em, as in the design, so larger
+ * browser text switches it too; app.css uses the same query.
+ */
+export const NARROW = "(max-width: 47.4375em)";
+
+/** Smooth scrolling, unless the person asked for less motion. */
+export function scrollBehavior(): ScrollBehavior {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+}
