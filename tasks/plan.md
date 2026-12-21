@@ -1,50 +1,53 @@
-# Implementation plan: Step 1, sync engine and answer service
+# Implementation plan: Step 2, web chat
 
-Source spec: `docs/02-architecture.md` (sections 5–9, 17–20). This plan covers the first slice of Phase 0: the server core and the shared client sync engine, with simulated answers. No user interface yet.
+Source spec: `docs/02-architecture.md` (D1, D7, §4 web targets, §8, §15 web app) and `docs/03-design-brief.md` (A1–A3, §9, §11–§16). Step 1 is archived in `tasks/archive/`.
 
 ## Overview
 
-A workspace lives in one Durable Object that orders every change. Each answer runs in its own Durable Object that streams text from a model and can be resumed from an offset by any device. Clients keep a full SQLite copy, write locally first, and sync through an outbox. In this step the model is a simulated provider that can also stall, fail and cut off, so every failure path is testable without paid keys.
+A working web chat on top of the step 1 sync engine, with simulated answers. The browser keeps a full SQLite copy of the workspace in the origin private file system, so threads open instantly, sending echoes in under 50 ms and the app works offline. Answers stream from the Run object and resume after a reload. The visual design is the Strands direction; its files are on the Mac, so the look is one token-and-component layer applied last (task 9), and everything before it is built so that layer can change without touching behaviour.
 
 ## Decisions for this step
 
 | Decision | Why |
 |---|---|
-| pnpm workspaces, TypeScript strict, Biome, Vitest 4 | Few tools, fast, one config each. Vitest 4 because `@cloudflare/vitest-pool-workers` requires it |
-| Zod schemas in `packages/protocol` are the only source of wire types | Client and server validate the same shapes (architecture §17) |
-| Run object lives in `apps/api` for now, behind its own module and binding | Separate deployment (D3) matters once there are releases to protect running answers from. Moving it to `apps/runner` is a config change, recorded in `docs/adr/0001` |
-| `packages/sync` talks to SQLite through a small async interface | Same code on expo-sqlite, browser SQLite and Node (tests) |
-| Logging is structured JSON from day one, with content never logged | Workers Logs ingests JSON; one trace ID follows a change and an answer across objects (architecture §18) |
-| Error tracking through Sentry, switched on by a DSN secret | Works with no account in dev and CI; one secret to enable in production |
-| Auth in this step: short-lived signed tokens (HS256) with a dev-only issuing route | Real sign-in is Phase 1. The token check sits where the real one will |
-| Money (reserve and settle) is not in this step | Account object comes with Phase 1 billing; the run lifecycle already records `usage` so it slots in |
-| Scale is not a goal | No sharding, caching layers or load testing. Correctness, recovery and observability are |
+| React 19 + Vite 8, TanStack Router (code-based routes), TanStack Virtual | Decided 17 Dec. No server rendering: the app is local-first, so the server has nothing useful to render |
+| No TanStack Query for workspace data | Workspace data comes from local SQLite queries that re-run on change. Query is added only when a server-only call needs it |
+| `@sqlite.org/sqlite-wasm` 3.55 in a dedicated worker, `opfs-sahpool` with `preserveOnInitFailure` | Architecture D1. The default deletes the database if it fails to open, which would lose unsent messages |
+| One leader tab holds the database (Web Locks); other tabs send it queries over a BroadcastChannel | `opfs-sahpool` allows one connection per origin. Proved by a two-tab browser test |
+| In-memory database when OPFS is missing (some private windows) | Sync still works; data is reloaded from the server next time. The app says so |
+| Tailwind 4 with our own tokens in `packages/tokens` | Tokens are shared with the phone app later (D7). Provisional neutral values until the Strands files arrive |
+| Markdown: `marked` lexer, finished blocks frozen, only the last block re-parsed, once per frame | Architecture §15. Streaming never re-renders what has already been read |
+| Dev sign-in uses the step 1 `/dev/token` route | Real sign-in is Phase 1. Token handling sits where the real one will |
+| Client telemetry: errors to Sentry (DSN optional); a few allowlisted timings to `POST /v1/telemetry`, written to Analytics Engine | Same rule as the server: ids and timings, never content |
+| Tests: Vitest browser mode on Chromium for the database and components; Playwright for end to end against `wrangler dev` | The database layer only exists in a real browser; mocks would prove nothing |
 
 ## Task list
 
 See `tasks/todo.md` for acceptance criteria and verification per task.
 
-1. Repository foundation: workspace, TypeScript, lint, test, CI, CONSTRAINTS.md
-2. `packages/protocol`: change, sync message, run event and error schemas
-3. `packages/observability`: logger, trace context, redaction, error reporting hook
-4. Workspace object: storage, apply changes in order, idempotent IDs, catch-up, socket broadcast, HTTP fallback
-5. Run object and simulated provider: stream with offsets, periodic save, resume, stop, interruption
-6. Workspace ↔ Run: starting an answer is a change; run status syncs; the finished answer is saved as a message
-7. `packages/sync`: local tables, outbox in one transaction, connection with backoff, catch-up, rollback of rejected changes
-8. Convergence: property-based test with random changes and disconnects across devices
-9. End to end against the local Worker; observability wiring and runbook
+1. Web app foundation: Vite, React, router, Tailwind, tokens, bundle budget, CI
+2. `packages/db-web`: SQLite in a worker on OPFS, leader tab, follower proxy, memory fallback
+3. Session and sync wiring: dev sign-in, sync client, live queries, sync status
+4. Home and sidebar: thread list (virtualised), new thread from the composer, routes
+5. Thread: message path, composer, answers streaming with resume and stop, footer, copy
+6. States: offline and waiting to send, failed and stopped answers, rejected changes, empty states
+7. Keyboard and accessibility: shortcuts from brief §15, focus, screen reader announcements, axe
+8. Client telemetry and end-to-end tests: echo and first-word timings, Playwright flows, budgets in CI
+9. Strands look: tokens and components from `design/` (blocked until the files are in the repo)
 
-Checkpoints after tasks 3, 6 and 9.
+Checkpoints after tasks 2, 5 and 8.
 
 ## Risks
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| Durable Object test tooling differs from production behaviour | Medium | Tests run in workerd via vitest-pool-workers, not mocks; task 9 runs against `wrangler dev` |
-| Sync protocol design mistakes surface late | High | Property-based convergence test (task 8) before any UI is built on top |
-| Hibernating sockets lose in-memory state | Medium | All state in SQLite storage or socket attachments; tests cover wake-up |
+| Multi-tab handover loses or duplicates a write | High | Writes carry op IDs; follower resends unconfirmed calls to the new leader; two-tab test kills the leader mid-write |
+| OPFS start fails and wipes the database | High | `preserveOnInitFailure: true`, open only while holding the lock, retry with backoff, then fall back to memory without deleting |
+| Streaming re-renders make long answers janky | Medium | Frozen blocks, one parse per frame, virtualised thread; checked by a long-answer test |
+| First-load JavaScript over 250 KB | Medium | SQLite WASM loads in the worker, not the main bundle; budget check fails the build |
+| Design files arrive late | Medium | Behaviour is finished and tested first; task 9 changes tokens and component styles only |
 
-## Open questions (not blocking this step)
+## Open questions
 
-- Cloudflare account for deploying, and a Sentry project for errors. Needed before anything goes online.
-- Which sign-in methods for Phase 1 (Apple, Google, email link).
+- The `design/` folder from the Mac: upload it to the repo, or share it through Remote Control. Needed for task 9.
+- Cloudflare account and Sentry project, before anything goes online.

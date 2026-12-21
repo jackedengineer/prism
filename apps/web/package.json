@@ -1,0 +1,33 @@
+{
+  "name": "@prism/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && node scripts/budget.mjs",
+    "preview": "vite preview",
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@prism/observability": "workspace:*",
+    "@prism/protocol": "workspace:*",
+    "@prism/sync": "workspace:*",
+    "@prism/tokens": "workspace:*",
+    "@tanstack/react-router": "1.171.0",
+    "@tanstack/react-virtual": "3.15.4",
+    "marked": "18.4.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "uuidv7": "1.2.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "tailwindcss": "4.3.5",
+    "vite": "8.4.5"
+  }
+}

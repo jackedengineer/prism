@@ -1,82 +1,76 @@
-# Step 1 tasks
+# Step 2: web chat
 
-Commands: `pnpm test` (all tests), `pnpm check` (types and lint), `pnpm -F <pkg> test` (one package).
+## Task 1: Web app foundation (`apps/web`, `packages/tokens`)
+- [x] Vite + React 19 + TypeScript strict; TanStack Router with `/` and `/t/$threadId`
+- [x] Tailwind 4 reading colours, type and spacing from `packages/tokens` (light and dark)
+- [x] `pnpm -F @prism/web build` produces the app; a budget script fails above 250 KB compressed first-load JavaScript
+- [x] CI builds the web app and runs the budget check
+Verify: `pnpm check`, `pnpm test`, build + budget. Deps: none.
 
-## Task 1: Repository foundation
-- [x] pnpm workspace with `apps/*` and `packages/*`; strict shared tsconfig; Biome; Vitest 4
-- [x] `pnpm check` and `pnpm test` pass on an empty package
-- [x] GitHub Actions runs install, check and test on every push and pull request
-- [x] `CONSTRAINTS.md` records the quality bar; `CLAUDE.md` records conventions
-Verify: CI green. Deps: none.
+## Task 2: Browser database (`packages/db-web`)
+- [ ] Worker runs SQLite on `opfs-sahpool` with `preserveOnInitFailure`, opened only while holding a Web Lock; retries with backoff
+- [ ] Implements the `SqlDb` interface from `packages/sync` (all, run, transaction, scratch)
+- [ ] Second tab becomes a follower and sends its calls to the leader; when the leader closes, a follower takes over and resends unconfirmed calls
+- [ ] Falls back to an in-memory database when OPFS is unavailable, and reports which one it is using
+Verify: Vitest browser tests on Chromium, including leader handover mid-write. Deps: 1.
 
-## Task 2: Protocol schemas (`packages/protocol`)
-- [x] Change (op) union for the fixed list in architecture §8, with UUIDv7 IDs
-- [x] Sync messages (hello, changes, ack, reject, catch-up), run events (§17), error shape
-- [x] Round-trip and rejection tests for every schema
-Verify: `pnpm -F @prism/protocol test`. Deps: 1.
+### Checkpoint A: tasks 1–2 pass check and test; CI green.
 
-## Task 3: Observability (`packages/observability`)
-- [x] JSON logger with levels, trace and span IDs, child context
-- [x] Redaction: message text and secrets can never reach a log line (allowlisted fields)
-- [x] Error reporter interface; Sentry adapter enabled only by DSN
-Verify: unit tests, including a redaction test. Deps: 1.
+## Task 3: Session and sync
+- [ ] Dev sign-in stores a token, device id and workspace id; a fresh token is fetched before expiry and on `unauthorized`
+- [ ] One `SyncClient` per leader tab over the WebSocket transport; followers see changes through the shared database
+- [ ] `useQuery(sql, params)` hook re-runs on local change and returns stable results
+- [ ] Sync status (live, catching up, offline, waiting to send) is always visible
+Verify: component tests with a fake transport; e2e in task 8. Deps: 2.
 
-### Checkpoint A: tasks 1–3 pass check and test; CI green.
+## Task 4: Home and sidebar (brief A1, web)
+- [ ] Sidebar lists threads by last activity, virtualised; rows show answering, unread, failed, draft and waiting states
+- [ ] Main area on `/` shows the composer ready and up to three recent threads
+- [ ] Sending from `/` creates the thread and its first message in one step and moves to `/t/$threadId`
+- [ ] Sidebar can be hidden; the app is complete without it; below 760 px it becomes a separate screen
+Verify: component tests; manual check at 1440, 1024, 760 and 320 px. Deps: 3.
 
-## Task 4: Workspace object (`apps/api`)
-- [x] SQLite tables from architecture §7 (step 1 subset: threads, messages, branches, drafts, runs, settings, ops)
-- [x] Apply a change: validate, check, assign next sequence, store, broadcast; same op ID twice is applied once
-- [x] Catch-up from a sequence; socket with hibernation; `POST /changes` fallback
-- [x] Rules from §8: head moves only if the parent is still the end; rename last-writer-wins; delete wins
-Verify: workerd tests. Deps: 2, 3.
+## Task 5: Thread (brief A2, A3)
+- [ ] Shows the thread's main path (head back to root); your messages lighter than answers; answers on the page at 65–75 characters a line
+- [ ] Enter sends, Shift+Enter adds a line; the composer grows to 40% of the height then scrolls
+- [ ] Sending starts an answer with a simulated model; text streams from the Run object and resumes after reload from the last offset
+- [ ] Stop replaces Send while answering; works from either tab
+- [ ] The page never scrolls by itself; a button jumps to the latest text
+- [ ] Footer: model · reason · cost; copy confirms in place
+- [ ] Markdown: finished blocks frozen, last block re-parsed at most once per frame; code blocks scroll sideways and copy in one click
+Verify: component tests for markdown and composer; e2e in task 8. Deps: 4.
 
-## Task 5: Run object with simulated provider
-- [x] Simulated provider streams deterministic text; can stall, fail before text, cut off midway
-- [x] Events stored with offsets, saved every 250 ms; `GET /v1/runs/:id/events?offset=` resumes (SSE)
-- [x] Stop; restart before the call starts again; restart after the call marks interrupted
-Verify: workerd tests for each failure in §9. Deps: 2, 3.
+### Checkpoint B: a full conversation works in the browser against `wrangler dev`.
 
-## Task 6: Workspace and Run together
-- [x] `run.start` change creates the run after the message it depends on; status changes sync to all devices
-- [x] The finished answer is appended as a message; head does not move
-- [x] Same run requested twice starts one run
-Verify: workerd integration test. Deps: 4, 5.
+## Task 6: States (brief §9, §16, §18)
+- [ ] Offline: messages marked waiting, not sent; they send on reconnect; after 10 minutes "Still want to send this?"
+- [ ] Failed, stopped and interrupted answers say what happened and offer retry or continue
+- [ ] A rejected change shows beside what failed, with its text available to copy
+- [ ] Empty Home: one sentence and three example tasks
+Verify: component tests per state. Deps: 5.
 
-### Checkpoint B: server side complete; all tests pass.
+## Task 7: Keyboard and accessibility (brief §13, §15)
+- [ ] `⌘⇧O` new thread, `⌘B` sidebar, `Esc` in the documented order, `⌘.` stop, `J`/`K` between messages, `C` copy
+- [ ] Visible designed focus everywhere; works at 200% zoom and 320 px
+- [ ] Streaming answers announced politely, not word by word
+- [ ] axe finds no violations on Home and Thread in both themes
+Verify: Playwright keyboard tests and axe. Deps: 5.
 
-## Task 7: Client sync engine (`packages/sync`)
-- [x] Async database interface; Node adapter for tests
-- [x] Local write and outbox in one transaction; send, ack, reject with rollback
-- [x] Connection with backoff and jitter; catch-up on reconnect; epoch mismatch triggers fresh copy and outbox replay
-Verify: unit tests against an in-process server. Deps: 2.
+## Task 8: Telemetry and end to end
+- [ ] `POST /v1/telemetry` accepts allowlisted timings (echo, first word, app start, web vitals) and writes them to Analytics Engine; rejects anything else
+- [ ] Web errors go to Sentry when a DSN is set, with no message text
+- [ ] Playwright against `wrangler dev`: echo under 50 ms; answer streams; reload resumes; two tabs stay in sync and survive closing the leader; offline send goes on reconnect
+- [ ] Runbook covers the web app's signals
+Verify: e2e in CI. Deps: 5–7.
 
-## Task 8: Convergence
-- [x] fast-check: random changes on 2–4 devices with random disconnects; all devices match the server
-Verify: 10,000 runs locally, a smaller count in CI. Deps: 6, 7.
+### Checkpoint C: step 2 done apart from the look; review with you.
 
-## Task 9: End to end and operations
-- [x] Node client syncs and streams an answer from `wrangler dev`
-- [x] `observability` enabled in wrangler config; health route; request logs with trace IDs
-- [x] `docs/runbook.md`: how to read logs, trace one answer, and what each alert means
-Verify: e2e script passes. Deps: 6, 7.
+## Task 9: Strands look (blocked: needs `design/` in the repo)
+- [ ] Tokens from the chosen direction, light and dark, in `packages/tokens`
+- [ ] Components restyled to match `design/web.html`; no behaviour changes
+Verify: side-by-side screenshots against the design at 1440 and 390 px; axe still clean. Deps: 8.
 
-## Task 10: Independent review fixes
-- [x] Bad change in a batch is rejected on its own; never blocks the queue (answer id reuse)
-- [x] Catch-up that ends exactly on a page boundary still says "caught up"
-- [x] Deleted text is removed from the change history; new and far-behind devices get a fresh copy
-- [x] Deleting a thread deletes its answers' streams; finished streams are removed an hour after they are saved
-- [x] Stop or delete while an answer is being dispatched still stops it
-- [x] Stream resume uses the later of the URL offset and Last-Event-ID
-- [x] Sockets close when their token expires; the app reconnects with a fresh token
-- [x] Repeated changes are cleared from the outbox; follow-ups to the latest answer continue the thread on the device too
-- [x] Deployed config defaults to production; development settings live in `.dev.vars`
-Verify: `apps/api/test/review-fixes.test.ts`, sync tests, 3,000 convergence runs.
-
-### Checkpoint C: step 1 done; review with you before the web chat.
-
-## Follow-ups found while building
+## Follow-ups carried from step 1
 - [ ] Move the Run object to its own Worker (`apps/runner`) before the first production deploy (ADR 0001)
-- [x] Purge Recovered messages after 30 days and trim the change log, in a housekeeping alarm
-- [ ] After a restore, send devices' changes newer than the restore point back to the server instead of only replaying the outbox (review finding 7)
-- [ ] Real providers: make sure provider error messages can't carry prompt text into logs (check before Phase 1)
-- [ ] Web app routing: React + Vite with TanStack Router and TanStack Virtual (decided 17 Dec)
+- [ ] After a restore, send devices' changes newer than the restore point back to the server (review finding 7)
+- [ ] Real providers: make sure provider error messages can't carry prompt text into logs (before Phase 1)

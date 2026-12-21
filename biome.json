@@ -3,7 +3,12 @@
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!**/worker-configuration.d.ts", "!**/*.md"]
+    "includes": [
+      "**",
+      "!**/worker-configuration.d.ts",
+      "!**/*.md",
+      "!apps/web/src/styles/tokens.css"
+    ]
   },
   "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },
   "linter": {
@@ -21,6 +26,7 @@
       "linter": { "rules": { "suspicious": { "noConsole": "off" } } }
     }
   ],
+  "css": { "parser": { "tailwindDirectives": true } },
   "javascript": { "formatter": { "quoteStyle": "double", "semicolons": "always" } },
   "assist": { "enabled": true, "actions": { "source": { "organizeImports": "on" } } }
 }

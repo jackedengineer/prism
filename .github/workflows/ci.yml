@@ -29,6 +29,8 @@ jobs:
         env:
           # Property-based sync tests run fewer cases in CI; 10,000 locally before a release.
           PRISM_FC_RUNS: "500"
+      - name: Build the web app within its size budget
+        run: pnpm -F @prism/web build
       - name: End-to-end against wrangler dev
         run: |
           cp apps/api/.dev.vars.example apps/api/.dev.vars
