@@ -370,10 +370,22 @@ describe("a tap in the hand", () => {
 });
 
 describe("for a screen reader", () => {
-  const focused = () =>
+  const moves = () =>
     jest
       .mocked(AccessibilityInfo.sendAccessibilityEvent)
-      .mock.calls.filter(([, type]) => type === "focus").length;
+      .mock.calls.filter(([, type]) => type === "focus");
+  const focused = () => moves().length;
+  /**
+   * The control a screen reader was last put on, as what it says it is. Under Jest a ref is
+   * the mocked component and not the host element a query returns, so the two can't be
+   * compared as objects: its role and its label (or its words) say which control it is.
+   */
+  const landed = () => {
+    const on = moves().at(-1)?.[0] as unknown as {
+      props: { accessibilityRole?: string; accessibilityLabel?: string; children?: unknown };
+    };
+    return `${on.props.accessibilityRole}: ${on.props.accessibilityLabel ?? on.props.children}`;
+  };
   const settle = () => act(async () => jest.advanceTimersByTime(600));
 
   it("moves into what a person opened, and back to the answer when its actions close", async () => {
@@ -385,16 +397,29 @@ describe("for a screen reader", () => {
       await fireEvent.press(screen.getByRole("button", { name: "Answer actions" }));
       await settle();
       expect(focused()).toBe(1);
+      expect(landed()).toBe("button: Copy");
       await fireEvent.press(screen.getByRole("button", { name: "Close" }));
       await settle();
       expect(focused()).toBe(2);
+      expect(landed()).toBe("button: Answer actions");
       await fireEvent.press(screen.getByRole("button", { name: "Threads" }));
       await settle();
       expect(focused()).toBe(3);
+      expect(landed()).toBe("header: Threads");
       // A different page: it starts at the top of it.
       await fireEvent.press(screen.getByRole("button", { name: "New thread" }));
       await settle();
       expect(focused()).toBe(4);
+      expect(landed()).toBe("header: Prism");
+      // The model list, and back to the composer when it is closed.
+      await fireEvent.press(screen.getByRole("button", { name: /^Model: / }));
+      await settle();
+      expect(focused()).toBe(5);
+      expect(landed()).toBe("header: Answer with");
+      await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+      await settle();
+      expect(focused()).toBe(6);
+      expect(landed()).toBe("button: Threads");
       services.app.workspace.close();
     } finally {
       jest.useRealTimers();
@@ -414,6 +439,7 @@ describe("for a screen reader", () => {
       await settle();
       expect(screen.queryByRole("button", { name: "Copied" })).toBeNull();
       expect(focused()).toBe(2);
+      expect(landed()).toBe("button: Answer actions");
       services.app.workspace.close();
     } finally {
       jest.useRealTimers();
