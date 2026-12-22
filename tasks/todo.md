@@ -6,10 +6,10 @@
 Verify: `pnpm check`, `pnpm test`, web browser tests unchanged.
 
 ## Task 2: App sign-in handoff (server and web page)
-- [ ] `POST /v1/auth/app-code`: a signed-in web session plus an allowed app address and a PKCE challenge gives a 60 s single-use code
-- [ ] `POST /v1/auth/app-redeem`: code plus verifier creates a new device and session; the refresh token comes back in the body
-- [ ] `POST /v1/auth/refresh` accepts the token in the body for apps
-- [ ] `/app-sign-in` page: sign in if needed, confirm, hand the code to the app
+- [x] `POST /v1/auth/app-code`: a signed-in web session plus an allowed app address and a PKCE challenge gives a 60 s single-use code
+- [x] `POST /v1/auth/app-redeem`: code plus verifier creates a new device and session; the refresh token comes back in the body
+- [x] `POST /v1/auth/app-refresh` and `app-sign-out` take the token in the body; a retry inside the grace period gets a fresh token
+- [x] `/app-sign-in` page: sign in if needed, confirm, hand the code to the app
 Verify: Worker tests for every refusal (wrong verifier, reuse, expiry, address not allowed); browser test of the page.
 
 ## Task 3: `apps/mobile` scaffold

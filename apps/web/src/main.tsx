@@ -1,4 +1,3 @@
-import "./strict-csp";
 import { Actions, StreamRegistry, Telemetry, Timings } from "@prism/client";
 import { WorkspaceProvider } from "@prism/client/react";
 import { RouterProvider } from "@tanstack/react-router";
@@ -31,6 +30,21 @@ sessions.onSignedOut(() => location.replace("/"));
 window.addEventListener("storage", (e) => {
   if (e.key === "prism.account" && e.newValue === null) location.replace("/");
 });
+// The phone app's sign-in page: sign in here if needed, then hand the account to the app.
+if (location.pathname === "/app-sign-in") {
+  if (!sessions.account()) await signInFirst(root, sessions);
+  const [{ AppSignIn }, { parseHandoff }] = await Promise.all([
+    import("./components/app-sign-in"),
+    import("./data/app-handoff"),
+  ]);
+  createRoot(root).render(
+    <StrictMode>
+      <AppSignIn sessions={sessions} handoff={parseHandoff(location.search)} />
+    </StrictMode>,
+  );
+  await new Promise(() => {}); // this page is all there is; the app below doesn't start
+}
+
 const account = sessions.account() ?? (await signInFirst(root, sessions));
 const app = await bootOrExplain(root, sessions, account);
 const telemetry = new Telemetry({

@@ -24,6 +24,7 @@ export default defineConfig({
           LOG_LEVEL: "warn",
           ENVIRONMENT: "development",
           ALLOWED_ORIGINS: "http://localhost:5173",
+          APP_REDIRECT_SCHEMES: "prism,exp",
           GOOGLE_CLIENT_IDS: "test-web.apps.googleusercontent.com",
           GOOGLE_TEST_JWKS: inject("googleTestJwks"),
         },

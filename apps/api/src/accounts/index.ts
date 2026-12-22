@@ -17,6 +17,8 @@ export type Platform = "web" | "ios" | "android";
 export const SESSION_GRACE_MS = 10_000;
 /** A session ends after this long without a refresh. */
 export const SESSION_IDLE_MS = 30 * 24 * 3600 * 1000;
+/** How long a phone sign-in code works. */
+export const APP_CODE_TTL_MS = 60_000;
 
 export interface SignInInput {
   provider: IdentityProvider;
@@ -28,6 +30,9 @@ export interface SignInInput {
   /** The device this browser or phone already has, reused if it belongs to the same person. */
   deviceId?: string;
 }
+
+/** The device a session is for: kept when it is this person's, otherwise a new one. */
+type DeviceInput = Pick<SignInInput, "platform" | "deviceId">;
 
 export interface SessionPrincipal {
   userId: string;
@@ -115,27 +120,110 @@ export class Accounts {
           [workspaceId, userId, now],
         );
       }
-      const deviceId = await this.device(userId, input, now);
-      const refreshToken = randomToken();
-      const sessionId = uuidv7();
-      await this.db.query(
-        `INSERT INTO sessions (id, user_id, device_id, token_hash, rotated_at, created_at, expires_at)
-         VALUES ($1, $2, $3, $4, $5, $5, $6)`,
-        [sessionId, userId, deviceId, await sha256(refreshToken), now, expiry(now)],
-      );
-      await this.audit(userId, "sign_in", sessionId, deviceId, now);
+      return { ...(await this.startSession(userId, input, now, "sign_in")), isNewUser };
+    });
+  }
+
+  /**
+   * A one-time code that hands this signed-in person to the phone app. Only its hash is kept.
+   * `challenge` is the app's PKCE S256 challenge; `redirect` the app address it goes to.
+   */
+  async createAppCode(input: {
+    userId: string;
+    challenge: string;
+    redirect: string;
+  }): Promise<{ code: string; expiresAt: number }> {
+    const now = this.now();
+    const code = randomToken();
+    const expiresAt = new Date(now.getTime() + APP_CODE_TTL_MS);
+    await this.db.query("DELETE FROM app_codes WHERE expires_at < $1", [now]);
+    await this.db.query(
+      `INSERT INTO app_codes (code_hash, user_id, challenge, redirect, created_at, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [await sha256(code), input.userId, input.challenge, input.redirect, now, expiresAt],
+    );
+    return { code, expiresAt: expiresAt.getTime() };
+  }
+
+  /**
+   * Redeems a code for a session on the phone. The code is used up by the first attempt,
+   * right or wrong, so it can't be guessed at.
+   */
+  async redeemAppCode(input: {
+    code: string;
+    verifier: string;
+    redirect: string;
+    platform: "ios" | "android";
+    deviceId?: string | undefined;
+  }): Promise<SignedIn> {
+    const now = this.now();
+    // Its own statement, committed at once: the code is spent even when what follows refuses.
+    const used = await this.db.query<{
+      user_id: string;
+      challenge: string;
+      redirect: string;
+      expires_at: Date;
+    }>(
+      `UPDATE app_codes SET used_at = $2 WHERE code_hash = $1 AND used_at IS NULL
+       RETURNING user_id, challenge, redirect, expires_at`,
+      [await sha256(input.code), now],
+    );
+    const row = used.rows[0];
+    const challenge = base64url(await sha256(input.verifier));
+    if (
+      !row ||
+      row.expires_at <= now ||
+      !timingSafeEqual(row.challenge, challenge) ||
+      row.redirect !== input.redirect
+    ) {
+      throw signedOut();
+    }
+    return this.transaction(async () => {
+      const user = await this.db.query("SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL", [
+        row.user_id,
+      ]);
+      if (user.rows.length === 0) throw signedOut();
+      const device: DeviceInput = {
+        platform: input.platform,
+        ...(input.deviceId ? { deviceId: input.deviceId } : {}),
+      };
       return {
-        userId,
-        deviceId,
-        sessionId,
-        workspaceIds: await this.workspaces(userId),
-        refreshToken,
-        isNewUser,
+        ...(await this.startSession(row.user_id, device, now, "app_sign_in")),
+        isNewUser: false,
       };
     });
   }
 
-  async refresh(token: string): Promise<Refreshed> {
+  private async startSession(
+    userId: string,
+    input: DeviceInput,
+    now: Date,
+    kind: "sign_in" | "app_sign_in",
+  ): Promise<Omit<SignedIn, "isNewUser">> {
+    const deviceId = await this.device(userId, input, now);
+    const refreshToken = randomToken();
+    const sessionId = uuidv7();
+    await this.db.query(
+      `INSERT INTO sessions (id, user_id, device_id, token_hash, rotated_at, created_at, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $5, $6)`,
+      [sessionId, userId, deviceId, await sha256(refreshToken), now, expiry(now)],
+    );
+    await this.audit(userId, kind, sessionId, deviceId, now);
+    return {
+      userId,
+      deviceId,
+      sessionId,
+      workspaceIds: await this.workspaces(userId),
+      refreshToken,
+    };
+  }
+
+  /**
+   * Rotates the refresh token. Inside the grace period the previous token still works: the
+   * web already holds the newer cookie, so it gets no new token (null). An app can't have
+   * kept an answer it never received, so with `reissue` it gets a fresh one instead.
+   */
+  async refresh(token: string, options: { reissue?: boolean } = {}): Promise<Refreshed> {
     const now = this.now();
     const hash = await sha256(token);
     const next = randomToken();
@@ -163,7 +251,16 @@ export class Accounts {
     const old = earlier.rows[0];
     if (!old || old.revoked_at || old.expires_at <= now) throw signedOut();
     if (now.getTime() - old.rotated_at.getTime() <= SESSION_GRACE_MS) {
-      return { ...(await this.principal(old)), refreshToken: null };
+      if (!options.reissue) return { ...(await this.principal(old)), refreshToken: null };
+      // The grace period stays anchored to the first rotation, so retries can't extend it.
+      const again = randomToken();
+      const reissued = await this.db.query(
+        `UPDATE sessions SET token_hash = $3, expires_at = $4
+         WHERE id = $1 AND previous_hash = $2 AND revoked_at IS NULL RETURNING id`,
+        [old.id, hash, await sha256(again), expiry(now)],
+      );
+      if (reissued.rows.length === 0) throw signedOut();
+      return { ...(await this.principal(old)), refreshToken: again };
     }
     await this.db.query(
       "UPDATE sessions SET revoked_at = $2, revoked_reason = 'reuse' WHERE id = $1 AND revoked_at IS NULL",
@@ -196,7 +293,7 @@ export class Accounts {
     return { userId: row.user_id, deviceId: row.device_id, sessionId: row.id, workspaceIds };
   }
 
-  private async device(userId: string, input: SignInInput, now: Date): Promise<string> {
+  private async device(userId: string, input: DeviceInput, now: Date): Promise<string> {
     if (input.deviceId) {
       const kept = await this.db.query(
         `UPDATE devices SET last_seen_at = $3
@@ -258,6 +355,20 @@ function randomToken(): string {
     .replaceAll("+", "-")
     .replaceAll("/", "_")
     .replace(/=+$/, "");
+}
+
+function base64url(bytes: Uint8Array): string {
+  return btoa(String.fromCharCode(...bytes))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace(/=+$/, "");
+}
+
+function timingSafeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
 }
 
 async function sha256(text: string): Promise<Uint8Array> {

@@ -38,3 +38,44 @@ export const AuthSession = z.object({
   workspaceIds: z.array(Id).min(1).max(50),
 });
 export type AuthSession = z.infer<typeof AuthSession>;
+
+// Phone sign-in. The app can't run Google's web button, so it opens our sign-in page in the
+// system browser with a PKCE challenge (RFC 7636, S256). The page, signed in, asks for a
+// one-time code for the app's address and hands it over; the app redeems it with the verifier.
+
+/** base64url, as PKCE uses: a SHA-256 digest is 43 characters. */
+const Challenge = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+/** PKCE verifier: 43 to 128 unreserved characters. */
+const Verifier = z.string().regex(/^[A-Za-z0-9._~-]{43,128}$/);
+/** Where the browser hands the code back to the app, for example prism://auth. */
+const AppRedirect = z.string().min(8).max(512);
+/** Our refresh tokens: 32 random bytes, base64url. */
+const RefreshToken = z.string().regex(/^[A-Za-z0-9_-]{16,128}$/);
+
+export const AppCodeRequest = z.object({ challenge: Challenge, redirect: AppRedirect });
+export type AppCodeRequest = z.infer<typeof AppCodeRequest>;
+
+export const AppCode = z.object({
+  code: z.string(),
+  /** When the code stops working, in ms since the epoch. */
+  expiresAt: z.number().int(),
+});
+export type AppCode = z.infer<typeof AppCode>;
+
+export const AppRedeem = z.object({
+  code: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/),
+  verifier: Verifier,
+  redirect: AppRedirect,
+  platform: z.enum(["ios", "android"]),
+  /** This phone's device, when it was signed in before. */
+  deviceId: Id.optional(),
+});
+export type AppRedeem = z.infer<typeof AppRedeem>;
+
+/** A session for an app: like the web's, with the refresh token in the body, not a cookie. */
+export const AppSession = AuthSession.extend({ refreshToken: RefreshToken });
+export type AppSession = z.infer<typeof AppSession>;
+
+/** Refresh or sign out with the token the app keeps in its secure storage. */
+export const AppRefresh = z.object({ refreshToken: RefreshToken });
+export type AppRefresh = z.infer<typeof AppRefresh>;

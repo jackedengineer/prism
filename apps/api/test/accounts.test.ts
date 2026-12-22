@@ -148,3 +148,83 @@ describe("accounts", () => {
     await db.end();
   });
 });
+
+describe("phone sign-in codes", () => {
+  async function challengeFor(verifier: string) {
+    const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+    return btoa(String.fromCharCode(...new Uint8Array(d)))
+      .replaceAll("+", "-")
+      .replaceAll("/", "_")
+      .replace(/=+$/, "");
+  }
+  const verifier = "v".repeat(43);
+
+  it("expires a code after 60 seconds", async () => {
+    const { accounts: a, db, c } = await accounts();
+    const web = await a.signIn(google());
+    const { code } = await a.createAppCode({
+      userId: web.userId,
+      challenge: await challengeFor(verifier),
+      redirect: "prism://auth",
+    });
+    c.advance(61_000);
+    await expect(
+      a.redeemAppCode({ code, verifier, redirect: "prism://auth", platform: "ios" }),
+    ).rejects.toMatchObject({ body: { code: "unauthorized" } });
+    await db.end();
+  });
+
+  it("records the handoff in the audit log, ids only", async () => {
+    const { accounts: a, db } = await accounts();
+    const web = await a.signIn(google());
+    const { code } = await a.createAppCode({
+      userId: web.userId,
+      challenge: await challengeFor(verifier),
+      redirect: "prism://auth",
+    });
+    const app = await a.redeemAppCode({
+      code,
+      verifier,
+      redirect: "prism://auth",
+      platform: "ios",
+    });
+    const { rows } = await db.query(
+      "SELECT kind, device_id FROM audit_events WHERE user_id = $1 ORDER BY id",
+      [web.userId],
+    );
+    expect(rows).toEqual([
+      { kind: "sign_in", device_id: web.deviceId },
+      { kind: "app_sign_in", device_id: app.deviceId },
+    ]);
+    await db.end();
+  });
+});
+
+describe("app refresh", () => {
+  it("reissues inside the grace period, so a lost answer doesn't sign the phone out", async () => {
+    const { accounts: a, db, c } = await accounts();
+    const s = await a.signIn({ ...google(), platform: "android" });
+    await a.refresh(s.refreshToken, { reissue: true }); // the answer never arrived
+    c.advance(2_000);
+    const retry = await a.refresh(s.refreshToken, { reissue: true });
+    expect(retry.refreshToken).toEqual(expect.any(String));
+    c.advance(SESSION_GRACE_MS * 3);
+    await expect(a.refresh(retry.refreshToken as string, { reissue: true })).resolves.toMatchObject(
+      {
+        sessionId: s.sessionId,
+      },
+    );
+    await db.end();
+  });
+
+  it("still treats an old token after the grace period as stolen", async () => {
+    const { accounts: a, db, c } = await accounts();
+    const s = await a.signIn({ ...google(), platform: "android" });
+    await a.refresh(s.refreshToken, { reissue: true });
+    c.advance(SESSION_GRACE_MS + 1);
+    await expect(a.refresh(s.refreshToken, { reissue: true })).rejects.toMatchObject({
+      body: { code: "unauthorized" },
+    });
+    await db.end();
+  });
+});

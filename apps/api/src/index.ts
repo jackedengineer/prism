@@ -10,6 +10,7 @@ import { ClientOp, Id, MAX_OPS_PER_PUSH, TelemetryBatch } from "@prism/protocol"
 import * as Sentry from "@sentry/cloudflare";
 import { uuidv7 } from "uuidv7";
 import { z } from "zod";
+import { appCode, appRedeem, appRefresh, appSignOut } from "./accounts/app";
 import { authNonce, devSignIn, googleSignIn, refreshSession, signOut } from "./accounts/http";
 import { authenticate, issueToken, type Principal, requireWorkspace } from "./auth";
 import type { AppEnv } from "./env";
@@ -70,6 +71,18 @@ route("POST", "/v1/auth/google", async ({ request, env }) =>
 );
 route("POST", "/v1/auth/refresh", async ({ request, env }) => refreshSession(request, env));
 route("POST", "/v1/auth/sign-out", async ({ request, env }) => signOut(request, env));
+route("POST", "/v1/auth/app-code", async ({ request, env }) =>
+  appCode(request, env, await readJson(request)),
+);
+route("POST", "/v1/auth/app-redeem", async ({ request, env }) =>
+  appRedeem(request, env, await readJson(request)),
+);
+route("POST", "/v1/auth/app-refresh", async ({ request, env }) =>
+  appRefresh(request, env, await readJson(request)),
+);
+route("POST", "/v1/auth/app-sign-out", async ({ request, env }) =>
+  appSignOut(request, env, await readJson(request)),
+);
 route("POST", "/dev/sign-in", async ({ request, env }) =>
   devSignIn(request, env, await readJson(request, true)),
 );
