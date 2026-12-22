@@ -1,4 +1,4 @@
-import { BlockCache, safeHref, splitLead } from "@prism/client";
+import { BlockCache, safeHref } from "@prism/client";
 import type { Token, Tokens } from "marked";
 import { Fragment, memo, type ReactNode, useEffect, useRef, useState } from "react";
 import { CopyButton } from "./copy-button";
@@ -9,19 +9,16 @@ import { CopyButton } from "./copy-button";
  */
 
 export function Markdown(props: { text: string; streaming?: boolean }) {
-  const blocks = useBlocks(props.text, props.streaming ?? false);
+  const live = props.streaming ?? false;
+  const blocks = useBlocks(props.text, live);
   return (
     <div className="prose-answer">
-      {blocks.map((b, i) =>
+      {blocks.map((b, i) => (
         // Blocks only ever append, so position is a stable identity; finished blocks keep their
-        // key and token object, so memo skips them. The opening paragraph carries the lead.
-        i === 0 && b.type === "paragraph" ? (
-          <LeadParagraph key="lead" token={b as Tokens.Paragraph} />
-        ) : (
-          // biome-ignore lint/suspicious/noArrayIndexKey: append-only list, see above.
-          <Block key={`${i}:${b.type}`} token={b} />
-        ),
-      )}
+        // key and token object, so memo skips them.
+        // biome-ignore lint/suspicious/noArrayIndexKey: append-only list, see above.
+        <Block key={`${i}:${b.type}`} token={b} live={live} />
+      ))}
     </div>
   );
 }
@@ -43,33 +40,36 @@ function useBlocks(text: string, streaming: boolean): Token[] {
   return blocks;
 }
 
-const Block = memo(function Block({ token }: { token: Token }) {
-  return <>{renderBlock(token)}</>;
+const Block = memo(function Block({ token, live }: { token: Token; live: boolean }) {
+  return <>{renderBlock(token, live)}</>;
 });
 
-/** An answer's opening paragraph: its first sentence is the lead, set larger. */
-const LeadParagraph = memo(function LeadParagraph({ token }: { token: Tokens.Paragraph }) {
-  const split = splitLead(token.tokens);
-  if (!split) return <p>{inline(token.tokens)}</p>;
-  return (
-    <>
-      <p className="lead">{inline(split.lead)}</p>
-      {split.rest.length > 0 && <p>{inline(split.rest)}</p>}
-    </>
-  );
-});
+/**
+ * Text that is still arriving: each word is its own element, keyed by its place, so a word
+ * that has just arrived is new to the page and fades in (app.css), and the ones before it are
+ * left alone. Finished answers are plain text.
+ */
+function words(text: string, live: boolean): ReactNode {
+  if (!live) return text;
+  return (text.match(/\S+\s*|\s+/g) ?? []).map((w, i) => (
+    // biome-ignore lint/suspicious/noArrayIndexKey: a word's place is its identity; words only append.
+    <span key={i} className="w">
+      {w}
+    </span>
+  ));
+}
 
-export function renderBlock(t: Token): ReactNode {
+function renderBlock(t: Token, live: boolean): ReactNode {
   switch (t.type) {
     case "heading": {
       const h = t as Tokens.Heading;
       // Answers sit under the thread title, so their headings start at level 2.
       const level = Math.min(6, h.depth + 1);
       const Tag = `h${level}` as "h2";
-      return <Tag>{inline(h.tokens)}</Tag>;
+      return <Tag>{inline(h.tokens, live)}</Tag>;
     }
     case "paragraph":
-      return <p>{inline((t as Tokens.Paragraph).tokens)}</p>;
+      return <p>{inline((t as Tokens.Paragraph).tokens, live)}</p>;
     case "code": {
       const c = t as Tokens.Code;
       return (
@@ -87,12 +87,12 @@ export function renderBlock(t: Token): ReactNode {
       );
     }
     case "blockquote":
-      return <blockquote>{(t as Tokens.Blockquote).tokens.map(keyed)}</blockquote>;
+      return <blockquote>{keyed((t as Tokens.Blockquote).tokens, live)}</blockquote>;
     case "list": {
       const l = t as Tokens.List;
       const items = l.items.map((item, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: list items have no identity of their own.
-        <li key={i}>{item.tokens.map(keyed)}</li>
+        <li key={i}>{keyed(item.tokens, live)}</li>
       ));
       return l.ordered ? <ol start={l.start || 1}>{items}</ol> : <ul>{items}</ul>;
     }
@@ -107,7 +107,7 @@ export function renderBlock(t: Token): ReactNode {
                 {tb.header.map((c, i) => (
                   // biome-ignore lint/suspicious/noArrayIndexKey: columns are positional.
                   <th key={i} style={{ textAlign: c.align ?? undefined }}>
-                    {inline(c.tokens)}
+                    {inline(c.tokens, live)}
                   </th>
                 ))}
               </tr>
@@ -119,7 +119,7 @@ export function renderBlock(t: Token): ReactNode {
                   {row.map((c, i) => (
                     // biome-ignore lint/suspicious/noArrayIndexKey: columns are positional.
                     <td key={i} style={{ textAlign: c.align ?? undefined }}>
-                      {inline(c.tokens)}
+                      {inline(c.tokens, live)}
                     </td>
                   ))}
                 </tr>
@@ -137,37 +137,38 @@ export function renderBlock(t: Token): ReactNode {
       return <p>{(t as Tokens.HTML).text}</p>;
     case "text": {
       const tx = t as Tokens.Text;
-      return tx.tokens ? inline(tx.tokens) : tx.text;
+      return tx.tokens ? inline(tx.tokens, live) : words(tx.text, live);
     }
     default:
       return <p>{t.raw}</p>;
   }
 }
 
-function keyed(t: Token, i: number): ReactNode {
-  return <Fragment key={i}>{renderBlock(t)}</Fragment>;
+function keyed(tokens: Token[], live: boolean): ReactNode {
+  // biome-ignore lint/suspicious/noArrayIndexKey: blocks inside a block are positional.
+  return tokens.map((t, i) => <Fragment key={i}>{renderBlock(t, live)}</Fragment>);
 }
 
-function inline(tokens: Token[] | undefined): ReactNode {
+function inline(tokens: Token[] | undefined, live: boolean): ReactNode {
   if (!tokens) return null;
   // biome-ignore lint/suspicious/noArrayIndexKey: inline tokens have no identity and are re-rendered as a whole.
-  return tokens.map((t, i) => <Fragment key={i}>{renderInline(t)}</Fragment>);
+  return tokens.map((t, i) => <Fragment key={i}>{renderInline(t, live)}</Fragment>);
 }
 
-function renderInline(t: Token): ReactNode {
+function renderInline(t: Token, live: boolean): ReactNode {
   switch (t.type) {
     case "text": {
       const tx = t as Tokens.Text;
-      return tx.tokens ? inline(tx.tokens) : tx.text;
+      return tx.tokens ? inline(tx.tokens, live) : words(tx.text, live);
     }
     case "escape":
       return (t as Tokens.Escape).text;
     case "strong":
-      return <strong>{inline((t as Tokens.Strong).tokens)}</strong>;
+      return <strong>{inline((t as Tokens.Strong).tokens, live)}</strong>;
     case "em":
-      return <em>{inline((t as Tokens.Em).tokens)}</em>;
+      return <em>{inline((t as Tokens.Em).tokens, live)}</em>;
     case "del":
-      return <del>{inline((t as Tokens.Del).tokens)}</del>;
+      return <del>{inline((t as Tokens.Del).tokens, live)}</del>;
     case "codespan":
       return <code>{(t as Tokens.Codespan).text}</code>;
     case "br":
@@ -175,10 +176,10 @@ function renderInline(t: Token): ReactNode {
     case "link": {
       const l = t as Tokens.Link;
       const href = safeHref(l.href);
-      if (!href) return inline(l.tokens);
+      if (!href) return inline(l.tokens, live);
       return (
         <a href={href} target="_blank" rel="noopener noreferrer nofollow">
-          {inline(l.tokens)}
+          {inline(l.tokens, live)}
         </a>
       );
     }

@@ -1,25 +1,40 @@
 import { threadList } from "@prism/client";
 import { useLiveQuery } from "@prism/client/react";
 import { Link, Outlet, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useApp } from "../app-context";
+import { TrayProvider } from "../tray/context";
+import { Tray } from "../tray/tray";
 import { Icon } from "./icon";
 import { RejectionNotices } from "./rejection-notices";
 import { SyncStatus } from "./sync-status";
 import { ThreadList } from "./thread-list";
+import { ShellContext, type ShellState } from "./topbar";
 import { NARROW, useMedia } from "./use-media";
 
 const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 const MOD = MAC ? "⌘" : "Ctrl+";
 const SHIFT = MAC ? "⇧" : "Shift+";
 
-/** Sidebar, thread and nothing else. Complete with the sidebar hidden (brief §6). */
+/**
+ * The page for reading and one tray for everything else (ADR 0005). On a wide window the
+ * threads sit in a sidebar; on a phone, or with the sidebar hidden, they are in the tray.
+ */
 export function Shell() {
   const { deviceId } = useApp();
   const narrow = useMedia(NARROW);
   const [hidden, setHidden] = useState(false);
   const navigate = useNavigate();
   const threads = useLiveQuery((store) => threadList(store, deviceId), [deviceId]);
+  // Held in state, not refs: the tray is drawn inside the stage, so it mounts before the
+  // stage's own ref is set, and has to be told when the elements exist.
+  const [stage, setStage] = useState<HTMLDivElement | null>(null);
+  const [page, setPage] = useState<HTMLDivElement | null>(null);
+  const toggleSidebar = useCallback(() => setHidden((h) => !h), []);
+  const shell = useMemo<ShellState>(
+    () => ({ narrow, sidebarHidden: hidden, toggleSidebar }),
+    [narrow, hidden, toggleSidebar],
+  );
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -39,70 +54,53 @@ export function Shell() {
   const showSidebar = !narrow && !hidden;
 
   return (
-    <div className="shell" data-sidebar={showSidebar ? "shown" : "hidden"}>
-      <a href="#main" className="skip-link">
-        Skip to conversation
-      </a>
-      {showSidebar && (
-        <aside className="sidebar" aria-label="Threads and status">
-          <header className="sidebar-head">
-            <Link to="/" className="brand">
-              Prism
-            </Link>
-          </header>
-          <div className="side-top">
-            <Link
-              to="/"
-              activeOptions={{ exact: true }}
-              className="btn-quiet new-thread"
-              title={`New thread (${MOD}${SHIFT}O)`}
-              aria-keyshortcuts={MAC ? "Meta+Shift+O" : "Control+Shift+O"}
-            >
-              <Icon name="compose" />
-              <span>New thread</span>
-              {/* No aria-label: the name is the visible text, shortcut included (WCAG 2.5.3). */}
-              <kbd>{`${MOD}${SHIFT}O`}</kbd>
-            </Link>
+    <TrayProvider>
+      <div className="shell" data-sidebar={showSidebar ? "shown" : "hidden"}>
+        <ShellContext.Provider value={shell}>
+          <a href="#main" className="skip-link">
+            Skip to conversation
+          </a>
+          {showSidebar && (
+            <aside className="sidebar" aria-label="Threads and status">
+              <header className="sidebar-head">
+                <Link to="/" className="brand">
+                  <Icon name="prism" small />
+                  Prism
+                </Link>
+              </header>
+              <div className="side-top">
+                <Link
+                  to="/"
+                  activeOptions={{ exact: true }}
+                  className="new-thread"
+                  title={`New thread (${MOD}${SHIFT}O)`}
+                  aria-keyshortcuts={MAC ? "Meta+Shift+O" : "Control+Shift+O"}
+                >
+                  <Icon name="plus" small />
+                  <span>New thread</span>
+                  {/* No aria-label: the name is the visible text, shortcut included (WCAG 2.5.3). */}
+                  <kbd>{`${MOD}${SHIFT}O`}</kbd>
+                </Link>
+              </div>
+              {threads && <ThreadList threads={threads} />}
+              <div className="side-foot">
+                <SyncStatus />
+                <Link to="/settings" className="btn-quiet settings-link">
+                  Settings
+                </Link>
+              </div>
+            </aside>
+          )}
+          <div className="stage" ref={setStage}>
+            <div className="page" ref={setPage} id="main">
+              <RejectionNotices />
+              <Outlet />
+            </div>
+            {/* The tray puts itself away on a screen with nothing to ask (Settings). */}
+            <Tray stage={stage} page={page} threadsInTray={!showSidebar} threads={threads} />
           </div>
-          {threads && <ThreadList threads={threads} />}
-          <div className="side-foot">
-            <SyncStatus />
-            <Link to="/settings" className="btn-quiet settings-link">
-              Settings
-            </Link>
-          </div>
-        </aside>
-      )}
-      <div className="main" id="main">
-        <div className="topbar">
-          {!narrow && (
-            <button
-              type="button"
-              className="icon-btn"
-              aria-pressed={!hidden}
-              title={`${hidden ? "Show" : "Hide"} sidebar (${MOD}B)`}
-              onClick={() => setHidden((h) => !h)}
-            >
-              <Icon name="sidebar" />
-              <span className="sr-only">{hidden ? "Show threads" : "Hide threads"}</span>
-            </button>
-          )}
-          {(narrow || hidden) && (
-            <Link to="/" className="btn-quiet home-link">
-              <Icon name="back" />
-              <span>Home</span>
-            </Link>
-          )}
-          {(narrow || hidden) && <SyncStatus />}
-          {(narrow || hidden) && (
-            <Link to="/settings" className="btn-quiet">
-              Settings
-            </Link>
-          )}
-        </div>
-        <RejectionNotices />
-        <Outlet />
+        </ShellContext.Provider>
       </div>
-    </div>
+    </TrayProvider>
   );
 }

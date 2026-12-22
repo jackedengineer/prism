@@ -6,18 +6,18 @@
 - [x] Web and phone load Figtree, Bricolage Grotesque and Geist Mono; the old faces are gone
 
 ## Task 2: Shared tray logic
-- [ ] A pure reducer in `packages/client` says which shape the tray has after each event
-- [ ] The status pill's words ("Opus is thinking", "Writing · 35 words") come from one function
+- [x] A pure reducer in `packages/client` says which shape the tray has after each event
+- [x] The status pill's words ("Opus is thinking", "Writing · 35 words") come from one function
 
 ### Checkpoint A: both apps build and pass their tests on the new tokens
 
 ## Task 3: Web
-- [ ] Home: greeting, suggestions, the tray
-- [ ] Thread: your message as a bubble, the answer as plain text, a receipt line
-- [ ] Tray shapes: composer, status pill with Stop, answer actions, models
-- [ ] Threads sheet on narrow screens: drag, flick, tap; settings and sync state inside it
-- [ ] Wide screens: sidebar kept, tray at the foot of the column
-- [ ] Every earlier browser test still passes, changed only where the screen changed
+- [x] Home: greeting, suggestions, the tray
+- [x] Thread: your message as a bubble, the answer as plain text, a receipt line
+- [x] Tray shapes: composer, status pill with Stop, answer actions, models
+- [x] Threads sheet on narrow screens: drag, flick, tap; settings and sync state inside it
+- [x] Wide screens: sidebar kept, tray at the foot of the column
+- [x] Every earlier browser test still passes, changed only where the screen changed
 
 ## Task 4: Phone
 - [ ] The same screens and tray, drawn with Reanimated and Gesture Handler

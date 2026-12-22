@@ -1,15 +1,24 @@
 import { companiesOf, isAllowed, whatToDo } from "@prism/client";
 import { useAnswering, useWorkspace } from "@prism/client/react";
 import { type AccountInfo, PAGES, SUPPORT_EMAIL } from "@prism/protocol";
+import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useApp } from "../app-context";
 import { CompanyFacts, CompanyLinks } from "../components/company-facts";
 import { Dialog } from "../components/dialog";
+import { Icon } from "../components/icon";
+import { Topbar } from "../components/topbar";
 
 /** Settings (brief B13): who is signed in, who gets messages, help, and the way out. */
 export function SettingsScreen() {
   return (
     <main className="settings">
+      <Topbar>
+        <Link to="/" className="btn-quiet back-link">
+          <Icon name="back" small />
+          Home
+        </Link>
+      </Topbar>
       <div className="settings-column">
         <h1>Settings</h1>
         <Account />

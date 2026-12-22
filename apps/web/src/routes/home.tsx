@@ -1,11 +1,10 @@
-import { threadList } from "@prism/client";
-import { useAnswering, useLiveQuery } from "@prism/client/react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
+import { useMemo } from "react";
 import { useApp } from "../app-context";
 import { AiNote } from "../components/ai-note";
-import { Composer } from "../components/composer";
-import { ThreadList } from "../components/thread-list";
-import { NARROW, useMedia } from "../components/use-media";
+import { Icon } from "../components/icon";
+import { Topbar } from "../components/topbar";
+import { type TrayScreen, useTray, useTrayScreen } from "../tray/context";
 
 const EXAMPLES = [
   "Compare usage-based and seat pricing for a developer tool",
@@ -13,64 +12,62 @@ const EXAMPLES = [
   "Write a SQL query that finds customers who churned last quarter",
 ];
 
-/** Home (brief A1, web): the composer ready, with recent threads below it. */
+/** The greeting arrives with a little movement once a visit, not every time Home is opened. */
+let greeted = false;
+
+/**
+ * Home (brief A1): one question, and three ways to start. Everything rests on the tray, where
+ * the message box is; a suggestion drops its words into it, to send or change.
+ */
 export function HomeScreen() {
-  const { actions, deviceId } = useApp();
-  const { permittedModel } = useAnswering();
+  const { actions } = useApp();
   const navigate = useNavigate();
-  const narrow = useMedia(NARROW);
-  const threads = useLiveQuery((store) => threadList(store, deviceId), [deviceId]);
+  const { fill } = useTray();
+  const first = useMemo(() => {
+    const was = greeted;
+    greeted = true;
+    return !was;
+  }, []);
 
-  const start = async (text: string, modelId: string) => {
-    const threadId = await actions.startThread(text, modelId);
-    await navigate({ to: "/t/$threadId", params: { threadId } });
-  };
-
-  const startExample = async (text: string) => {
-    const modelId = await permittedModel();
-    if (modelId) await start(text, modelId);
-  };
+  const screen = useMemo<TrayScreen>(
+    () => ({
+      threadId: null,
+      ready: true,
+      send: async (text, modelId) => {
+        const threadId = await actions.startThread(text, modelId);
+        await navigate({ to: "/t/$threadId", params: { threadId } });
+      },
+      live: null,
+      stop: () => {},
+      answer: () => null,
+    }),
+    [actions, navigate],
+  );
+  useTrayScreen(screen);
 
   return (
-    <main className="home">
-      <h1 className="sr-only">Home</h1>
-      {/* First in reading order: the composer is the main action. Below 760 it docks at the foot. */}
-      <div className="home-composer">
-        <Composer threadId={null} answering={false} autoFocus onSend={start} />
-        <AiNote />
-      </div>
-      <div className="home-column">
-        {threads !== undefined && threads.length === 0 && (
-          <section className="home-empty">
-            <p>
-              Ask one question, get the answer from the model best suited to it, and keep your work.
-            </p>
-            <ul>
-              {EXAMPLES.map((e) => (
-                <li key={e}>
-                  <button type="button" className="example" onClick={() => void startExample(e)}>
-                    {e}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        {!narrow && threads && threads.length > 0 && (
-          <section aria-labelledby="recent" className="home-recent">
-            <h2 id="recent">Recent</h2>
-            <ul>
-              {threads.slice(0, 3).map((t) => (
-                <li key={t.id}>
-                  <Link to="/t/$threadId" params={{ threadId: t.id }} className="recent-row">
-                    {t.title}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        {narrow && threads && threads.length > 0 && <ThreadList threads={threads} />}
+    <main className="home" data-first={first || undefined}>
+      <Topbar>
+        <p className="brand-mark">
+          <Icon name="prism" small />
+          Prism
+        </p>
+      </Topbar>
+      <div className="home-scroll">
+        <div className="home-in">
+          <h1 className="greet">What do you want to figure out?</h1>
+          <ul className="sugs">
+            {EXAMPLES.map((e) => (
+              <li key={e}>
+                <button type="button" className="sug" onClick={(ev) => fill(e, ev.currentTarget)}>
+                  <span data-words="">{e}</span>
+                  <Icon name="into" small />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <AiNote />
+        </div>
       </div>
     </main>
   );

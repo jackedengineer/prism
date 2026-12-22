@@ -77,3 +77,21 @@ describe("block cache", () => {
     expect(cache.blocks("New.").map((t) => t.raw)).toEqual(["New."]);
   });
 });
+
+describe("an answer that is arriving", () => {
+  it("wraps each word, so new words can fade in", () => {
+    const out = renderToStaticMarkup(<Markdown text={"Two **bold words** here"} streaming />);
+    expect(out).toContain('<span class="w">Two </span>');
+    expect(out).toContain(
+      '<strong><span class="w">bold </span><span class="w">words</span></strong>',
+    );
+    expect(out).toContain('<span class="w">here</span>');
+  });
+
+  it("is plain text once finished, and code is never split", () => {
+    expect(html("Two words")).toBe('<div class="prose-answer"><p>Two words</p></div>');
+    const out = renderToStaticMarkup(<Markdown text={"`a b`\n\n```\nc d\n```"} streaming />);
+    expect(out).toContain("<code>a b</code>");
+    expect(out).toContain("<code>c d</code>");
+  });
+});

@@ -1,22 +1,34 @@
-/** The design's line icons (prism-design/prism.js), drawn at 24 and sized by CSS. Decorative only. */
+/** Tray's line icons (prism-design/directions/shared.js), drawn at 24 and sized by CSS. Decorative only. */
 const PATHS = {
   compose: <path d="M19.5 12.5v7h-15v-15h7M10 14l.8-3.2L18 3.5l2.5 2.5-7.3 7.2z" />,
   sidebar: <path d="M3.5 5h17v14h-17zM9.5 5v14" />,
   back: <path d="M15 4.5 7.5 12l7.5 7.5" />,
-  send: <path d="M12 19.5v-15M5.5 11 12 4.5l6.5 6.5" />,
-  stop: <rect x="6.5" y="6.5" width="11" height="11" rx="1.5" fill="currentColor" stroke="none" />,
-  copy: <path d="M8.5 8.5h11v11h-11zM15.5 8.5v-4h-11v11h4" />,
-  check: <path d="m4.5 12.5 5 5 10-11" />,
-  latest: <path d="M12 4v14M6 12.5l6 6 6-6" />,
-  down: <path d="m6 9.5 6 6 6-6" />,
+  send: <path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" />,
+  stop: <rect x="7" y="7" width="10" height="10" rx="2.5" fill="currentColor" stroke="none" />,
+  copy: (
+    <>
+      <rect x="9" y="9" width="11" height="11" rx="2.5" />
+      <path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15" />
+    </>
+  ),
+  check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
+  latest: <path d="M12 5v14M5.5 12.5 12 19l6.5-6.5" />,
+  down: <path d="m6 9 6 6 6-6" />,
   more: (
     <g fill="currentColor" stroke="none">
-      <circle cx="5" cy="12" r="1.7" />
-      <circle cx="12" cy="12" r="1.7" />
-      <circle cx="19" cy="12" r="1.7" />
+      <circle cx="5.5" cy="12" r="1.4" />
+      <circle cx="12" cy="12" r="1.4" />
+      <circle cx="18.5" cy="12" r="1.4" />
     </g>
   ),
-  flag: <path d="M5.5 20.5v-17M5.5 4.5h13l-3 4.5 3 4.5h-13" />,
+  flag: <path d="M5 21V4M5 4.5h12l-2.5 4 2.5 4H5" />,
+  retry: <path d="M4 12a8 8 0 1 0 2.6-5.9M4 4.5V9h4.5" />,
+  plus: <path d="M12 5v14M5 12h14" />,
+  close: <path d="M6 6l12 12M18 6 6 18" />,
+  threads: <path d="M4 7h16M4 12h16M4 17h10" />,
+  /** A suggestion goes into the tray. */
+  into: <path d="M17 7 7 17M7 9v8h8" />,
+  prism: <path d="M12 4.5 20.5 19h-17Z" />,
   alert: (
     <>
       <path d="M12 3.5 21.5 20h-19zM12 9.5v5" />
@@ -35,8 +47,8 @@ export function Icon(props: { name: IconName; small?: boolean }) {
       fill="none"
       stroke="currentColor"
       strokeWidth="1.75"
-      strokeLinecap="square"
-      strokeLinejoin="miter"
+      strokeLinecap="round"
+      strokeLinejoin="round"
       aria-hidden="true"
       focusable="false"
     >

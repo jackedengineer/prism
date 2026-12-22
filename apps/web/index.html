@@ -2,14 +2,17 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
     <meta name="color-scheme" content="light dark" />
     <title>Prism</title>
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   </head>
   <body>
     <!-- First frame already looks like the app (brief §9); React replaces it. -->
-    <div id="root"><div class="shell" aria-hidden="true"><aside class="sidebar"></aside><div class="main"><main class="home"><div class="home-composer"><div class="composer composer-placeholder"></div></div></main></div></div></div>
+    <div id="root"><div class="shell" aria-hidden="true"><aside class="sidebar"></aside><div class="stage"><div class="page"></div></div></div></div>
     <script src="/zod-jitless.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>

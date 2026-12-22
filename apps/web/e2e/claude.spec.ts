@@ -97,6 +97,9 @@ test("a model is chosen by keyboard, answers next, and stays chosen", async ({ p
 test("permission can be taken back, and the next message asks again", async ({ page }) => {
   await allowed(page);
   await picker(page).click();
+  // The button appears where the press that opened the list landed. A second press there
+  // within a quarter of a second is taken as a slip (tray.spec.ts), so wait as a person would.
+  await page.waitForTimeout(300);
   await page.getByRole("button", { name: "Stop sending to Anthropic" }).click();
   await send(page, "Not without asking");
   await expect(ask(page)).toBeVisible();
@@ -108,14 +111,15 @@ test("permission can be taken back, and the next message asks again", async ({ p
 test("says when it is thinking, and can be stopped", async ({ page }) => {
   await allowed(page);
   await send(page, "[think-forever]");
-  await expect(lastAnswer(page)).toContainText("Thinking");
-  // Enter in the meantime sends nothing and loses nothing.
-  await box(page).fill("Typed too soon");
-  await box(page).press("Enter");
-  await expect(box(page)).toHaveValue("Typed too soon");
+  // The tray says so, and is nothing but that and Stop until the answer ends.
+  await expect(page.locator(".tray-status")).toContainText("Opus is thinking");
+  await expect(box(page)).toBeHidden();
+  await expect(page.getByRole("button", { name: "Send", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Stop" }).click();
   await expect(page.locator(".answer-notice").last()).toContainText("You stopped this answer");
-  await expect(box(page)).toHaveValue("Typed too soon");
+  // The message box is back, with the cursor in it, as it was when the message was sent.
+  await expect(box(page)).toBeFocused();
+  await expect(box(page)).toHaveValue("");
 });
 
 test("a declined answer shows no part of itself, and the thread carries on", async ({ page }) => {
@@ -144,7 +148,12 @@ test("the list and the question fit a narrow screen", async ({ page }) => {
     return !!b && b.x >= 0 && b.y >= 0 && b.x + b.width <= 320 && b.y + b.height <= 640;
   };
   await picker(page).click();
-  expect(await inside(".pop")).toBe(true);
+  await expect(page.locator("#tray-models").getByRole("radio").first()).toBeVisible();
+  await page.waitForTimeout(600); // the tray has finished opening
+  for (const row of await page.locator("#tray-models [role=radio]").all()) {
+    const b = await row.boundingBox();
+    expect(!!b && b.x >= 0 && b.y >= 0 && b.x + b.width <= 320 && b.y + b.height <= 640).toBe(true);
+  }
   await page.keyboard.press("Escape");
   await send(page, "Narrow");
   await expect(ask(page)).toBeVisible();

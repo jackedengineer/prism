@@ -9,10 +9,10 @@ import { apiModelLabel, formatCost, modelInfo } from "@prism/models";
 import type { MessagePart } from "@prism/protocol";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { useApp } from "../app-context";
+import { coarsePointer } from "../tray/input";
 import { CopyButton } from "./copy-button";
 import { Icon } from "./icon";
 import { Markdown } from "./markdown";
-import { ReportDialog } from "./report-dialog";
 
 const textOf = partsText;
 
@@ -28,18 +28,22 @@ function useStream(runId: string, live: boolean): StreamState | null {
 }
 
 /**
- * One answer: the saved message once it exists, otherwise the live stream. Failure and stop
- * states say what happened and what to do next (brief §16).
+ * One answer: the saved message once it exists, otherwise the live stream. While it is being
+ * written the tray says so; the page only fills with words. Failure and stop states say what
+ * happened and what to do next (brief §16). What can be done with a finished answer is in the
+ * tray: a tap on the answer (on a touch screen) or its "Answer actions" button opens it.
  */
 export function Answer(props: {
   answer: ThreadAnswer;
   saved: MessagePart[] | null;
-  /** What it answers, shown when the answer is reported. */
-  question: string;
   isLatest: boolean;
   onRetry: () => void;
   /** Carry on from an answer that stopped early. */
   onContinue: () => void;
+  /** Opens this answer's actions in the tray, or puts them away. */
+  onActions: () => void;
+  /** Its actions are open. */
+  chosen: boolean;
   /** For keyboard selection (J, K, C, Esc). */
   selectId?: string;
   selected?: boolean;
@@ -58,36 +62,39 @@ export function Answer(props: {
   const asked = modelInfo(answer.modelId)?.label ?? answer.modelId;
   const servedBy = answer.usage?.servedBy;
   const model = servedBy ? apiModelLabel(servedBy) : asked;
-  const [reporting, setReporting] = useState(false);
+  const done = !working && hasText;
+  // The receipt arrives when an answer ends in front of you; one that was already there has it.
+  const [sawWriting] = useState(working);
 
   return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: a touch shortcut; the "Answer actions" button below does the same for keys and screen readers.
     <article
       className={props.selected ? "answer is-selected" : "answer"}
       aria-busy={working}
       aria-label={`Answer from ${model}`}
       data-select-id={props.selectId}
+      data-chosen={props.chosen || undefined}
+      data-live={working || undefined}
       tabIndex={props.selectId ? -1 : undefined}
+      onClick={(e) => {
+        // A tap anywhere on a finished answer opens its actions. Never with a mouse, where a
+        // click starts a selection, and never on a link, a button or selected text.
+        if (!done || !coarsePointer()) return;
+        if ((e.target as Element).closest("a, button, pre, table")) return;
+        if (!(window.getSelection()?.isCollapsed ?? true)) return;
+        props.onActions();
+      }}
     >
-      {text ? (
-        <Markdown text={text} streaming={working} />
-      ) : working ? (
-        <p className="answer-waiting">
-          {!answer.sent
-            ? "Starts when your message is sent"
-            : answer.status === "queued"
-              ? "Starting"
-              : "Thinking"}
-        </p>
-      ) : null}
+      {text ? <Markdown text={text} streaming={working} /> : null}
       <AnswerNotice
         answer={answer}
-        hasText={text.length > 0}
+        hasText={hasText}
         onRetry={props.onRetry}
         onContinue={props.onContinue}
         isLatest={props.isLatest}
       />
       {!working && (
-        <footer className="answer-footer">
+        <footer className="answer-footer" data-fresh={sawWriting || undefined}>
           <p className="receipt">
             <span>{model}</span>
             {servedBy && <span>Answered because {asked} declined</span>}
@@ -100,29 +107,23 @@ export function Answer(props: {
           {text && (
             <div className="answer-actions">
               <CopyButton text={text} />
-              {/* Only an answer the server has saved can be reported: it quotes its own copy. */}
-              {saved && (
-                <button
-                  type="button"
-                  className="copy-btn"
-                  aria-haspopup="dialog"
-                  onClick={() => setReporting(true)}
-                >
-                  <Icon name="flag" small />
-                  Report
-                </button>
-              )}
+              <button
+                type="button"
+                className="icon-btn"
+                title="Answer actions"
+                aria-expanded={props.chosen}
+                aria-controls="tray-actions"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  props.onActions();
+                }}
+              >
+                <Icon name="more" />
+                <span className="sr-only">Answer actions</span>
+              </button>
             </div>
           )}
         </footer>
-      )}
-      {reporting && (
-        <ReportDialog
-          runId={answer.runId}
-          question={props.question}
-          answer={text}
-          onClose={() => setReporting(false)}
-        />
       )}
     </article>
   );

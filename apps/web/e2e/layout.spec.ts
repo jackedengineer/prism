@@ -26,23 +26,34 @@ test("the sidebar can be hidden with its button or Ctrl/Cmd+B, and the app still
   await expect(page.locator("aside")).toBeVisible();
   await page.getByRole("button", { name: "Hide threads" }).click();
   await expect(page.locator("aside")).toBeHidden();
-  // Everything still reachable: Home, a reply, and back.
+  // Everything still reachable: a reply, and the threads and a new one through the tray.
   await expect(finished(page)).toHaveCount(0);
   await send(page, "Still replying");
-  await page.getByRole("link", { name: "Home" }).click();
+  await expect(finished(page)).toHaveCount(0, { timeout: 15_000 });
+  await page.getByRole("button", { name: "Threads", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Threads" });
+  await expect(sheet.locator(".thread-row", { hasText: "Without the sidebar" })).toBeVisible();
+  await sheet.getByRole("link", { name: "New thread" }).click();
   await expect(page).toHaveURL(/\/$/);
+  await expect(sheet).toBeHidden();
   await page.keyboard.press("ControlOrMeta+b");
   await expect(page.locator("aside")).toBeVisible();
 });
 
-test("below 760 px the thread list is its own screen", async ({ page }) => {
+test("below 760 px the thread list is in the tray", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await ready(page);
   await expect(page.locator("aside")).toBeHidden();
   await send(page, "On a narrow screen");
-  await page.getByRole("link", { name: "Home" }).click();
-  await expect(page.locator(".thread-row", { hasText: "On a narrow screen" })).toBeVisible();
-  await page.locator(".thread-row").first().click();
+  await expect(finished(page)).toHaveCount(0, { timeout: 15_000 });
+  const sheet = page.getByRole("dialog", { name: "Threads" });
+  await page.getByRole("button", { name: "Threads", exact: true }).click();
+  await expect(sheet.locator(".thread-row", { hasText: "On a narrow screen" })).toBeVisible();
+  await sheet.getByRole("link", { name: "New thread" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await page.getByRole("button", { name: "Threads", exact: true }).click();
+  await sheet.locator(".thread-row").first().click();
+  await expect(sheet).toBeHidden();
   await expect(page.locator(".user-message", { hasText: "On a narrow screen" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

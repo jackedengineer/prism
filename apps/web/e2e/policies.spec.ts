@@ -136,11 +136,14 @@ test("the deletion page says so when it can't tell whose account it is, and trie
   await expect(page.getByRole("button", { name: "Delete for good" })).toBeEnabled();
 });
 
-test("reports an answer in two taps, showing what is sent before it is", async ({ page }) => {
+test("Report is two taps from any answer, and shows what is sent before it is", async ({
+  page,
+}) => {
   await ready(page);
   await ask(page, "Tell me about tariffs");
   const answer = page.locator(".answer").last();
-  await answer.getByRole("button", { name: "Report" }).click();
+  await answer.getByRole("button", { name: "Answer actions" }).click();
+  await page.locator("#tray-actions").getByRole("button", { name: "Report" }).click();
   const why = page.getByRole("dialog", { name: "What’s wrong with this answer?" });
   await expect(why).toBeVisible();
   expect(await axe(page)).toEqual([]);

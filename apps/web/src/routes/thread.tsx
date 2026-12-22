@@ -1,12 +1,16 @@
 import {
+  isWorking,
   openEnd,
   partsText,
   type ThreadMessage,
+  type ThreadView,
+  type Turn,
   threadTitle,
   threadView,
   turns,
 } from "@prism/client";
 import { useAnswering, useLiveQuery } from "@prism/client/react";
+import { motion, space } from "@prism/tokens";
 import { Link } from "@tanstack/react-router";
 import {
   useCallback,
@@ -20,21 +24,41 @@ import {
 import { useApp } from "../app-context";
 import { AiNote } from "../components/ai-note";
 import { Answer } from "../components/answer";
-import { Composer } from "../components/composer";
 import { Icon } from "../components/icon";
 import { Markdown } from "../components/markdown";
 import { StaleWaiting } from "../components/stale-waiting";
 import { ThreadOptions } from "../components/thread-options";
+import { Topbar } from "../components/topbar";
 import { scrollBehavior } from "../components/use-media";
 import { threadKey } from "../data/keys";
 import { threadRoute } from "../router";
+import {
+  type AnswerHandle,
+  type LiveAnswer,
+  type TrayScreen,
+  useTray,
+  useTrayScreen,
+} from "../tray/context";
+import { prefersReducedMotion } from "../tray/input";
+import { springEasing } from "../tray/spring";
+
+/** Where a message you just sent comes to rest, below the bar. */
+const TOP_GAP = space.medium;
+
+/** One thing in the thread, top to bottom. A sent message becomes a turn under the same id. */
+type Row =
+  | { kind: "turn"; id: string; text: string; turn: Extract<Turn, { kind: "turn" }> }
+  | { kind: "sent"; id: string; text: string }
+  | { kind: "message"; id: string; message: ThreadMessage };
 
 export function ThreadScreen() {
   const { threadId } = threadRoute.useParams();
-  const { actions } = useApp();
+  const { actions, streams } = useApp();
   const { permittedModel } = useAnswering();
+  const tray = useTray();
   const view = useLiveQuery((store) => threadView(store, threadId), [threadId]);
   const scroller = useRef<HTMLDivElement>(null);
+  const column = useRef<HTMLDivElement>(null);
   const [atEnd, setAtEnd] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [announce, setAnnounce] = useState("");
@@ -44,10 +68,12 @@ export function ThreadScreen() {
   // within 50 ms). Reads queue behind other work, so a message never waits for one.
   const sent = useSyncExternalStore(actions.sent.subscribe, () => actions.sent.of(threadId));
   const shownIds = useMemo(() => (view ? new Set(view.path.map((m) => m.id)) : null), [view]);
-  const { unshown, answering, stopRunId } = openEnd(view, sent);
-  const headStatus = view?.thread.head_message_id
-    ? view.answers.get(view.thread.head_message_id)?.status
-    : undefined;
+  // Kept while its inputs are the same: the tray is told about this screen whenever what it
+  // hands over changes, so a new list on every render would have the two re-render each other.
+  const { unshown, answering, stopRunId } = useMemo(() => openEnd(view, sent), [view, sent]);
+  const head = view?.thread.head_message_id;
+  const headAnswer = head ? view?.answers.get(head) : undefined;
+  const headStatus = headAnswer?.status;
 
   // Seen it: clear the unread mark here and on the user's other devices (§8).
   useEffect(() => {
@@ -68,6 +94,110 @@ export function ThreadScreen() {
   useEffect(() => {
     if (shownIds) actions.sent.settle(threadId, shownIds);
   }, [shownIds, actions, threadId]);
+
+  const rows = useMemo<Row[]>(() => {
+    const out: Row[] = [];
+    for (const t of view ? turns(view) : []) {
+      if (t.kind === "message") out.push({ kind: "message", id: t.message.id, message: t.message });
+      else out.push({ kind: "turn", id: t.message.id, text: firstText(t.message) ?? "", turn: t });
+    }
+    for (const m of unshown) out.push({ kind: "sent", id: m.messageId, text: m.text });
+    return out;
+  }, [view, unshown]);
+
+  // ---- What the tray needs from this thread ----
+  const working = headAnswer && isWorking(headAnswer.status) ? headAnswer : undefined;
+  const liveModel = working?.modelId;
+  const liveSent = working?.sent ?? false;
+  const liveStatus = working?.status ?? null;
+  const live = useMemo<LiveAnswer | null>(
+    () =>
+      answering
+        ? { runId: stopRunId, modelId: liveModel, sent: liveSent, status: liveStatus }
+        : null,
+    [answering, stopRunId, liveModel, liveSent, liveStatus],
+  );
+
+  const answerFor = useCallback(
+    (runId: string): AnswerHandle | null => {
+      for (const row of rows) {
+        if (row.kind !== "turn" || row.turn.answer?.runId !== runId) continue;
+        const { answer, saved, message, isLatest } = row.turn;
+        const savedText = saved ? partsText(saved) : null;
+        const text =
+          savedText ?? (answer.status === "blocked" ? "" : streams.get(runId).current.text);
+        const handle: AnswerHandle = { text, question: row.text, canReport: !!savedText };
+        if (isLatest && view) {
+          handle.retry = (modelId) => actions.retry(view.thread.id, message.id, modelId);
+        }
+        return handle;
+      }
+      return null;
+    },
+    [rows, view, actions, streams],
+  );
+
+  // The newest message sent from here gets room under it, so it can rest at the top of the
+  // page and the answer can grow into the space below, with nothing moving again.
+  const newest = unshown.at(-1);
+  const [room, setRoom] = useState<{ thread: string; id: string | null }>({
+    thread: threadId,
+    id: newest?.messageId ?? null,
+  });
+  if (room.thread !== threadId) setRoom({ thread: threadId, id: newest?.messageId ?? null });
+  else if (newest && newest.messageId !== room.id)
+    setRoom({ thread: threadId, id: newest.messageId });
+
+  const { flights } = tray;
+  const placed = useRef<string | null>(null);
+  // The one scroll Prism makes: your new message moves near the top (brief A2). It is placed
+  // at once and everything above slides into place with it, as one movement with the words
+  // leaving the tray; nothing scrolls afterwards.
+  useLayoutEffect(() => {
+    if (!newest || placed.current === newest.messageId) return;
+    placed.current = newest.messageId;
+    const box = scroller.current;
+    const col = column.current;
+    const turn = box?.querySelector<HTMLElement>(`[data-message-id="${newest.messageId}"]`);
+    if (!box || !col || !turn) return;
+    const before = box.scrollTop;
+    const top = turn.getBoundingClientRect().top - box.getBoundingClientRect().top + before;
+    box.scrollTop = Math.max(0, top - TOP_GAP);
+    const moved = box.scrollTop - before;
+    // Measured before the column moves: the words fly to where the bubble comes to rest.
+    const bubble = turn.querySelector<HTMLElement>(".bubble");
+    if (bubble) flights.land(bubble, newest.text);
+    if (moved > 0 && !prefersReducedMotion()) {
+      const { duration, bounce } = motion.spring.send;
+      const { easing, ms } = springEasing(duration, bounce);
+      col.animate(
+        [
+          { transform: `translateY(${Math.min(moved, box.clientHeight)}px)` },
+          { transform: "translateY(0)" },
+        ],
+        { duration: ms, easing },
+      );
+    }
+  }, [newest, flights]);
+
+  const send = useCallback(
+    async (text: string, modelId: string) => {
+      // The composer only sends when the thread has been read; if it hasn't, it keeps the text.
+      if (!view) throw new Error("thread not read yet");
+      await actions.reply(view, text, modelId);
+    },
+    [view, actions],
+  );
+  const stop = useCallback(() => {
+    if (stopRunId) void actions.stop(stopRunId);
+  }, [stopRunId, actions]);
+  const ready = !!view;
+  const screen = useMemo<TrayScreen>(
+    () => ({ threadId, ready, send, live, stop, answer: answerFor }),
+    [threadId, ready, send, live, stop, answerFor],
+  );
+  // A thread that doesn't exist has nothing to reply to.
+  useTrayScreen(view === null ? null : screen);
 
   // Selectable messages in reading order: each question and each answer.
   const items = useMemo(() => (view ? selectable(view) : []), [view]);
@@ -128,10 +258,27 @@ export function ThreadScreen() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset only when the thread changes.
   useEffect(() => setSelectedId(null), [threadId]);
 
+  // Whether the end of what has been written is in view. Measured from the words themselves,
+  // not the scroll height: the newest message keeps empty room under it for its answer.
   const onScroll = useCallback(() => {
-    const el = scroller.current;
-    if (el) setAtEnd(el.scrollHeight - el.scrollTop - el.clientHeight < 48);
+    const box = scroller.current;
+    const col = column.current;
+    if (!box || !col) return;
+    const last = col.lastElementChild;
+    const end = (last?.matches(".turn") ? last.lastElementChild : last) ?? col;
+    const floor =
+      box.getBoundingClientRect().bottom - Number.parseFloat(getComputedStyle(col).paddingBottom);
+    setAtEnd(end.getBoundingClientRect().bottom - floor < 48);
   }, []);
+  // An answer growing past the fold counts too, though nothing scrolled.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the column exists once the thread is read.
+  useEffect(() => {
+    const col = column.current;
+    if (!col) return;
+    const watch = new ResizeObserver(onScroll);
+    watch.observe(col);
+    return () => watch.disconnect();
+  }, [onScroll, view === undefined]);
 
   if (view === undefined && unshown.length === 0)
     return <main className="thread" aria-busy="true" />;
@@ -147,67 +294,79 @@ export function ThreadScreen() {
   }
 
   const title = threadTitle(view, unshown);
+  const chosen = tray.state.selected;
+  const lastRow = rows.at(-1);
+  const settled = !answering && lastRow?.kind !== "sent";
 
   return (
     <main className="thread">
+      <Topbar className="thread-top">
+        <h1 className="thread-heading">{title}</h1>
+        {view && <ThreadOptions view={view} title={title} />}
+      </Topbar>
       <div className="thread-scroll" ref={scroller} onScroll={onScroll}>
-        <div className="thread-column">
-          <header className="thread-top">
-            <h1 className="thread-heading">{title}</h1>
-            {view && <ThreadOptions view={view} title={title} />}
-          </header>
-          {view &&
-            turns(view).map((t) => {
-              const m = t.message;
-              if (t.kind === "message") {
-                return (
-                  <article
-                    key={m.id}
-                    className={selectedId === m.id ? "answer is-selected" : "answer"}
-                    data-select-id={m.id}
-                    tabIndex={-1}
-                  >
-                    <Markdown text={firstText(m) ?? ""} />
-                  </article>
-                );
-              }
-              const { answer } = t;
+        <div className="thread-column" ref={column} data-focus={chosen !== null || undefined}>
+          {rows.map((row) => {
+            if (row.kind === "message") {
+              const m = row.message;
               return (
-                <section key={m.id} className="turn" data-message-id={m.id}>
-                  <UserMessage message={m} selected={selectedId === m.id} />
-                  <StaleWaiting threadId={view.thread.id} message={m} />
-                  {answer && (
-                    <Answer
-                      answer={answer}
-                      selectId={answerSelectId(answer.runId)}
-                      selected={selectedId === answerSelectId(answer.runId)}
-                      saved={t.saved}
-                      question={firstText(m) ?? ""}
-                      isLatest={t.isLatest}
-                      onRetry={async () => {
-                        const modelId = await permittedModel();
-                        if (modelId) await actions.retry(view.thread.id, m.id, modelId);
-                      }}
-                      onContinue={async () => {
-                        if (await permittedModel(answer.modelId))
-                          await actions.continueAnswer(view.thread.id, answer);
-                      }}
-                    />
-                  )}
-                </section>
+                <article
+                  key={row.id}
+                  className={selectedId === m.id ? "answer is-selected" : "answer"}
+                  data-select-id={m.id}
+                  tabIndex={-1}
+                >
+                  <Markdown text={firstText(m) ?? ""} />
+                </article>
               );
-            })}
-          {unshown.map((m) => (
-            <section key={m.messageId} className="turn">
-              <JustSent messageId={m.messageId} text={m.text} />
-            </section>
-          ))}
+            }
+            const turn = row.kind === "turn" ? row.turn : undefined;
+            const answer = turn?.answer;
+            return (
+              <section
+                key={row.id}
+                className="turn"
+                data-message-id={row.id}
+                data-room={room.id === row.id || undefined}
+                data-chosen={(answer && chosen === answer.runId) || undefined}
+              >
+                <UserMessage
+                  id={row.id}
+                  text={row.text}
+                  waiting={turn?.message.waiting ?? false}
+                  selected={selectedId === row.id}
+                />
+                {turn && view && <StaleWaiting threadId={view.thread.id} message={turn.message} />}
+                {turn && answer && view && (
+                  <Answer
+                    answer={answer}
+                    selectId={answerSelectId(answer.runId)}
+                    selected={selectedId === answerSelectId(answer.runId)}
+                    chosen={chosen === answer.runId}
+                    onActions={() => tray.dispatch({ type: "select", runId: answer.runId })}
+                    saved={turn.saved}
+                    isLatest={turn.isLatest}
+                    onRetry={async () => {
+                      const modelId = await permittedModel();
+                      if (modelId) await actions.retry(view.thread.id, row.id, modelId);
+                    }}
+                    onContinue={async () => {
+                      if (await permittedModel(answer.modelId))
+                        await actions.continueAnswer(view.thread.id, answer);
+                    }}
+                  />
+                )}
+              </section>
+            );
+          })}
+          {settled && <AiNote />}
         </div>
       </div>
       {!atEnd && (
         <button
           type="button"
           className="jump-latest"
+          title="Jump to latest"
           onClick={() =>
             scroller.current?.scrollTo({
               top: scroller.current.scrollHeight,
@@ -215,27 +374,10 @@ export function ThreadScreen() {
             })
           }
         >
-          <Icon name="latest" small />
-          Jump to latest
+          <Icon name="latest" />
+          <span className="sr-only">Jump to latest</span>
         </button>
       )}
-      <div className="thread-composer">
-        <Composer
-          threadId={threadId}
-          answering={answering}
-          onStop={() => stopRunId && void actions.stop(stopRunId)}
-          onSend={async (text, modelId) => {
-            if (!view) return;
-            await actions.reply(view, text, modelId);
-            // The one scroll Prism makes: your new message moves near the top (brief A2).
-            requestAnimationFrame(() => {
-              const el = scroller.current?.querySelector(".turn:last-of-type");
-              el?.scrollIntoView({ block: "start", behavior: scrollBehavior() });
-            });
-          }}
-        />
-        <AiNote />
-      </div>
       {last && (
         <span className="sr-only" aria-live="polite">
           {announce}
@@ -248,7 +390,7 @@ export function ThreadScreen() {
 const answerSelectId = (runId: string) => `a:${runId}`;
 
 /** Questions and answers in reading order, with the text C copies (answers: saved text). */
-function selectable(view: NonNullable<Awaited<ReturnType<typeof threadView>>>) {
+function selectable(view: ThreadView) {
   const out: { id: string; text: string }[] = [];
   view.path.forEach((m, i) => {
     if (m.role === "user") {
@@ -268,31 +410,23 @@ function selectable(view: NonNullable<Awaited<ReturnType<typeof threadView>>>) {
   return out;
 }
 
-/** A message this tab just sent, drawn before the thread's read shows it. */
-function JustSent(props: { messageId: string; text: string }) {
+/**
+ * Your message, as a bubble. The same element shows it from the moment it is sent, through
+ * the thread's read catching up, so the words that flew here from the tray never blink.
+ */
+function UserMessage(props: { id: string; text: string; waiting: boolean; selected: boolean }) {
   const { timings } = useApp();
-  useLayoutEffect(() => timings.shown(props.messageId), [timings, props.messageId]);
-  return (
-    <div className="user-message">
-      <h2 className="sr-only">You asked</h2>
-      <p className="whitespace-pre-wrap">{props.text}</p>
-    </div>
-  );
-}
-
-function UserMessage(props: { message: ThreadMessage; selected: boolean }) {
-  const { timings } = useApp();
-  useLayoutEffect(() => timings.shown(props.message.id), [timings, props.message.id]);
+  useLayoutEffect(() => timings.shown(props.id), [timings, props.id]);
   return (
     <div
       className={props.selected ? "user-message is-selected" : "user-message"}
-      data-waiting={props.message.waiting || undefined}
-      data-select-id={props.message.id}
+      data-waiting={props.waiting || undefined}
+      data-select-id={props.id}
       tabIndex={-1}
     >
       <h2 className="sr-only">You asked</h2>
-      <p className="whitespace-pre-wrap">{firstText(props.message)}</p>
-      {props.message.waiting && <span className="message-waiting">Waiting to send</span>}
+      <p className="bubble">{props.text}</p>
+      {props.waiting && <span className="message-waiting">Waiting to send</span>}
     </div>
   );
 }
