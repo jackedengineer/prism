@@ -25,9 +25,9 @@
 ### Checkpoint B: web and phone tested end to end
 
 ## Task 5: Production
-- [ ] One deploy workflow for staging and production; production in its own database
+- [x] One deploy workflow for staging and production; production in its own database
 - [x] Production app builds: an APK for the owner's phone, a bundle for Google Play
-- [ ] Privacy and deletion pages checked by the smoke test
+- [x] Privacy and deletion pages checked by the smoke test
 
 ## Task 6: Google Play
 - [x] Data safety, content rating and other declarations written down, matching the code

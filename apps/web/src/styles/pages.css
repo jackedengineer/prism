@@ -115,7 +115,28 @@ html {
   gap: var(--space-small);
 }
 .page .google-button {
+  position: relative;
   min-height: 44px;
+}
+/* What Google drew isn't a button yet: keep its place and hide it (sign-in.tsx). */
+.page .google-button[data-waiting] {
+  height: 44px;
+  overflow: clip;
+}
+.page .google-button[data-waiting="late"] {
+  min-height: 0;
+  height: 0;
+}
+.page .google-button[data-waiting] > div {
+  visibility: hidden;
+}
+.page .google-button > p {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--text-soft);
 }
 .page .btn {
   min-height: 44px;

@@ -1,5 +1,7 @@
 # Response headers for the web app, applied by Cloudflare static assets when deployed and by
 # `vite preview` locally (vite.config.ts), so the browser tests run under the same policy.
+# no-transform keeps Cloudflare from adding its own scripts, such as Web Analytics, to our pages:
+# the privacy policy says there is no tracking.
 /*
   Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; img-src 'self' data:; font-src 'self'; connect-src 'self' https://accounts.google.com/gsi/ https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://*.ingest.de.sentry.io; frame-src https://accounts.google.com/gsi/; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
   Strict-Transport-Security: max-age=31536000; includeSubDomains
@@ -7,6 +9,9 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Cross-Origin-Opener-Policy: same-origin-allow-popups
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
 
+# The page rule above is dropped first: Cloudflare would join the two values.
 /assets/*
+  ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable

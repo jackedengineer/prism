@@ -3,8 +3,11 @@ import { PAGES } from "@prism/protocol";
 import { useEffect, useRef, useState } from "react";
 import type { Account, SessionManager } from "../data/session";
 
-const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 const DEV_SIGN_IN = import.meta.env.VITE_DEV_SIGN_IN === "1";
+// The browser tests set their own, in development builds only.
+const GOOGLE_CLIENT_ID =
+  import.meta.env.VITE_GOOGLE_CLIENT_ID ||
+  (DEV_SIGN_IN ? (window as { prismTestGoogleClient?: string }).prismTestGoogleClient : undefined);
 const GSI_SCRIPT = "https://accounts.google.com/gsi/client";
 
 /**
@@ -75,7 +78,6 @@ export function SignInWays(props: { sessions: SessionManager; onSignedIn: (a: Ac
             clientId={GOOGLE_CLIENT_ID}
             sessions={sessions}
             onCredential={(c) => void finish(() => sessions.signInWithGoogle(c))}
-            onError={() => setError("Google sign-in couldn't load. Try again in a moment.")}
           />
         )}
         {DEV_SIGN_IN && (
@@ -114,17 +116,41 @@ declare global {
   }
 }
 
+/** Taller than any Google button. Its unstyled placeholder is as tall as the page is wide. */
+const TALLEST_BUTTON = 80;
+const GOOGLE_LIMIT_MS = 10_000;
+
+/**
+ * Google first draws a placeholder with inline styles, which our Content Security Policy
+ * blocks, so it shows as one giant logo. It then swaps in the real button, or never does, for
+ * example when this address isn't on the client's list. It tells us neither. So the space is
+ * kept, and what Google drew is shown once it has the size of a button.
+ */
 function GoogleButton(props: {
   clientId: string;
   sessions: SessionManager;
   onCredential: (credential: string) => void;
-  onError: () => void;
 }) {
   const el = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
+  const [late, setLate] = useState(false);
   const { clientId, sessions } = props;
   // Callbacks change each render; the button is drawn once.
   const latest = useRef(props);
   latest.current = props;
+  useEffect(() => {
+    if (!el.current) return;
+    const sized = new ResizeObserver(([entry]) => {
+      const height = entry?.contentRect.height ?? 0;
+      setReady(height > 0 && height <= TALLEST_BUTTON);
+    });
+    sized.observe(el.current);
+    const timer = setTimeout(() => setLate(true), GOOGLE_LIMIT_MS);
+    return () => {
+      sized.disconnect();
+      clearTimeout(timer);
+    };
+  }, []);
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -152,14 +178,26 @@ function GoogleButton(props: {
           width: Math.min(400, el.current.clientWidth || 320),
         });
       } catch {
-        if (!cancelled) latest.current.onError();
+        if (!cancelled) setLate(true);
       }
     })();
     return () => {
       cancelled = true;
     };
   }, [clientId, sessions]);
-  return <div ref={el} className="google-button" />;
+  return (
+    <>
+      {late && !ready && (
+        <p className="inline-error" role="alert">
+          Google sign-in didn’t load. Check your connection, then reload this page.
+        </p>
+      )}
+      <div className="google-button" data-waiting={ready ? undefined : late ? "late" : ""}>
+        {!ready && !late && <p role="status">Loading Google sign-in…</p>}
+        <div ref={el} />
+      </div>
+    </>
+  );
 }
 
 let loading: Promise<void> | null = null;

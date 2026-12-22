@@ -37,6 +37,15 @@ if [ "$code" = "200" ]; then pass "deep links load the app"; else fail "deep lin
 if grep -q "<div id=\"root\"" <<<"$(curl -s "$base/.vite/manifest.json")"; then pass "build manifest is not public"
 else fail "build manifest is public"; fi
 
+# As a browser asks: Cloudflare adds its analytics script only to those.
+added=$(curl -s -H 'Accept: text/html' -A 'Mozilla/5.0 Chrome/140' "$base/" "$base/privacy" |
+  grep -oE '<script[^>]*src="(https?:)?//[^"]*' | grep -oE '//[^/"]*' | sort -u | tr '\n' ' ')
+if [ -z "$added" ]; then pass "pages carry no scripts but ours"
+else fail "a script was added to our pages: $added"; fi
+hashed=$(grep -oE '/assets/[^"]*\.js' "$tmp/index.html" | head -1)
+if curl -s -o /dev/null -D - "$base$hashed" | tr -d '\r' | grep -qix 'cache-control: public, max-age=31536000, immutable'
+then pass "hashed files are kept for a year"; else fail "hashed files have the wrong Cache-Control"; fi
+
 # Google Play and the App Store open these without the app, and without signing in. Just after a
 # deploy, some of Cloudflare's servers still answer with the version before.
 shows() { # <path> <what its heading says>

@@ -198,6 +198,8 @@ Run **Actions → Verify settings** after changing any of them; it checks each o
 
 Automatic after CI passes on `main`; by hand with **Actions → Deploy staging → Run workflow** (any branch). Order: Hyperdrive config, database migrations, API, runner, web, smoke test (`scripts/smoke.sh <host>`, which you can also run yourself), then releases, source maps and the deploy go to Sentry. A Sentry failure only warns: the deploy is already live. One deploy runs at a time; a re-run is safe.
 
+**"Google sign-in didn't load" on a new address.** Add `https://<host>` to the web client's Authorized JavaScript origins (Google Cloud → APIs & Services → Credentials). Google says why in the browser console, and can take a few minutes to notice the change.
+
 Migrations must be additive (add tables and columns; drop them only in a later release, after no deployed version uses them), because the old version keeps serving while the new one deploys, and a rollback does not undo a migration.
 
 ### Roll back
