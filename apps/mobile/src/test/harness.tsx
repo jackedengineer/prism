@@ -115,6 +115,22 @@ export async function answer(
   await services.actions.saveDraft("0190f0f0-0000-7000-8000-00000000beef", `${seq}`);
 }
 
+/** Does what the server would when the thread is deleted on another device. */
+export async function deleteElsewhere(services: Services, threadId: string): Promise<void> {
+  const { store } = services.app.workspace;
+  const { lastSeq } = await store.position();
+  const from = {
+    opId: "0190f0f0-0000-7000-8000-0000000000f1",
+    deviceId: "0190f0f0-0000-7000-8000-0000000000d2",
+    at: Date.now(),
+  };
+  await store.applyConfirmed([
+    { ...from, seq: lastSeq + 1, op: { ...from, type: "thread.delete", threadId } },
+  ]);
+  // The screens read again on the next change this device makes.
+  await services.actions.saveDraft("0190f0f0-0000-7000-8000-00000000beef", `${lastSeq + 1}`);
+}
+
 const metrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
   insets: { top: 0, left: 0, right: 0, bottom: 0 },

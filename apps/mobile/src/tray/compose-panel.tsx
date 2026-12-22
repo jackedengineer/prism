@@ -31,6 +31,11 @@ const LINES = 5;
 export interface ComposePanelProps {
   /** null for a new thread. */
   threadId: string | null;
+  /**
+   * What can be written here. "gone": the thread no longer exists, so there is no message
+   * box, nothing can be sent and nothing is saved for it; the threads button is the way out.
+   */
+  reply: "ready" | "gone";
   /** Called with a model the person has allowed. */
   onSend: (text: string, modelId: string) => Promise<void>;
   onThreads: (e: GestureResponderEvent) => void;
@@ -58,14 +63,26 @@ export function ComposePanel(props: ComposePanelProps) {
   const { permittedModel, options } = useAnswering();
   const { color, text: type } = useTheme();
   const { threadId } = props;
+  const [sending, setSending] = useState(false);
+  const [focused, setFocused] = useState(false);
   // The shared hook keeps each thread's text, saves it a second after typing stops and when
   // the thread under the box changes. It does not save when the box itself is taken off
   // screen, so what it has not saved yet is tracked here and saved then, and only then: a
   // second save of old text could wipe a draft that arrived in between.
   const waiting = useRef<{ threadId: string | null; text: string } | null>(null);
+  // Threads seen to be gone. Text typed a moment before one went is still waiting to be
+  // saved, here or in the hook, and must not be saved for a thread that isn't there.
+  const dead = useRef(new Set<string>());
+  const gone = props.reply === "gone";
+  useEffect(() => {
+    if (!gone || threadId === null) return;
+    dead.current.add(threadId);
+    setFocused(false);
+  }, [gone, threadId]);
   const save = useCallback(
     (id: string | null, text: string) => {
       if (waiting.current?.threadId === id) waiting.current = null;
+      if (id !== null && dead.current.has(id)) return Promise.resolve();
       return actions.saveDraft(id, text);
     },
     [actions],
@@ -86,8 +103,6 @@ export function ComposePanel(props: ComposePanelProps) {
   useEffect(() => {
     under.current = threadId;
   }, [threadId]);
-  const [sending, setSending] = useState(false);
-  const [focused, setFocused] = useState(false);
   const input = useRef<TextInputInstance>(null);
   const startTyping = () => input.current?.focus();
   const body = type("body");
@@ -97,8 +112,8 @@ export function ComposePanel(props: ComposePanelProps) {
   const [row, setRow] = useState<number>(ROW);
   const boxHeight = Math.max(line, Math.min(content, line * LINES));
   const scrolls = content > line * LINES + 1;
-  const open = focused || draft.text.length > 0;
-  const canSend = draft.text.trim().length > 0 && !sending;
+  const open = !gone && (focused || draft.text.length > 0);
+  const canSend = !gone && draft.text.trim().length > 0 && !sending;
 
   const { onScrolls } = props;
   useEffect(() => onScrolls(scrolls), [scrolls, onScrolls]);
@@ -162,33 +177,35 @@ export function ComposePanel(props: ComposePanelProps) {
   const label = threadId ? "Reply" : "Ask anything";
   return (
     <View style={{ paddingTop: open ? TOP + boxHeight + GAP : 0 }}>
-      <Animated.View
-        pointerEvents={focused ? "auto" : "none"}
-        style={[styles.box, { bottom: row + GAP }, boxStyle]}
-      >
-        <TextInput
-          ref={input}
-          accessibilityLabel={label}
-          placeholder={label}
-          placeholderTextColor={color.traySoft}
-          selectionColor={color.accent}
-          cursorColor={color.accent}
-          value={draft.text}
-          onChangeText={typed}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          onContentSizeChange={(e) => setContent(e.nativeEvent.contentSize.height)}
-          multiline
-          scrollEnabled={scrolls}
-          allowFontScaling={false}
-          textAlignVertical="top"
-          style={[
-            styles.input,
-            { color: color.onTray, height: boxHeight },
-            { fontFamily: body.fontFamily, fontSize: body.fontSize, lineHeight: line },
-          ]}
-        />
-      </Animated.View>
+      {!gone && (
+        <Animated.View
+          pointerEvents={focused ? "auto" : "none"}
+          style={[styles.box, { bottom: row + GAP }, boxStyle]}
+        >
+          <TextInput
+            ref={input}
+            accessibilityLabel={label}
+            placeholder={label}
+            placeholderTextColor={color.traySoft}
+            selectionColor={color.accent}
+            cursorColor={color.accent}
+            value={draft.text}
+            onChangeText={typed}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            onContentSizeChange={(e) => setContent(e.nativeEvent.contentSize.height)}
+            multiline
+            scrollEnabled={scrolls}
+            allowFontScaling={false}
+            textAlignVertical="top"
+            style={[
+              styles.input,
+              { color: color.onTray, height: boxHeight },
+              { fontFamily: body.fontFamily, fontSize: body.fontSize, lineHeight: line },
+            ]}
+          />
+        </Animated.View>
+      )}
       {open && !focused && (
         // Over a draft that is not being typed in.
         <Pressable
@@ -213,17 +230,21 @@ export function ComposePanel(props: ComposePanelProps) {
         >
           <Icon name="threads" color={color.onTray} />
         </Press>
-        {/* Where the empty box rests, and the free part of the row once it has moved up. */}
-        <Pressable
-          testID="message-box-rest"
-          accessible={false}
-          importantForAccessibility="no"
-          onPress={startTyping}
-          style={styles.rest}
-        />
+        {gone ? (
+          <View pointerEvents="none" style={styles.rest} />
+        ) : (
+          // Where the empty box rests, and the free part of the row once it has moved up.
+          <Pressable
+            testID="message-box-rest"
+            accessible={false}
+            importantForAccessibility="no"
+            onPress={startTyping}
+            style={styles.rest}
+          />
+        )}
         <Press
           accessibilityLabel={`Model: ${none ? "No model available" : (chosen?.label ?? "")}`}
-          disabled={models.length === 0}
+          disabled={gone || models.length === 0}
           onPress={props.onModels}
           hitSlop={{ top: 6, bottom: 6 }}
           style={[styles.chip, { backgroundColor: color.trayRaised }]}

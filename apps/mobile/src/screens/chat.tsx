@@ -125,7 +125,11 @@ export function Chat(props: { initialThreadId?: string | null }) {
   const sent = useSyncExternalStore(actions.sent.subscribe, () =>
     threadId ? actions.sent.of(threadId) : NONE,
   );
-  const { unshown, answering, stopRunId } = openEnd(view, sent);
+  /** The thread on screen no longer exists: it was deleted on another device, or never was. */
+  const gone = threadId !== null && view === null;
+  const end = openEnd(view, sent);
+  const { unshown, stopRunId } = end;
+  const answering = end.answering && !gone;
   const head = view?.thread.head_message_id;
   const headAnswer = head ? view?.answers.get(head) : undefined;
 
@@ -153,13 +157,20 @@ export function Chat(props: { initialThreadId?: string | null }) {
     landOn(to, leftActions ? picked?.refocus : undefined);
   };
 
-  /** One step of the tray. Says whether anything changed. */
-  const act = (event: TrayEvent): boolean => {
+  /** One step of the tray, as the app takes it itself: nothing is felt, and nobody is moved. */
+  const move = (event: TrayEvent): { was: TrayState; next: TrayState } => {
     const was = trayNow.current;
     const next = trayReducer(was, event);
+    if (next !== was) {
+      trayNow.current = next;
+      setTray(next);
+    }
+    return { was, next };
+  };
+  /** One step of the tray. Says whether anything changed. */
+  const act = (event: TrayEvent): boolean => {
+    const { was, next } = move(event);
     if (next === was) return false;
-    trayNow.current = next;
-    setTray(next);
     if (BY_HAND.has(event.type)) {
       tap();
       land(was, next);
@@ -182,11 +193,17 @@ export function Chat(props: { initialThreadId?: string | null }) {
   };
   const failed = (event: string) => (err: unknown) => app.log.error(event, { err });
 
+  const moved = useEffectEvent(move);
   useEffect(() => {
-    const next = trayReducer(trayNow.current, { type: "answering", on: answering });
-    trayNow.current = next;
-    setTray(next);
+    moved({ type: "answering", on: answering });
   }, [answering]);
+  // Nothing the tray had open applies to a thread that is gone. The threads sheet is not
+  // about this thread, so it is left as it is (nothing can be open under it).
+  useEffect(() => {
+    if (!gone) return;
+    setPicked(null);
+    if (!trayNow.current.sheet) moved({ type: "left" });
+  }, [gone]);
 
   /** Puts another thread, or Home, on the page. */
   const go = (id: string | null) => {
@@ -364,6 +381,7 @@ export function Chat(props: { initialThreadId?: string | null }) {
           compose: (
             <ComposePanel
               threadId={threadId}
+              reply={gone ? "gone" : "ready"}
               landRef={landAt("compose")}
               onSend={send}
               onThreads={openThreads}
@@ -406,11 +424,9 @@ export function Chat(props: { initialThreadId?: string | null }) {
                 const s = trayNow.current;
                 // Still this answer's actions: close them. Anything else is left as it is.
                 if (s.panel === "actions" && s.selected === picked?.runId) {
-                  const next = trayReducer(s, { type: "close" });
-                  trayNow.current = next;
-                  setTray(next);
                   // No tap in the hand: the copy gave one. But what a screen reader was on is gone.
-                  land(s, next);
+                  const { was, next } = move({ type: "close" });
+                  land(was, next);
                 }
               }}
               onRetry={(e) => {
