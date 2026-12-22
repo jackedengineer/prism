@@ -13,11 +13,11 @@ Verify: `pnpm check`, `pnpm test`, web browser tests unchanged.
 Verify: Worker tests for every refusal (wrong verifier, reuse, expiry, address not allowed); browser test of the page.
 
 ## Task 3: `apps/mobile` scaffold
-- [ ] Expo SDK 58, Router, strict TypeScript, Biome, Jest (jest-expo)
-- [ ] In `pnpm check` and `pnpm test`; CI runs expo-doctor
+- [x] Expo SDK 58, Router, strict TypeScript, Biome, Jest (jest-expo)
+- [x] In `pnpm check` and `pnpm test`; CI runs expo-doctor and bundles both platforms
 Verify: CI green.
 
-### Checkpoint A
+### Checkpoint A: done. Web unchanged and green; handoff tested end to end and reviewed for security; the app type-checks, tests and bundles in CI.
 
 ## Task 4: Native database
 - [ ] expo-sqlite `SqlDb`, one file per account, wiped on sign-out, out of backups
@@ -46,6 +46,8 @@ Verify: CI green.
 ### Checkpoint C: the owner runs it on both phones against staging.
 
 ## Carried over
+- [ ] Before launch: phone sign-in returns through verified App Links and Universal Links (https), not the prism:// scheme another app could claim (security review)
+- [ ] Staging: add our Expo project's update prefix to APP_REDIRECTS once the project has an id (task 10)
 - [ ] Smoke test a signed-in socket on staging (needs a test account)
 - [ ] Sign-out with changes not yet sent: say how many and ask first
 - [ ] After a restore, send devices' changes newer than the restore point back to the server (review finding 7)
