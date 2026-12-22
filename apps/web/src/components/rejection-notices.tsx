@@ -1,5 +1,5 @@
-import { useRejections } from "../data/react";
-import { describeRejection } from "../data/rejections";
+import { describeRejection } from "@prism/client";
+import { useRejections } from "@prism/client/react";
 import { CopyButton } from "./copy-button";
 import { Icon } from "./icon";
 

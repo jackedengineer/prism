@@ -1,0 +1,30 @@
+{
+  "name": "@prism/client",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The client core shared by the web and phone apps: workspace reads, actions, streams, timings. No browser or native APIs.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./react": "./src/react.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@prism/models": "workspace:*",
+    "@prism/observability": "workspace:*",
+    "@prism/protocol": "workspace:*",
+    "@prism/sync": "workspace:*",
+    "uuidv7": "1.2.1"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@prism/testing": "workspace:*",
+    "@types/react": "^19.3.4",
+    "react": "19.3.1"
+  }
+}

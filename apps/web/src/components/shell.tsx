@@ -1,8 +1,8 @@
+import { threadList } from "@prism/client";
+import { useLiveQuery } from "@prism/client/react";
 import { Link, Outlet, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useApp } from "../app-context";
-import { threadList } from "../data/queries";
-import { useLiveQuery } from "../data/react";
 import { Icon } from "./icon";
 import { RejectionNotices } from "./rejection-notices";
 import { SyncStatus } from "./sync-status";

@@ -1,6 +1,6 @@
+import type { TabSyncStatus } from "@prism/client";
+import { useSyncStatus, useWorkspace } from "@prism/client/react";
 import { useEffect, useState } from "react";
-import { useSyncStatus, useWorkspace } from "../data/react";
-import type { TabSyncStatus } from "../data/workspace";
 
 const QUIET_MS = 2_000;
 

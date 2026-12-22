@@ -1,9 +1,8 @@
+import type { StreamState, ThreadAnswer } from "@prism/client";
 import { formatCost, modelInfo } from "@prism/models";
 import type { MessagePart } from "@prism/protocol";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { useApp } from "../app-context";
-import type { ThreadAnswer } from "../data/queries";
-import type { StreamState } from "../data/stream";
 import { CopyButton } from "./copy-button";
 import { Icon } from "./icon";
 import { Markdown } from "./markdown";

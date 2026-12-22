@@ -1,3 +1,5 @@
+import { type ThreadMessage, threadView } from "@prism/client";
+import { useLiveQuery } from "@prism/client/react";
 import { Link } from "@tanstack/react-router";
 import {
   useCallback,
@@ -16,8 +18,6 @@ import { Markdown } from "../components/markdown";
 import { StaleWaiting } from "../components/stale-waiting";
 import { scrollBehavior } from "../components/use-media";
 import { threadKey } from "../data/keys";
-import { type ThreadMessage, threadView } from "../data/queries";
-import { useLiveQuery } from "../data/react";
 import { threadRoute } from "../router";
 
 const WORKING = new Set(["queued", "running"]);

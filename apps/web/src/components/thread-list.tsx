@@ -1,7 +1,7 @@
+import type { ThreadState, ThreadSummary } from "@prism/client";
 import { Link, useParams } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useRef } from "react";
-import type { ThreadState, ThreadSummary } from "../data/queries";
 
 const ROW_PX = 44;
 

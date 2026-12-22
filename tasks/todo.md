@@ -1,8 +1,8 @@
 # Step 3 todo
 
 ## Task 1: Shared client core
-- [ ] `packages/client` holds the web's portable data layer, with its tests
-- [ ] The web imports it; browser-only parts stay in `apps/web`
+- [x] `packages/client` holds the web's portable data layer, with its tests
+- [x] The web imports it; browser-only parts stay in `apps/web`
 Verify: `pnpm check`, `pnpm test`, web browser tests unchanged.
 
 ## Task 2: App sign-in handoff (server and web page)

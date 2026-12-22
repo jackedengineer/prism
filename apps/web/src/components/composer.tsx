@@ -1,6 +1,6 @@
+import { useLiveQuery } from "@prism/client/react";
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useApp } from "../app-context";
-import { useLiveQuery } from "../data/react";
 import { Icon } from "./icon";
 
 const DRAFT_SAVE_MS = 1_000;

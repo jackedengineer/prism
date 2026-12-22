@@ -1,10 +1,10 @@
+import { threadList } from "@prism/client";
+import { useLiveQuery } from "@prism/client/react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useApp } from "../app-context";
 import { Composer } from "../components/composer";
 import { ThreadList } from "../components/thread-list";
 import { NARROW, useMedia } from "../components/use-media";
-import { threadList } from "../data/queries";
-import { useLiveQuery } from "../data/react";
 
 const EXAMPLES = [
   "Compare usage-based and seat pricing for a developer tool",

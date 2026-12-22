@@ -15,6 +15,7 @@
     "@fontsource/commissioner": "5.3.1",
     "@fontsource/ibm-plex-sans-arabic": "5.3.1",
     "@fontsource/spline-sans-mono": "5.3.1",
+    "@prism/client": "workspace:*",
     "@prism/db-web": "workspace:*",
     "@prism/models": "workspace:*",
     "@prism/observability": "workspace:*",

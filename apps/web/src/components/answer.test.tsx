@@ -1,7 +1,8 @@
 // @vitest-environment node
+
+import type { ThreadAnswer } from "@prism/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { ThreadAnswer } from "../data/queries";
 import { AnswerNotice } from "./answer";
 
 const answer = (status: ThreadAnswer["status"]): ThreadAnswer => ({

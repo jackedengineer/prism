@@ -1,10 +1,10 @@
+import { Workspace } from "@prism/client";
 import { openBrowserDb, type WebDb } from "@prism/db-web";
 import { consoleSink, createLogger, type ErrorReporter, type Logger } from "@prism/observability";
 import { Snapshot } from "@prism/protocol";
 import { SyncClient, webSocketTransport } from "@prism/sync";
 import { API_URL, socketUrl } from "./config";
 import type { Account, SessionManager } from "./session";
-import { Workspace } from "./workspace";
 
 export interface App {
   workspace: Workspace;

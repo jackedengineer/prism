@@ -85,6 +85,9 @@ importers:
       '@fontsource/spline-sans-mono':
         specifier: 5.3.1
         version: 5.3.1
+      '@prism/client':
+        specifier: workspace:*
+        version: link:../../packages/client
       '@prism/db-web':
         specifier: workspace:*
         version: link:../../packages/db-web
@@ -161,6 +164,34 @@ importers:
       wrangler:
         specifier: 4.175.0
         version: 4.175.0(@types/node@22.20.8)(vitest@4.1.12)
+
+  packages/client:
+    dependencies:
+      '@prism/models':
+        specifier: workspace:*
+        version: link:../models
+      '@prism/observability':
+        specifier: workspace:*
+        version: link:../observability
+      '@prism/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+      '@prism/sync':
+        specifier: workspace:*
+        version: link:../sync
+      uuidv7:
+        specifier: 1.2.1
+        version: 1.2.1
+    devDependencies:
+      '@prism/testing':
+        specifier: workspace:*
+        version: link:../testing
+      '@types/react':
+        specifier: ^19.3.4
+        version: 19.3.4
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
 
   packages/db-web:
     dependencies:

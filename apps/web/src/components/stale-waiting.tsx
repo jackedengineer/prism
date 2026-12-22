@@ -1,9 +1,9 @@
+import type { ThreadMessage } from "@prism/client";
+import { shouldAskToSend } from "@prism/client";
+import { useSyncStatus } from "@prism/client/react";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useApp } from "../app-context";
-import type { ThreadMessage } from "../data/queries";
-import { useSyncStatus } from "../data/react";
-import { shouldAskToSend } from "../data/waiting";
 
 /** The time, updated every `ms`. Only for coarse checks like "waiting ten minutes". */
 function useNow(ms: number): number {
