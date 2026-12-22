@@ -1,8 +1,8 @@
 import type { PermissionRequest } from "@prism/client/react";
 import { modelInfo } from "@prism/models";
-import { Linking, StyleSheet, View } from "react-native";
-import { space, useTheme } from "@/theme";
+import { StyleSheet } from "react-native";
 import { Button } from "./button";
+import { CompanyFacts } from "./company-facts";
 import { Sheet } from "./sheet";
 import { Text } from "./text";
 
@@ -13,7 +13,6 @@ import { Text } from "./text";
  */
 export function PermissionSheet(props: { request: PermissionRequest }) {
   const { company, modelId, answer } = props.request;
-  const { color } = useTheme();
   const title = `Send your messages to ${company.name}?`;
   const model = modelInfo(modelId)?.label ?? "This model";
   return (
@@ -25,56 +24,14 @@ export function PermissionSheet(props: { request: PermissionRequest }) {
         {model} comes from {company.name}. You haven’t allowed this company to receive your messages
         yet.
       </Text>
-      <View>
-        {company.facts.map((f) => (
-          <View key={f.label} accessible style={[styles.fact, { borderColor: color.line }]}>
-            <Text variant="ui" style={styles.term}>
-              {f.label}
-            </Text>
-            <Text variant="ui" color="textSoft" style={styles.detail}>
-              {f.text}
-            </Text>
-          </View>
-        ))}
-      </View>
-      <View style={styles.links}>
-        <Text
-          variant="ui"
-          accessibilityRole="link"
-          style={styles.link}
-          onPress={() => void Linking.openURL(company.termsUrl)}
-        >
-          {company.name}’s terms
-        </Text>
-        <Text
-          variant="ui"
-          accessibilityRole="link"
-          style={styles.link}
-          onPress={() => void Linking.openURL(company.privacyUrl)}
-        >
-          {company.name}’s privacy pages
-        </Text>
-      </View>
+      <CompanyFacts company={company} />
       <Button kind="main" label={`Allow ${company.name}`} onPress={() => answer(true)} />
       <Button label="Not now" onPress={() => answer(false)} />
       <Text variant="meta" color="textMuted" style={styles.note}>
-        You can take this back any time, in the model list.
+        You can take this back any time, in Settings.
       </Text>
     </Sheet>
   );
 }
 
-const styles = StyleSheet.create({
-  fact: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    columnGap: space.medium,
-    paddingVertical: space.small,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  term: { minWidth: 92, fontFamily: "Commissioner_600SemiBold" },
-  detail: { flex: 1, minWidth: 180 },
-  links: { flexDirection: "row", flexWrap: "wrap", columnGap: space.base },
-  link: { textDecorationLine: "underline", paddingVertical: space.medium },
-  note: { textAlign: "center" },
-});
+const styles = StyleSheet.create({ note: { textAlign: "center" } });

@@ -45,7 +45,7 @@ function RootLayout() {
     <SafeAreaProvider>
       <StatusBar style={name === "dark" ? "light" : "dark"} />
       {state.status === "signedOut" ? (
-        <SignIn onSignIn={state.signIn} />
+        <SignIn onSignIn={state.signIn} deleted={state.deleted} />
       ) : state.status === "failed" ? (
         <View style={[styles.failed, { backgroundColor: color.page }]}>
           <Text>Prism couldn't open your threads on this phone.</Text>

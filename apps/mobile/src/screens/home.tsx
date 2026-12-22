@@ -3,7 +3,7 @@ import { useAnswering, useLiveQuery } from "@prism/client/react";
 import { FlashList } from "@shopify/flash-list";
 import { router } from "expo-router";
 import { useMemo } from "react";
-import { Alert, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from "react-native";
+import { KeyboardAvoidingView, Pressable, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useServices } from "@/app-context";
 import { AiNote } from "@/components/ai-note";
@@ -23,7 +23,7 @@ const EXAMPLES = [
 
 /** Home (brief A1): pinned and recent threads, newest first, and the composer under the thumb. */
 export function Home() {
-  const { app, actions, signOut } = useServices();
+  const { app, actions } = useServices();
   const { permittedModel } = useAnswering();
   const { color } = useTheme();
   const threads = useLiveQuery(
@@ -41,12 +41,6 @@ export function Home() {
     if (modelId) await start(text, modelId);
   };
 
-  const account = () =>
-    Alert.alert("Account", undefined, [
-      { text: "Sign out", style: "destructive", onPress: () => void signOut() },
-      { text: "Cancel", style: "cancel" },
-    ]);
-
   return (
     <SafeAreaView edges={["top", "bottom"]} style={[styles.page, { backgroundColor: color.page }]}>
       <View style={styles.bar}>
@@ -55,19 +49,17 @@ export function Home() {
         </Text>
         <Pressable
           accessibilityRole="button"
-          onPress={account}
+          onPress={() => router.push("/settings")}
           hitSlop={8}
           style={styles.barButton}
         >
           <Text variant="ui" color="textSoft">
-            Account
+            Settings
           </Text>
         </Pressable>
       </View>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={styles.grow}
-      >
+      {/* Android draws edge to edge, so its window no longer shrinks for the keyboard either. */}
+      <KeyboardAvoidingView behavior="padding" style={styles.grow}>
         {threads !== undefined && threads.length === 0 ? (
           <View style={styles.empty}>
             <Text variant="lead" accessibilityRole="header">

@@ -1,4 +1,4 @@
-import type { Actions, StreamRegistry, Timings } from "@prism/client";
+import type { AccountApi, Actions, StreamRegistry, Timings } from "@prism/client";
 import { createContext, type ReactNode, useContext } from "react";
 import type { App } from "@/data/boot";
 
@@ -9,7 +9,10 @@ export interface Services {
   streams: StreamRegistry;
   /** Echo and first-word timings for telemetry. */
   timings: Timings;
+  account: AccountApi;
   signOut: () => Promise<void>;
+  /** Deletes the account for good, then this phone's copy. Throws if it wasn't deleted. */
+  deleteAccount: () => Promise<void>;
 }
 
 const ServicesContext = createContext<Services | null>(null);

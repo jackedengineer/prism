@@ -15,6 +15,7 @@ import { radius, space, useTheme } from "@/theme";
 import { Button } from "./button";
 import { Icon } from "./icon";
 import { Markdown } from "./markdown";
+import { ReportSheet } from "./report-sheet";
 import { Text } from "./text";
 
 /** Follows one answer's live stream while it is being written. */
@@ -35,6 +36,8 @@ function useStream(runId: string, live: boolean): StreamState | null {
 export function Answer(props: {
   answer: ThreadAnswer;
   saved: MessagePart[] | null;
+  /** What it answers, shown when the answer is reported. */
+  question: string;
   isLatest: boolean;
   onRetry: () => void;
   onContinue: () => void;
@@ -54,6 +57,7 @@ export function Answer(props: {
   const asked = modelInfo(answer.modelId)?.label ?? answer.modelId;
   const servedBy = answer.usage?.servedBy;
   const model = servedBy ? apiModelLabel(servedBy) : asked;
+  const [reporting, setReporting] = useState(false);
   const notice = answerNotice(answer, text !== "", props.isLatest);
 
   return (
@@ -115,7 +119,17 @@ export function Answer(props: {
               }
             />
           )}
+          {/* Only an answer the server has saved can be reported: it quotes its own copy. */}
+          {text !== "" && saved && <Button label="Report" onPress={() => setReporting(true)} />}
         </View>
+      )}
+      {reporting && (
+        <ReportSheet
+          runId={answer.runId}
+          question={props.question}
+          answer={text}
+          onClose={() => setReporting(false)}
+        />
       )}
     </View>
   );

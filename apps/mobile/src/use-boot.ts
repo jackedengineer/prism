@@ -1,9 +1,9 @@
-import { Actions, StreamRegistry, Telemetry, Timings } from "@prism/client";
+import { AccountApi, Actions, StreamRegistry, Telemetry, Timings } from "@prism/client";
 import { fetch as expoFetch } from "expo/fetch";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
 import type { Services } from "@/app-context";
-import type { PhoneSession } from "@/auth/session";
+import type { PhoneSession, SignedOutReason } from "@/auth/session";
 import { PRISM_URL } from "@/config";
 import { type App, boot } from "@/data/boot";
 import { reporter } from "@/observability";
@@ -12,7 +12,7 @@ let startRecorded = false;
 
 export type BootState =
   | { status: "loading" }
-  | { status: "signedOut"; signIn: () => Promise<boolean> }
+  | { status: "signedOut"; signIn: () => Promise<boolean>; deleted: boolean }
   | { status: "ready"; services: Services }
   | { status: "failed"; retry: () => void };
 
@@ -25,60 +25,74 @@ export function useBoot(session: PhoneSession): BootState {
   const current = useRef<App | null>(null);
   const telemetry = useRef<Telemetry | null>(null);
 
-  const open = useCallback(async () => {
-    setState({ status: "loading" });
-    try {
-      const account = await session.account();
-      if (!account) {
+  const open = useCallback(
+    async (why?: SignedOutReason) => {
+      setState({ status: "loading" });
+      try {
+        const account = await session.account();
+        if (!account) {
+          setState({
+            status: "signedOut",
+            deleted: why === "account_deleted",
+            signIn: async () => {
+              const a = await session.signIn();
+              if (a) await open();
+              return a !== null;
+            },
+          });
+          return;
+        }
+        const app = await boot(session, account, reporter);
+        // Signed out, or deleted elsewhere, while the database was opening.
+        if (!(await session.account())) {
+          app.workspace.close();
+          await app.db.wipe();
+          await open(why);
+          return;
+        }
+        current.current = app;
+        telemetry.current?.stop();
+        const t = new Telemetry({
+          url: `${PRISM_URL}/v1/telemetry`,
+          getToken: () => session.getToken(),
+          platform: Platform.OS === "ios" ? "ios" : "android",
+        });
+        telemetry.current = t;
+        const timings = new Timings((name, value) => t.record(name, value));
+        // Once per launch: process start until the first signed-in screen can be used.
+        if (!startRecorded) {
+          startRecorded = true;
+          requestAnimationFrame(() => t.record("app_start_ms", performance.now()));
+        }
+        const accountApi = new AccountApi({ url: PRISM_URL, getToken: () => session.getToken() });
         setState({
-          status: "signedOut",
-          signIn: async () => {
-            const a = await session.signIn();
-            if (a) await open();
-            return a !== null;
+          status: "ready",
+          services: {
+            app,
+            actions: new Actions(app.workspace, account.deviceId, Date.now, timings),
+            timings,
+            streams: new StreamRegistry({
+              url: (runId) => `${PRISM_URL}/v1/runs/${runId}/events`,
+              getToken: () => session.getToken(),
+              onTokenRefused: () => session.invalidate(),
+              // React Native's own fetch can't read a response as it arrives; Expo's can.
+              fetchImpl: expoFetch as unknown as typeof fetch,
+            }),
+            account: accountApi,
+            signOut: () => session.signOut(),
+            deleteAccount: async () => {
+              await accountApi.deleteAccount();
+              await session.accountDeleted();
+            },
           },
         });
-        return;
+      } catch (err) {
+        setState({ status: "failed", retry: () => void open() });
+        reporter.capture(err, { event: "mobile.boot_failed" });
       }
-      const app = await boot(session, account, reporter);
-      current.current = app;
-      telemetry.current?.stop();
-      const t = new Telemetry({
-        url: `${PRISM_URL}/v1/telemetry`,
-        getToken: () => session.getToken(),
-        platform: Platform.OS === "ios" ? "ios" : "android",
-      });
-      telemetry.current = t;
-      const timings = new Timings((name, value) => t.record(name, value));
-      // Once per launch: process start until the first signed-in screen can be used.
-      if (!startRecorded) {
-        startRecorded = true;
-        requestAnimationFrame(() => t.record("app_start_ms", performance.now()));
-      }
-      const signOut = async () => {
-        await session.signOut();
-      };
-      setState({
-        status: "ready",
-        services: {
-          app,
-          actions: new Actions(app.workspace, account.deviceId, Date.now, timings),
-          timings,
-          streams: new StreamRegistry({
-            url: (runId) => `${PRISM_URL}/v1/runs/${runId}/events`,
-            getToken: () => session.getToken(),
-            onTokenRefused: () => session.invalidate(),
-            // React Native's own fetch can't read a response as it arrives; Expo's can.
-            fetchImpl: expoFetch as unknown as typeof fetch,
-          }),
-          signOut,
-        },
-      });
-    } catch (err) {
-      setState({ status: "failed", retry: () => void open() });
-      reporter.capture(err, { event: "mobile.boot_failed" });
-    }
-  }, [session]);
+    },
+    [session],
+  );
 
   // Leaving the app sends what is waiting; telemetry never retries (see Telemetry).
   useEffect(() => {
@@ -90,7 +104,7 @@ export function useBoot(session: PhoneSession): BootState {
 
   useEffect(() => {
     void open();
-    return session.onSignedOut(() => {
+    return session.onSignedOut((why) => {
       const app = current.current;
       current.current = null;
       void (async () => {
@@ -98,7 +112,7 @@ export function useBoot(session: PhoneSession): BootState {
           app.workspace.close();
           await app.db.wipe();
         }
-        await open();
+        await open(why);
       })();
     });
   }, [session, open]);

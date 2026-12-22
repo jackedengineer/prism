@@ -1,4 +1,4 @@
-import { Actions, StreamRegistry, Timings, Workspace } from "@prism/client";
+import { AccountApi, Actions, StreamRegistry, Timings, Workspace } from "@prism/client";
 import { AnsweringProvider, WorkspaceProvider } from "@prism/client/react";
 import { createLogger } from "@prism/observability";
 import { SyncClient } from "@prism/sync";
@@ -54,7 +54,13 @@ export async function testServices(
       getToken: async () => "t",
     }),
     timings: new Timings(() => {}),
+    account: new AccountApi({
+      url: "https://test",
+      getToken: async () => "t",
+      fetchImpl: () => Promise.reject(new TypeError("offline")),
+    }),
     signOut: async () => {},
+    deleteAccount: async () => {},
     ...overrides,
   };
 }

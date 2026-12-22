@@ -4,10 +4,10 @@ import { Text } from "./text";
 
 /**
  * A text button at least one touch target tall. "main" is the yellow action (one per screen);
- * "quiet" is outlined. Pressed and disabled states never rely on colour alone.
+ * "ink" is one that can't be undone; "quiet" is outlined. Pressed and disabled states never rely on colour alone.
  */
 export function Button(
-  props: Omit<PressableProps, "children"> & { label: string; kind?: "main" | "quiet" },
+  props: Omit<PressableProps, "children"> & { label: string; kind?: "main" | "ink" | "quiet" },
 ) {
   const { label, kind = "quiet", style, disabled, ...rest } = props;
   const { color } = useTheme();
@@ -22,13 +22,15 @@ export function Button(
         styles.base,
         kind === "main"
           ? { backgroundColor: state.pressed ? color.accentPressed : color.accent }
-          : { borderColor: color.lineStrong, borderWidth: StyleSheet.hairlineWidth * 2 },
+          : kind === "ink"
+            ? { backgroundColor: state.pressed ? color.textSoft : color.text }
+            : { borderColor: color.lineStrong, borderWidth: StyleSheet.hairlineWidth * 2 },
         state.pressed && kind === "quiet" && { backgroundColor: color.surface },
         disabled && styles.disabled,
         typeof style === "function" ? style(state) : style,
       ]}
     >
-      <Text variant="ui" color={kind === "main" ? "onAccent" : "text"}>
+      <Text variant="ui" color={kind === "main" ? "onAccent" : kind === "ink" ? "page" : "text"}>
         {label}
       </Text>
     </Pressable>

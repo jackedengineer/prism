@@ -1,4 +1,4 @@
-import { AppSession, AUTH_REQUEST_HEADER } from "@prism/protocol";
+import { AppSession, AUTH_REQUEST_HEADER, ErrorResponse } from "@prism/protocol";
 
 /**
  * Who is signed in on this phone. Sign-in goes through our web page in the system browser
@@ -11,6 +11,8 @@ export interface Account {
   deviceId: string;
   workspaceId: string;
 }
+
+export type SignedOutReason = "signed_out" | "account_deleted";
 
 export class SignedOutError extends Error {
   constructor() {
@@ -68,7 +70,7 @@ const REFRESH_MARGIN_MS = 60_000;
 export class PhoneSession {
   private token: { value: string; expiresAt: number } | null = null;
   private inflight: Promise<string> | null = null;
-  private readonly signedOut = new Set<() => void>();
+  private readonly signedOut = new Set<(why: SignedOutReason) => void>();
   private readonly crypto: PkceCrypto;
   private readonly fetchImpl: typeof fetch;
   private readonly now: () => number;
@@ -148,11 +150,17 @@ export class PhoneSession {
     } catch {
       // Offline: the token expires on its own, and is gone from this phone below.
     } finally {
-      await this.forget();
+      await this.forget("signed_out");
     }
   }
 
-  onSignedOut(fn: () => void): () => void {
+  /** The account is gone, deleted here or on another device: nothing of it stays here. */
+  async accountDeleted(): Promise<void> {
+    await this.opts.secrets.remove(DEVICE_KEY);
+    await this.forget("account_deleted");
+  }
+
+  onSignedOut(fn: (why: SignedOutReason) => void): () => void {
     this.signedOut.add(fn);
     return () => this.signedOut.delete(fn);
   }
@@ -162,7 +170,9 @@ export class PhoneSession {
     if (!refreshToken) throw new SignedOutError();
     const res = await this.post("/v1/auth/app-refresh", { refreshToken });
     if (res.status === 401) {
-      await this.forget();
+      const said = ErrorResponse.safeParse(await res.json().catch(() => null));
+      if (said.data?.error.code === "account_deleted") await this.accountDeleted();
+      else await this.forget("signed_out");
       throw new SignedOutError();
     }
     if (!res.ok) throw new Error(`refresh failed: ${res.status}`);
@@ -183,12 +193,12 @@ export class PhoneSession {
     return s.token;
   }
 
-  private async forget(): Promise<void> {
+  private async forget(why: SignedOutReason): Promise<void> {
     const had = (await this.account()) !== null;
     this.token = null;
     await this.opts.secrets.remove(REFRESH_KEY);
     await this.opts.secrets.remove(ACCOUNT_KEY);
-    if (had) for (const fn of this.signedOut) fn();
+    if (had) for (const fn of this.signedOut) fn(why);
   }
 }
 

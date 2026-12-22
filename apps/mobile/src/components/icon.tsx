@@ -10,6 +10,13 @@ const SHAPES = {
   check: () => <Path d="m4.5 12.5 5 5 10-11" />,
   down: () => <Path d="m6 9.5 6 6 6-6" />,
   latest: () => <Path d="M12 4v14M6 12.5l6 6 6-6" />,
+  more: (c: string) => (
+    <>
+      <Circle cx="5" cy="12" r="1.7" fill={c} stroke="none" />
+      <Circle cx="12" cy="12" r="1.7" fill={c} stroke="none" />
+      <Circle cx="19" cy="12" r="1.7" fill={c} stroke="none" />
+    </>
+  ),
   alert: (c: string) => (
     <>
       <Path d="M12 3.5 21.5 20h-19zM12 9.5v5" />

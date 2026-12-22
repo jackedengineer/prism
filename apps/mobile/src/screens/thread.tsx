@@ -12,7 +12,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import {
   AccessibilityInfo,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   type ScrollViewInstance,
@@ -29,6 +28,7 @@ import { Icon } from "@/components/icon";
 import { Markdown } from "@/components/markdown";
 import { SyncLine } from "@/components/sync-line";
 import { Text } from "@/components/text";
+import { ThreadOptions } from "@/components/thread-options";
 import { radius, size, space, useTheme } from "@/theme";
 
 /**
@@ -95,11 +95,10 @@ export function Thread(props: { threadId: string }) {
         <Text variant="ui" numberOfLines={1} accessibilityRole="header" style={styles.grow}>
           {title}
         </Text>
+        {view && <ThreadOptions view={view} title={title} />}
       </View>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={styles.grow}
-      >
+      {/* Android draws edge to edge, so its window no longer shrinks for the keyboard either. */}
+      <KeyboardAvoidingView behavior="padding" style={styles.grow}>
         <ScrollView
           ref={scroller}
           keyboardDismissMode="interactive"
@@ -121,6 +120,7 @@ export function Thread(props: { threadId: string }) {
                     <Answer
                       answer={t.answer}
                       saved={t.saved}
+                      question={partsText(t.message.parts)}
                       isLatest={t.isLatest}
                       onRetry={async () => {
                         const modelId = await permittedModel();
@@ -210,7 +210,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: space.tight,
-    paddingRight: space.page,
+    paddingRight: space.tight,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   back: {

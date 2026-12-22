@@ -208,3 +208,20 @@ test("signs out on the server and forgets everything but the device id", async (
   expect(server.calls[0]?.body).toEqual({ refreshToken: tok("r1") });
   expect([...store.data.keys()]).toEqual(["prism.device"]);
 });
+
+test("keeps nothing of an account that was deleted on another device, and says why", async () => {
+  const store = secrets();
+  store.data.set("prism.refresh", tok("r1"));
+  store.data.set("prism.account", JSON.stringify(ids));
+  store.data.set("prism.device", ids.deviceId);
+  const error = { code: "account_deleted", message: "Gone.", retryable: false };
+  const { s } = make({
+    store,
+    routes: { "/v1/auth/app-refresh": () => Response.json({ error }, { status: 401 }) },
+  });
+  const heard = jest.fn();
+  s.onSignedOut(heard);
+  await expect(s.getToken()).rejects.toBeInstanceOf(SignedOutError);
+  expect(heard).toHaveBeenCalledWith("account_deleted");
+  expect(store.data.size).toBe(0);
+});

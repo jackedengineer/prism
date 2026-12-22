@@ -1,6 +1,14 @@
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
-import { AccessibilityInfo, Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import {
+  AccessibilityInfo,
+  KeyboardAvoidingView,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { radius, space, useTheme } from "@/theme";
 
@@ -20,7 +28,7 @@ export function Sheet(props: { label: string; onClose: () => void; children: Rea
       animationType={still ? "fade" : "slide"}
       onRequestClose={props.onClose}
     >
-      <View style={styles.fill}>
+      <KeyboardAvoidingView behavior="padding" style={styles.fill}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Close"
@@ -37,12 +45,13 @@ export function Sheet(props: { label: string; onClose: () => void; children: Rea
         >
           <ScrollView
             bounces={false}
+            keyboardShouldPersistTaps="handled"
             contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + space.page }]}
           >
             {props.children}
           </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
