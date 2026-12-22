@@ -1,17 +1,11 @@
-import type { ThreadState, ThreadSummary } from "@prism/client";
+import { THREAD_STATE_LABEL, type ThreadSummary } from "@prism/client";
 import { Link, useParams } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useRef } from "react";
 
 const ROW_PX = 44;
 
-const STATE_LABEL: Record<ThreadState, string | null> = {
-  answering: "Answering",
-  failed: "Failed",
-  unread: "New answer",
-  waiting: "Waiting to send",
-  idle: null,
-};
+const STATE_LABEL = THREAD_STATE_LABEL;
 
 /** All threads, newest first. Virtualised so 5,000 threads cost the same as 50 (§4). */
 export function ThreadList(props: { threads: ThreadSummary[] }) {

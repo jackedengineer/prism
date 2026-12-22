@@ -1,4 +1,4 @@
-import type { StreamState, ThreadAnswer } from "@prism/client";
+import { isWorking, partsText, type StreamState, type ThreadAnswer } from "@prism/client";
 import { formatCost, modelInfo } from "@prism/models";
 import type { MessagePart } from "@prism/protocol";
 import { useEffect, useLayoutEffect, useState } from "react";
@@ -7,9 +7,7 @@ import { CopyButton } from "./copy-button";
 import { Icon } from "./icon";
 import { Markdown } from "./markdown";
 
-function textOf(parts: MessagePart[]): string {
-  return parts.map((p) => (p.type === "text" ? p.text : "")).join("");
-}
+const textOf = partsText;
 
 /** Follows one answer's live stream while it is being written. */
 function useStream(runId: string, live: boolean): StreamState | null {
@@ -21,8 +19,6 @@ function useStream(runId: string, live: boolean): StreamState | null {
   }, [runId, live, streams]);
   return state;
 }
-
-const WORKING = new Set(["queued", "running"]);
 
 /**
  * One answer: the saved message once it exists, otherwise the live stream. Failure and stop
@@ -40,7 +36,7 @@ export function Answer(props: {
   selected?: boolean;
 }) {
   const { answer, saved } = props;
-  const working = WORKING.has(answer.status);
+  const working = isWorking(answer.status);
   // Until the server has the request there is nothing to stream (and asking would 404).
   const stream = useStream(answer.runId, answer.sent && (working || saved === null));
   const text = saved ? textOf(saved) : (stream?.text ?? "");

@@ -13,6 +13,9 @@
     "bundle": "expo export --platform android --platform ios --output-dir dist"
   },
   "dependencies": {
+    "@expo-google-fonts/commissioner": "^0.4.1",
+    "@expo-google-fonts/ibm-plex-sans-arabic": "^0.4.2",
+    "@expo-google-fonts/spline-sans-mono": "^0.4.2",
     "@expo/ui": "~58.2.0",
     "@prism/client": "workspace:*",
     "@prism/models": "workspace:*",

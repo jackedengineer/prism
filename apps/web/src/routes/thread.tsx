@@ -1,4 +1,11 @@
-import { type ThreadMessage, threadView } from "@prism/client";
+import {
+  openEnd,
+  partsText,
+  type ThreadMessage,
+  threadTitle,
+  threadView,
+  turns,
+} from "@prism/client";
 import { useLiveQuery } from "@prism/client/react";
 import { Link } from "@tanstack/react-router";
 import {
@@ -20,8 +27,6 @@ import { scrollBehavior } from "../components/use-media";
 import { threadKey } from "../data/keys";
 import { threadRoute } from "../router";
 
-const WORKING = new Set(["queued", "running"]);
-
 export function ThreadScreen() {
   const { threadId } = threadRoute.useParams();
   const { actions } = useApp();
@@ -32,18 +37,14 @@ export function ThreadScreen() {
   const [announce, setAnnounce] = useState("");
 
   const last = view?.path.at(-1);
-  const head = view?.thread.head_message_id ?? null;
-  const headAnswer = head ? view?.answers.get(head) : undefined;
   // What this tab just sent shows at once, while the thread's read catches up (brief: on screen
   // within 50 ms). Reads queue behind other work, so a message never waits for one.
   const sent = useSyncExternalStore(actions.sent.subscribe, () => actions.sent.of(threadId));
   const shownIds = useMemo(() => (view ? new Set(view.path.map((m) => m.id)) : null), [view]);
-  const unshown = shownIds ? sent.filter((m) => !shownIds.has(m.messageId)) : sent;
-  const latestSent = unshown.at(-1);
-  // Its answer is about to start: it can be stopped, and nothing else can be sent meanwhile.
-  const stopRunId = latestSent?.runId ?? headAnswer?.runId;
-  const answering =
-    latestSent !== undefined || (headAnswer ? WORKING.has(headAnswer.status) : false);
+  const { unshown, answering, stopRunId } = openEnd(view, sent);
+  const headStatus = view?.thread.head_message_id
+    ? view.answers.get(view.thread.head_message_id)?.status
+    : undefined;
 
   // Seen it: clear the unread mark here and on the user's other devices (§8).
   useEffect(() => {
@@ -56,10 +57,10 @@ export function ThreadScreen() {
   useEffect(() => {
     if (answering && !wasAnswering.current) setAnnounce("Answering");
     if (!answering && wasAnswering.current) {
-      setAnnounce(headAnswer?.status === "done" ? "Answer ready" : "");
+      setAnnounce(headStatus === "done" ? "Answer ready" : "");
     }
     wasAnswering.current = answering;
-  }, [answering, headAnswer?.status]);
+  }, [answering, headStatus]);
 
   useEffect(() => {
     if (shownIds) actions.sent.settle(threadId, shownIds);
@@ -142,20 +143,29 @@ export function ThreadScreen() {
     );
   }
 
-  const title = view
-    ? (view.thread.title ?? firstText(view.path[0]) ?? "New thread")
-    : (unshown[0]?.text ?? "New thread");
+  const title = threadTitle(view, unshown);
 
   return (
     <main className="thread">
       <div className="thread-scroll" ref={scroller} onScroll={onScroll}>
         <div className="thread-column">
           <h1 className="thread-heading">{title}</h1>
-          {view?.path.map((m, i) => {
-            if (m.role === "user") {
-              const answer = view.answers.get(m.id);
-              const next = view.path[i + 1];
-              const saved = answer && next?.id === answer.answerMessageId ? next.parts : null;
+          {view &&
+            turns(view).map((t) => {
+              const m = t.message;
+              if (t.kind === "message") {
+                return (
+                  <article
+                    key={m.id}
+                    className={selectedId === m.id ? "answer is-selected" : "answer"}
+                    data-select-id={m.id}
+                    tabIndex={-1}
+                  >
+                    <Markdown text={firstText(m) ?? ""} />
+                  </article>
+                );
+              }
+              const { answer } = t;
               return (
                 <section key={m.id} className="turn" data-message-id={m.id}>
                   <UserMessage message={m} selected={selectedId === m.id} />
@@ -165,29 +175,15 @@ export function ThreadScreen() {
                       answer={answer}
                       selectId={answerSelectId(answer.runId)}
                       selected={selectedId === answerSelectId(answer.runId)}
-                      saved={saved}
-                      isLatest={m.id === head}
+                      saved={t.saved}
+                      isLatest={t.isLatest}
                       onRetry={() => void actions.retry(view.thread.id, m.id, answer.modelId)}
                       onContinue={() => void actions.continueAnswer(view.thread.id, answer)}
                     />
                   )}
                 </section>
               );
-            }
-            const prev = view.path[i - 1];
-            const isAnswerOfPrev = prev && view.answers.get(prev.id)?.answerMessageId === m.id;
-            if (isAnswerOfPrev) return null;
-            return (
-              <article
-                key={m.id}
-                className={selectedId === m.id ? "answer is-selected" : "answer"}
-                data-select-id={m.id}
-                tabIndex={-1}
-              >
-                <Markdown text={firstText(m) ?? ""} />
-              </article>
-            );
-          })}
+            })}
           {unshown.map((m) => (
             <section key={m.messageId} className="turn">
               <JustSent messageId={m.messageId} text={m.text} />
@@ -288,7 +284,5 @@ function UserMessage(props: { message: ThreadMessage; selected: boolean }) {
 }
 
 function firstText(m: ThreadMessage | undefined): string | undefined {
-  if (!m) return undefined;
-  const t = m.parts.map((p) => (p.type === "text" ? p.text : "")).join("");
-  return t || undefined;
+  return (m && partsText(m.parts)) || undefined;
 }
