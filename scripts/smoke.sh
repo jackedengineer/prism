@@ -3,10 +3,13 @@
 #   scripts/smoke.sh staging.example.com
 # SMOKE_BASE overrides the URL (for trying it locally); SMOKE_ENV the expected environment.
 # Waits up to a minute first, since a new Custom Domain or route can take a moment to answer.
+# SMOKE_TRIES and SMOKE_PAUSE_S change how long it waits.
 set -uo pipefail
 host="${1:?usage: smoke.sh <host>}"
 base="${SMOKE_BASE:-https://$host}"
 expected_env="${SMOKE_ENV:-staging}"
+tries="${SMOKE_TRIES:-12}"
+pause="${SMOKE_PAUSE_S:-5}"
 failed=0
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
@@ -14,9 +17,9 @@ pass() { echo "ok: $1"; }
 fail() { echo "::error::smoke: $1"; failed=1; }
 status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 
-for _ in $(seq 1 12); do
+for _ in $(seq 1 "$tries"); do
   [ "$(status "$base/health")" = "200" ] && break
-  echo "waiting for $base/health"; sleep 5
+  echo "waiting for $base/health"; sleep "$pause"
 done
 
 env_name=$(curl -sS "$base/health" | jq -r '.env // empty' 2>/dev/null)
@@ -34,10 +37,17 @@ if [ "$code" = "200" ]; then pass "deep links load the app"; else fail "deep lin
 if grep -q "<div id=\"root\"" <<<"$(curl -s "$base/.vite/manifest.json")"; then pass "build manifest is not public"
 else fail "build manifest is public"; fi
 
-# Google Play and the App Store open these without the app, and without signing in.
+# Google Play and the App Store open these without the app, and without signing in. Just after a
+# deploy, some of Cloudflare's servers still answer with the version before.
+shows() { # <path> <what its heading says>
+  for try in $(seq 1 "$tries"); do
+    grep -q "<h1[^>]*>[^<]*$2" <<<"$(curl -sL "$base/$1")" && return 0
+    [ "$try" = "$tries" ] || { echo "waiting for $base/$1"; sleep "$pause"; }
+  done
+  return 1
+}
 for page in "privacy:Privacy policy" "terms:Terms" "support:Help" "delete-account:Delete your"; do
-  body=$(curl -sL "$base/${page%%:*}")
-  if grep -q "<h1[^>]*>[^<]*${page#*:}" <<<"$body"; then pass "/${page%%:*} is public"
+  if shows "${page%%:*}" "${page#*:}"; then pass "/${page%%:*} is public"
   else fail "/${page%%:*} doesn't show its page"; fi
 done
 
