@@ -34,6 +34,7 @@ How to tell whether Prism is healthy, and what to do when it isn't. Step 1 has n
 | How long until an answer's first words, as people see it? | `client_timing` `first_text_ms`: Enter to first words on screen. Compare with the server's `run_first_text` to tell network and provider time from ours |
 | Does the app start fast? | `client_timing` `app_start_ms`: navigation start to the first frame with this device's data |
 | Do pages load and respond well? | `lcp_ms`, `inp_ms`, `cls` (Core Web Vitals; good is LCP under 2.5 s, INP under 200 ms, CLS under 0.1 at p75) |
+| Can people sign in? | Sentry, `event` tag `web.sign_in.google_missing`: the sign-in page couldn't show Google's button. `code` says why: `no_script`, `no_nonce` or `no_button`. After each deploy, the sign-in check |
 | Are people hitting errors? | Sentry, web project (`VITE_SENTRY_DSN`); `store.read_failed` and `composer.send_failed` among them |
 
 - **Timings** come from `POST /v1/telemetry`: numbers only, at most 50 per request, sent every 30 s and when the page is hidden. A failed send is dropped, never retried. They land in `prism_metrics` as `client_timing`: `blob2` is `metric=…`, `blob3` is `platform=…` (`web`, later `ios` and `android`), `double1` is the value. p95 echo by hour:
@@ -46,7 +47,7 @@ How to tell whether Prism is healthy, and what to do when it isn't. Step 1 has n
     AND timestamp > NOW() - INTERVAL '1' DAY
   GROUP BY hour ORDER BY hour
   ```
-- **Errors** go to Sentry only when the build has `VITE_SENTRY_DSN`. Sentry loads after the first screen; earlier errors are held (20 at most) and sent once it has. No request bodies, headers, cookies, query strings or user details; console and click breadcrumbs are dropped, because either could hold what someone wrote.
+- **Errors** go to Sentry only when the build has `VITE_SENTRY_DSN`. Sentry loads after the first screen of the signed-in app; earlier errors are held (20 at most) and sent once it has. The sign-in page loads it only when it has something to report (Google's button missing), since nobody stuck there would reach the app. No request bodies, headers, cookies, query strings or user details; console and click breadcrumbs are dropped, because either could hold what someone wrote.
 - **Settings check:** Actions → Verify settings → Run workflow confirms the Cloudflare token and account, the Sentry token and organisation, and that both Sentry projects accept an event. It sends one info event to each, marked "Prism settings check", safe to resolve.
 
 ## Real answers (Claude)
@@ -147,6 +148,7 @@ Symptom-based, two severities. Set up at the first deploy (Cloudflare notificati
 | Slow first words for people | Ticket | p95 `first_text_ms` above 2 s for 1 h while `run_first_text` is normal | The gap is network or the client: check by region in Cloudflare analytics, then the stream (`/v1/runs/:id/events`) error rate |
 | Web vitals | Ticket | p75 LCP above 2.5 s, INP above 200 ms or CLS above 0.1 for a day | Bundle size (`pnpm -F @prism/web build` prints first-load JS against its 250 KB budget), then fonts and the first screen |
 | Web errors | Page | A new Sentry issue in the web project seen by more than 20 sessions in 30 min | Group by `event` tag; `store.read_failed` points at the browser database, `composer.send_failed` at saving |
+| Nobody can sign in | Page | A Sentry issue with `event` `web.sign_in.google_missing` seen by more than 5 sessions in 30 min | `code`: `no_button` for everyone is our page or the address list, see Deploys, "Google sign-in didn't load"; `no_nonce` is our API (`/v1/auth/nonce`); `no_script` alone is usually people's blockers. Run the sign-in check against the host |
 | Cross-workspace access | Page | Any `forbidden` from `sync.rejected` or a token for one workspace used on another | Treat as a security incident |
 
 ## Local development
@@ -198,7 +200,7 @@ Run **Actions → Verify settings** after changing any of them; it checks each o
 
 Automatic after CI passes on `main`; by hand with **Actions → Deploy staging → Run workflow** (any branch). Order: Hyperdrive config, database migrations, API, runner, web, smoke test (`scripts/smoke.sh <host>`), the sign-in check (`node apps/web/scripts/sign-in-check.mjs <host>`; you can run both yourself), then releases, source maps and the deploy go to Sentry. A Sentry failure only warns: the deploy is already live. One deploy runs at a time; a re-run is safe.
 
-**"Google sign-in didn't load".** Run the sign-in check against the host: it prints what Google said.
+**"Google sign-in didn't load".** The page reports it to Sentry (`event` tag `web.sign_in.google_missing`), from `/` and from the phone app's sign-in page. Run the sign-in check against the host: it prints what Google said.
 
 - *"The given origin is not allowed"*: a new address. Add `https://<host>` to the web client's Authorized JavaScript origins (Google Cloud → APIs & Services → Credentials). Google can take a few minutes to notice the change.
 - *Nothing from Google, and the check fails for everyone*: the page is hiding Google's frame. Browsers pause a hidden frame from another site, Google's script then never hears that its button is ready, and the button never arrives. Only Google's stand-in may be hidden (`sign-in.tsx`, and `.google-button` in the styles). This happened on 22 December 2026: the page hid everything Google drew until it had a button's size. Every test passed, because Playwright's headless shell doesn't pause hidden frames, and nobody could sign in on the web. The sign-in check runs full Chromium for that reason.

@@ -12,9 +12,16 @@ import { PAGES } from "@prism/protocol";
  * Google's button never arrives. So nothing may hide the frame, and the first test checks that.
  * The real script is checked on each deployed site (e2e/deployed).
  */
-async function google(page: Page, does: "draws" | "stalls" | "fails to load") {
+async function google(
+  page: Page,
+  does: "draws" | "stalls" | "fails to load",
+): Promise<{ reports: string[] }> {
   await page.addInitScript(() => {
-    Object.assign(window, { prismTestGoogleClient: "test-client" });
+    Object.assign(window, {
+      prismTestGoogleClient: "test-client",
+      // On a host the Content Security Policy lets the page reach, as the real one is.
+      prismTestSentryDsn: "https://key@o0.ingest.sentry.io/7",
+    });
   });
   await page.route("https://accounts.google.com/gsi/client", (r) =>
     does === "fails to load"
@@ -41,8 +48,18 @@ async function google(page: Page, does: "draws" | "stalls" | "fails to load") {
           } } };`,
         }),
   );
+  // Stands in for Sentry, so no test reaches the real one. Nobody is signed in on these pages.
+  const reports: string[] = [];
+  await page.route("https://o0.ingest.sentry.io/**", (r) => {
+    reports.push(r.request().postData() ?? "");
+    return r.fulfill({ contentType: "application/json", body: "{}" });
+  });
   await page.clock.install();
+  return { reports };
 }
+
+const aboutGoogle = (reports: string[]) =>
+  reports.filter((body) => body.includes("web.sign_in.google_missing")).join("\n");
 
 const finish = (page: Page) =>
   page.evaluate(() => (window as unknown as { finishGoogle(): void }).finishGoogle());
@@ -59,7 +76,7 @@ const frameHidden = (page: Page) =>
 
 for (const path of ["/", PAGES.deleteAccount]) {
   test(`shows Google's button on ${path}, and never hides its frame`, async ({ page }) => {
-    await google(page, "draws");
+    const { reports } = await google(page, "draws");
     await page.goto(path);
     await page.waitForFunction(() => "finishGoogle" in window);
     await expect(page.getByText("Loading Google sign-in")).toBeVisible();
@@ -71,6 +88,8 @@ for (const path of ["/", PAGES.deleteAccount]) {
     await expect(page.locator(".google-button iframe")).toBeVisible();
     await expect(page.getByText("Loading Google sign-in")).toBeHidden();
     expect(await space.boundingBox()).toEqual(before); // nothing below it moved
+    await page.clock.fastForward(11_000);
+    expect(reports).toEqual([]); // nothing to report, so error reporting never loads
   });
 }
 
@@ -94,4 +113,22 @@ test("says so at once when Google's script is blocked", async ({ page }) => {
   await google(page, "fails to load");
   await page.goto("/");
   await expect(page.getByRole("alert")).toContainText("Google sign-in didn’t load");
+});
+
+// Error reporting otherwise starts after sign-in. A sign-in page that can't show the button
+// must reach us too: on 22 December 2026 nobody could sign in, and nothing said so.
+test("reports a button that never came, though nobody is signed in", async ({ page }) => {
+  const { reports } = await google(page, "stalls");
+  await page.goto("/app-sign-in?challenge=secret-looking&redirect=prism%3A%2F%2Fauth");
+  await page.waitForFunction(() => "finishGoogle" in window);
+  await page.clock.fastForward(11_000);
+  await expect.poll(() => aboutGoogle(reports)).toContain('"code":"no_button"');
+  // What the address carried stays here.
+  expect(reports.join("\n")).not.toContain("secret-looking");
+});
+
+test("reports a script that was blocked", async ({ page }) => {
+  const { reports } = await google(page, "fails to load");
+  await page.goto("/");
+  await expect.poll(() => aboutGoogle(reports)).toContain('"code":"no_script"');
 });

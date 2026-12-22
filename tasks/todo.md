@@ -47,6 +47,7 @@
 - [ ] Our own safety check on questions and answers, before a second AI company is added (architecture §12)
 - [ ] Verified links on iPhone, with the paid Apple account
 - [ ] Smoke test a signed-in socket on staging (needs a test account)
-- [ ] Report sign-in page failures: error reporting starts only after sign-in, so a missing Google button reaches nobody (22 December: found by the owner, not by an alert)
+- [x] Report sign-in page failures: a missing Google button is reported from the sign-in pages (22 December: found by the owner, not by an alert)
+- [ ] Sentry alert rule for `web.sign_in.google_missing` (runbook, Alerts: "Nobody can sign in"), with the owner
 - [ ] After a restore, send devices' changes newer than the restore point back to the server (review finding 7)
 - [ ] Notifications, search, background sending

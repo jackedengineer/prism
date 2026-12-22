@@ -9,7 +9,7 @@ import { AppProvider } from "./app-context";
 import { PermissionDialog } from "./components/permission-dialog";
 import { SignIn } from "./components/sign-in";
 import { boot } from "./data/boot";
-import { API_URL } from "./data/config";
+import { API_URL, SENTRY_DSN } from "./data/config";
 import { BufferedReporter, startSentry } from "./data/error-reporting";
 import { eraseLeftovers } from "./data/leftovers";
 import { type Account, SessionManager } from "./data/session";
@@ -22,6 +22,7 @@ if (!root) throw new Error("#root missing from index.html");
 
 // Errors are taken from the very start and sent once Sentry has loaded, after the first screen.
 const reporter = new BufferedReporter();
+let sending: Promise<void> | null = null;
 const early = (e: ErrorEvent | PromiseRejectionEvent) =>
   reporter.capture("reason" in e ? e.reason : e.error, { event: "web.uncaught" });
 window.addEventListener("error", early);
@@ -118,16 +119,33 @@ createRoot(root).render(
 // Started: the first screen has been drawn with this device's data.
 requestAnimationFrame(() => telemetry.record("app_start_ms", performance.now()));
 
-const dsn = import.meta.env.VITE_SENTRY_DSN;
-if (dsn) {
-  void startSentry(
-    { dsn, environment: import.meta.env.MODE, release: import.meta.env.VITE_RELEASE },
+void sendErrors();
+
+/**
+ * Loads Sentry, once, and sends what was captured. It waits for the first screen, so it never
+ * slows start-up, unless the sign-in page has something to report.
+ */
+function sendErrors(): Promise<void> {
+  if (!SENTRY_DSN) return Promise.resolve();
+  sending ??= startSentry(
+    {
+      dsn: SENTRY_DSN,
+      environment: import.meta.env.MODE,
+      release: import.meta.env.VITE_RELEASE,
+    },
     reporter,
-  ).then(() => {
-    // Sentry catches uncaught errors itself from here on.
-    window.removeEventListener("error", early);
-    window.removeEventListener("unhandledrejection", early);
-  });
+  ).then(
+    () => {
+      // Sentry catches uncaught errors itself from here on.
+      window.removeEventListener("error", early);
+      window.removeEventListener("unhandledrejection", early);
+    },
+    () => {
+      // It didn't load (offline, or blocked). What was captured is kept for the next try.
+      sending = null;
+    },
+  );
+  return sending;
 }
 
 /** Nobody is signed in on this browser: show sign-in until someone is. */
@@ -141,6 +159,14 @@ function signInFirst(el: HTMLElement, sessions: SessionManager): Promise<Account
           onSignedIn={(a) => {
             screen.unmount();
             resolve(a);
+          }}
+          // Nobody can sign in, so nobody would reach the place where reporting starts.
+          onGoogleMissing={(why) => {
+            reporter.capture(new Error("Google's sign-in button didn't show"), {
+              event: "web.sign_in.google_missing",
+              code: why,
+            });
+            void sendErrors();
           }}
         />
       </StrictMode>,

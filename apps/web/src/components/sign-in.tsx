@@ -1,6 +1,6 @@
 import { whatToDo } from "@prism/client";
 import { PAGES } from "@prism/protocol";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Account, SessionManager } from "../data/session";
 
 const DEV_SIGN_IN = import.meta.env.VITE_DEV_SIGN_IN === "1";
@@ -14,7 +14,7 @@ const GSI_SCRIPT = "https://accounts.google.com/gsi/client";
  * Brief A7 step 2, for the web: one way in for now (Google). The age and terms line sits under
  * the buttons, not behind them. The Google button is Google's own, drawn by its script.
  */
-export function SignIn(props: { sessions: SessionManager; onSignedIn: (a: Account) => void }) {
+export function SignIn(props: SignInProps) {
   return (
     <main className="sign-in" aria-labelledby="sign-in-title">
       <p className="brand">Prism</p>
@@ -32,8 +32,21 @@ export function SignIn(props: { sessions: SessionManager; onSignedIn: (a: Accoun
   );
 }
 
+/**
+ * Why Google's button isn't there: its script didn't load, our own call for a nonce failed, or
+ * Google drew nothing in time (it doesn't accept this address, or something stopped its frame).
+ */
+export type GoogleMissing = "no_script" | "no_nonce" | "no_button";
+
+interface SignInProps {
+  sessions: SessionManager;
+  onSignedIn: (a: Account) => void;
+  /** Called once if Google's button doesn't show, so a page nobody can sign in on is heard of. */
+  onGoogleMissing?: ((why: GoogleMissing) => void) | undefined;
+}
+
 /** The buttons themselves, with what went wrong. Also on the page that deletes an account. */
-export function SignInWays(props: { sessions: SessionManager; onSignedIn: (a: Account) => void }) {
+export function SignInWays(props: SignInProps) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [online, setOnline] = useState(navigator.onLine);
@@ -78,6 +91,7 @@ export function SignInWays(props: { sessions: SessionManager; onSignedIn: (a: Ac
             clientId={GOOGLE_CLIENT_ID}
             sessions={sessions}
             onCredential={(c) => void finish(() => sessions.signInWithGoogle(c))}
+            onMissing={props.onGoogleMissing}
           />
         )}
         {DEV_SIGN_IN && (
@@ -133,6 +147,7 @@ function GoogleButton(props: {
   clientId: string;
   sessions: SessionManager;
   onCredential: (credential: string) => void;
+  onMissing?: ((why: GoogleMissing) => void) | undefined;
 }) {
   const el = useRef<HTMLDivElement>(null);
   const [drawn, setDrawn] = useState(false);
@@ -141,29 +156,48 @@ function GoogleButton(props: {
   // Callbacks change each render; the button is drawn once.
   const latest = useRef(props);
   latest.current = props;
+  const told = useRef(false);
+  const missing = useCallback((why: GoogleMissing) => {
+    setLate(true);
+    if (told.current) return;
+    told.current = true;
+    latest.current.onMissing?.(why);
+  }, []);
   useEffect(() => {
     const box = el.current;
     if (!box) return;
-    const look = () => setDrawn((box.querySelector("iframe")?.offsetHeight ?? 0) > 0);
+    const there = () => (box.querySelector("iframe")?.offsetHeight ?? 0) > 0;
+    const look = () => setDrawn(there());
     // Told about each change Google makes, in a background tab too.
     const changes = new MutationObserver(look);
     changes.observe(box, { childList: true, subtree: true, attributeFilter: ["style"] });
     const timer = setTimeout(() => {
-      look();
-      setLate(true);
+      if (there()) look();
+      else missing("no_button");
     }, GOOGLE_LIMIT_MS);
     return () => {
       changes.disconnect();
       clearTimeout(timer);
     };
-  }, []);
+  }, [missing]);
   useEffect(() => {
     let cancelled = false;
     void (async () => {
+      // Unless one of our two requests fails, it is Google's script that wouldn't draw.
+      let why: GoogleMissing = "no_button";
       try {
         // The nonce first: Google puts it in the ID token, and the server checks it against
         // the cookie it set just now, so the token only works in this browser.
-        const [nonce] = await Promise.all([sessions.googleNonce(), loadScript(GSI_SCRIPT)]);
+        const [nonce] = await Promise.all([
+          sessions.googleNonce().catch((err: unknown) => {
+            why = "no_nonce";
+            throw err;
+          }),
+          loadScript(GSI_SCRIPT).catch((err: unknown) => {
+            why = "no_script";
+            throw err;
+          }),
+        ]);
         const id = window.google?.accounts.id;
         if (cancelled || !el.current || !id) return;
         id.initialize({
@@ -184,13 +218,13 @@ function GoogleButton(props: {
           width: Math.min(400, el.current.clientWidth || 320),
         });
       } catch {
-        if (!cancelled) setLate(true);
+        if (!cancelled) missing(why);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [clientId, sessions]);
+  }, [clientId, sessions, missing]);
   return (
     <>
       {late && !drawn && (
