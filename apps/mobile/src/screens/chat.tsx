@@ -74,8 +74,12 @@ const BY_HAND: ReadonlySet<TrayEvent["type"]> = new Set([
 
 /** A screen reader is moved into what a person opened once it has faded in. */
 const LAND_MS = 400;
-/** A second tap this soon, this close to the first, was not aimed at what appeared under it. */
-const STRAY_MS = 300;
+/**
+ * A second tap this soon, this close to the first, was not aimed at what appeared under it
+ * (ADR 0005, decision 9; the web uses the same). It is shorter than the 90 + 200 ms a panel's
+ * contents take to arrive here too, so nothing a person has watched come to rest is refused.
+ */
+const STRAY_MS = 250;
 const STRAY_PT = 32;
 
 type Showing = TrayState["panel"] | "status" | "sheet";

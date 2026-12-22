@@ -472,6 +472,29 @@ describe("a second tap on the same spot", () => {
   });
 });
 
+describe("how long a second tap on the same spot is refused", () => {
+  it("is a quarter of a second, less than a panel's contents take to arrive (ADR 0005, decision 9)", async () => {
+    const { services } = await answered(REAL);
+    const choose = jest.spyOn(services.actions, "chooseModel");
+    const clock = jest.spyOn(Date, "now");
+    try {
+      const opened = Date.UTC(2026, 11, 22);
+      const at = { nativeEvent: { pageX: 300, pageY: 790 } };
+      clock.mockReturnValue(opened);
+      await fireEvent.press(screen.getByRole("button", { name: "Model: Claude Opus 5.6" }), at);
+      clock.mockReturnValue(opened + 240);
+      await fireEvent.press(screen.getByRole("radio", { name: /^Claude Haiku 5.5/ }), at);
+      expect(choose).not.toHaveBeenCalled();
+      clock.mockReturnValue(opened + 260);
+      await fireEvent.press(screen.getByRole("radio", { name: /^Claude Haiku 5.5/ }), at);
+      await waitFor(() => expect(choose).toHaveBeenCalledWith("anthropic/claude-haiku-5-5"));
+    } finally {
+      clock.mockRestore();
+    }
+    services.app.workspace.close();
+  });
+});
+
 describe("a second tap on the pill's threads button", () => {
   it("does not open the thread the sheet just put under the finger", async () => {
     const services = await testServices();
