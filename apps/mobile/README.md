@@ -5,8 +5,8 @@ Expo SDK 58 and Expo Router. Shared logic comes from `packages/client`, `package
 ```sh
 pnpm -F @prism/mobile start     # Metro; open in Expo Go or a development build
 pnpm -F @prism/mobile test      # Jest (jest-expo)
-pnpm -F @prism/mobile doctor    # Expo's project health check
-pnpm -F @prism/mobile bundle    # both platforms' JavaScript bundles, as CI builds them
+pnpm -F @prism/mobile run doctor# Expo's project health check
+pnpm -F @prism/mobile run bundle# both platforms' JavaScript bundles, as CI builds them
 ```
 
 - `src/app` holds routes only. Screen bodies are in `src/screens`, shared UI in `src/components`; tests sit next to them, never in `src/app` (every file there is a route).

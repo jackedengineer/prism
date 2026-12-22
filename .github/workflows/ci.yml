@@ -78,6 +78,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Expo project health (versions, duplicate native modules, config)
-        run: pnpm -F @prism/mobile doctor
+        run: pnpm -F @prism/mobile run doctor
       - name: Bundle for Android and iPhone with the shared packages
-        run: pnpm -F @prism/mobile bundle
+        run: pnpm -F @prism/mobile run bundle
