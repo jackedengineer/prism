@@ -15,8 +15,8 @@ export type AppEnv = Omit<Env, "WORKSPACE" | "RUN"> & {
   SENTRY_RELEASE?: string;
   /** Comma-separated Google OAuth client IDs whose ID tokens we accept. */
   GOOGLE_CLIENT_IDS?: string;
-  /** App address schemes phone sign-in codes may go to: `prism`, plus `exp` outside production. */
-  APP_REDIRECT_SCHEMES?: string;
+  /** App addresses phone sign-in codes may go to (see isAllowedRedirect). */
+  APP_REDIRECTS?: string;
   /** Development and tests only: a key set that stands in for Google's. */
   GOOGLE_TEST_JWKS?: string;
 };

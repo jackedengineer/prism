@@ -26,7 +26,12 @@ export async function appCode(request: Request, env: AppEnv, body: unknown): Pro
     throw fail("forbidden", "That app address isn't one of ours.");
   }
   const code = await withAccounts(env.ACCOUNTS.connectionString, (a) =>
-    a.createAppCode({ userId: me.userId, challenge: input.challenge, redirect: input.redirect }),
+    a.createAppCode({
+      userId: me.userId,
+      deviceId: me.deviceId,
+      challenge: input.challenge,
+      redirect: input.redirect,
+    }),
   );
   return Response.json(code, { headers: { "Cache-Control": "no-store" } });
 }
@@ -57,25 +62,22 @@ export async function appSignOut(request: Request, env: AppEnv, body: unknown): 
 }
 
 /**
- * App addresses we hand codes to. `prism://auth` is the app itself. `exp://…/--/auth` is Expo
- * Go, which any developer can point anywhere, so it is allowed only where
- * APP_REDIRECT_SCHEMES lists it (development and staging, never production).
+ * App addresses we hand codes to, listed per environment in APP_REDIRECTS (comma-separated).
+ * An entry is an exact address, or a prefix ending in `*`. Production lists only
+ * `prism://auth`. Expo Go (`exp://`) will open any project a link names, so only exact
+ * development addresses and our own Expo project's prefix may be listed, never a bare host.
  */
-export function isAllowedRedirect(redirect: string, env: Pick<AppEnv, "APP_REDIRECT_SCHEMES">) {
-  const schemes = (env.APP_REDIRECT_SCHEMES ?? "prism").split(",").map((s) => s.trim());
-  if (/[\s\\]/.test(redirect)) return false;
-  let url: URL;
-  try {
-    url = new URL(redirect);
-  } catch {
+export function isAllowedRedirect(redirect: string, env: Pick<AppEnv, "APP_REDIRECTS">) {
+  if (/[\s\\?#]/.test(redirect)) return false;
+  if (redirect !== "prism://auth" && !/^exp:\/\/[^/]+(\/.*)?\/--\/auth$/.test(redirect))
     return false;
-  }
-  const scheme = url.protocol.slice(0, -1);
-  if (!schemes.includes(scheme)) return false;
-  if (scheme === "prism") return redirect === "prism://auth";
-  if (scheme === "exp")
-    return url.search === "" && url.hash === "" && redirect.endsWith("/--/auth");
-  return false;
+  const entries = (env.APP_REDIRECTS ?? "prism://auth")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return entries.some((e) =>
+    e.endsWith("*") ? e.length > 12 && redirect.startsWith(e.slice(0, -1)) : e === redirect,
+  );
 }
 
 async function appSessionResponse(

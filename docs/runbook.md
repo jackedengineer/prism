@@ -131,7 +131,7 @@ Each asks which version (the deploy tags versions with the commit). Then fix for
 
 ### Rotate a secret
 
-- **`STAGING_AUTH_SECRET`:** set the new value in GitHub and run the deploy. Every access token becomes invalid; apps refresh with their session cookie, so nobody is signed out. To sign everyone out as well, revoke sessions: `UPDATE sessions SET revoked_at = now(), revoked_reason = 'rotated' WHERE revoked_at IS NULL;`
+- **`STAGING_AUTH_SECRET`:** set the new value in GitHub and run the deploy. Every access token becomes invalid; apps refresh with their session cookie, so nobody is signed out. To sign everyone out as well, revoke sessions: `UPDATE sessions SET revoked_at = now(), revoked_reason = 'sign_out' WHERE revoked_at IS NULL;`
 - **Database password:** reset it in Neon, update `STAGING_DATABASE_URL`, run the deploy (it updates the Hyperdrive config before anything else).
 - **Cloudflare or Sentry token:** create the new one, update GitHub, run Verify settings, then delete the old one.
 

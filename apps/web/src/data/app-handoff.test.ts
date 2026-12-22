@@ -49,6 +49,14 @@ describe("phone sign-in page", () => {
     ).rejects.toThrow("not_allowed");
   });
 
+  it("asks for a fresh sign-in when the server says this session is too old", async () => {
+    const fetchImpl = async () =>
+      Response.json({ error: { code: "unauthorized" } }, { status: 401 });
+    await expect(
+      handOff({ challenge, redirect: "prism://auth" }, { getToken: async () => "t", fetchImpl }),
+    ).rejects.toThrow("signed_out");
+  });
+
   it("tells the app when the person says no", () => {
     expect(appAddressWith("exp://10.0.0.2:8081/--/auth", { error: "cancelled" })).toBe(
       "exp://10.0.0.2:8081/--/auth?error=cancelled",

@@ -4,4 +4,5 @@ AUTH_SECRET=at-least-32-characters-of-random-text
 ENVIRONMENT=development
 LOG_LEVEL=debug
 ALLOWED_ORIGINS=http://localhost:5173
-APP_REDIRECT_SCHEMES=prism,exp
+# Add your Expo Go address (shown by `expo start`, ending /--/auth) to sign in from a phone.
+APP_REDIRECTS=prism://auth

@@ -40,8 +40,8 @@
     "RUN_STALL_MS": "60000",
     "RUN_MAX_MS": "600000",
     "ALLOWED_ORIGINS": "",
-    // Phone sign-in codes go only to the app itself in production.
-    "APP_REDIRECT_SCHEMES": "prism"
+    // Phone sign-in codes go only to the app itself (see isAllowedRedirect).
+    "APP_REDIRECTS": "prism://auth"
   },
   // Staging. Bindings and vars are not inherited by environments, so they are repeated here.
   // The deploy workflow fills in the Hyperdrive id, the route and the allowed origin.
@@ -74,8 +74,8 @@
         "RUN_STALL_MS": "60000",
         "RUN_MAX_MS": "600000",
         "ALLOWED_ORIGINS": "",
-        // Staging also hands codes to Expo Go, for testing on an iPhone without a build.
-        "APP_REDIRECT_SCHEMES": "prism,exp"
+        // Staging adds our Expo project's updates in Expo Go (task 10) once it has an id.
+        "APP_REDIRECTS": "prism://auth"
       }
     }
   }

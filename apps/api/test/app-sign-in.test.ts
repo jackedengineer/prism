@@ -128,17 +128,40 @@ describe("phone sign-in through the web page", () => {
     "https://evil.example/auth",
     "javascript:alert(1)//x",
     "prismx://auth",
+    "prism://auth/",
+    "PRISM://auth",
     "intent://auth#Intent;scheme=prism;end",
+    // Expo Go at an address we didn't list: anyone can run a project there.
+    "exp://evil.example:8081/--/auth",
+    "exp://192.168.1.2:8081/--/auth?x=1",
   ])("won't make a code for an address that isn't ours: %s", async (redirect) => {
     const web = await webSession();
     const { challenge } = await pkce();
     expect((await appCode(web, challenge, redirect)).status).toBe(403);
   });
 
-  it("makes codes for Expo Go's address where that is allowed (here: development)", async () => {
+  it("makes codes for an Expo Go address this environment lists", async () => {
     const web = await webSession();
     const { challenge } = await pkce();
     expect((await appCode(web, challenge, "exp://192.168.1.2:8081/--/auth")).status).toBe(200);
+  });
+
+  it("makes codes for our Expo project's published updates, by prefix", async () => {
+    const web = await webSession();
+    const { challenge } = await pkce();
+    const ours = "exp://u.expo.dev/00000000-0000-4000-8000-000000000000/group/g1/--/auth";
+    expect((await appCode(web, challenge, ours)).status).toBe(200);
+    const theirs = "exp://u.expo.dev/11111111-0000-4000-8000-000000000000/--/auth";
+    expect((await appCode(web, challenge, theirs)).status).toBe(403);
+  });
+
+  it("won't make a code once the web session has signed out", async () => {
+    const res = await post("/dev/sign-in", { subject: uuidv7() });
+    const web = AuthSession.parse(await res.json());
+    const cookie = res.headers.getSetCookie()[0]?.split(";")[0] ?? "";
+    await post("/v1/auth/sign-out", {}, { Origin: BASE, Cookie: cookie });
+    const { challenge } = await pkce();
+    expect((await appCode(web, challenge)).status).toBe(401);
   });
 
   it("makes codes only for a signed-in page on our own site", async () => {
@@ -172,13 +195,15 @@ describe("app sessions", () => {
     expect(next.deviceId).toBe(app.deviceId);
   });
 
-  it("gives a working token again when the app retries a refresh whose answer it lost", async () => {
+  it("gives the same new token again when the app retries a refresh whose answer it lost", async () => {
     const app = await appSession();
-    await fromApp("/v1/auth/app-refresh", { refreshToken: app.refreshToken }); // answer lost
+    const lost = AppSession.parse(
+      await (await fromApp("/v1/auth/app-refresh", { refreshToken: app.refreshToken })).json(),
+    );
     const retry = await fromApp("/v1/auth/app-refresh", { refreshToken: app.refreshToken });
     expect(retry.status).toBe(200);
-    const kept = AppSession.parse(await retry.json());
-    const after = await fromApp("/v1/auth/app-refresh", { refreshToken: kept.refreshToken });
+    expect(AppSession.parse(await retry.json()).refreshToken).toBe(lost.refreshToken);
+    const after = await fromApp("/v1/auth/app-refresh", { refreshToken: lost.refreshToken });
     expect(after.status).toBe(200);
   });
 

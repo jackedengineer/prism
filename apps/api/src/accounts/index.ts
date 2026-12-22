@@ -19,6 +19,8 @@ export const SESSION_GRACE_MS = 10_000;
 export const SESSION_IDLE_MS = 30 * 24 * 3600 * 1000;
 /** How long a phone sign-in code works. */
 export const APP_CODE_TTL_MS = 60_000;
+/** A phone sign-in needs a web sign-in this recent, so a stolen or old web session can't. */
+export const APP_CODE_FRESH_SIGN_IN_MS = 5 * 60_000;
 
 export interface SignInInput {
   provider: IdentityProvider;
@@ -130,10 +132,24 @@ export class Accounts {
    */
   async createAppCode(input: {
     userId: string;
+    /** The web device asking. It must hold a session signed in within the last five minutes. */
+    deviceId: string;
     challenge: string;
     redirect: string;
   }): Promise<{ code: string; expiresAt: number }> {
     const now = this.now();
+    const fresh = await this.db.query(
+      `SELECT 1 FROM sessions s
+         JOIN devices d ON d.id = s.device_id AND d.revoked_at IS NULL
+         JOIN users u ON u.id = s.user_id AND u.deleted_at IS NULL
+       WHERE s.user_id = $1 AND s.device_id = $2 AND s.revoked_at IS NULL
+         AND s.expires_at > $3 AND s.created_at > $4
+       LIMIT 1`,
+      [input.userId, input.deviceId, now, new Date(now.getTime() - APP_CODE_FRESH_SIGN_IN_MS)],
+    );
+    if (fresh.rows.length === 0) {
+      throw fail("unauthorized", "Please sign in again to continue.", { action: "sign_in" });
+    }
     const code = randomToken();
     const expiresAt = new Date(now.getTime() + APP_CODE_TTL_MS);
     await this.db.query("DELETE FROM app_codes WHERE expires_at < $1", [now]);
@@ -221,7 +237,7 @@ export class Accounts {
   /**
    * Rotates the refresh token. Inside the grace period the previous token still works: the
    * web already holds the newer cookie, so it gets no new token (null). An app can't have
-   * kept an answer it never received, so with `reissue` it gets a fresh one instead.
+   * kept an answer it never received, so with `reissue` it gets that same new token again.
    */
   async refresh(token: string, options: { reissue?: boolean } = {}): Promise<Refreshed> {
     const now = this.now();
@@ -229,10 +245,11 @@ export class Accounts {
     const next = randomToken();
     // One statement, so two refreshes can't both rotate the same token.
     const rotated = await this.db.query<{ id: string; user_id: string; device_id: string }>(
-      `UPDATE sessions SET previous_hash = token_hash, token_hash = $2, rotated_at = $3, expires_at = $4
+      `UPDATE sessions SET previous_hash = token_hash, token_hash = $2, rotated_at = $3, expires_at = $4,
+         next_token_enc = $5
        WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > $3
        RETURNING id, user_id, device_id`,
-      [hash, await sha256(next), now, expiry(now)],
+      [hash, await sha256(next), now, expiry(now), await sealWith(token, next)],
     );
     const row = rotated.rows[0];
     if (row) return { ...(await this.principal(row)), refreshToken: next };
@@ -244,22 +261,18 @@ export class Accounts {
       rotated_at: Date;
       revoked_at: Date | null;
       expires_at: Date;
+      next_token_enc: Uint8Array | null;
     }>(
-      "SELECT id, user_id, device_id, rotated_at, revoked_at, expires_at FROM sessions WHERE previous_hash = $1",
+      "SELECT id, user_id, device_id, rotated_at, revoked_at, expires_at, next_token_enc FROM sessions WHERE previous_hash = $1",
       [hash],
     );
     const old = earlier.rows[0];
     if (!old || old.revoked_at || old.expires_at <= now) throw signedOut();
     if (now.getTime() - old.rotated_at.getTime() <= SESSION_GRACE_MS) {
       if (!options.reissue) return { ...(await this.principal(old)), refreshToken: null };
-      // The grace period stays anchored to the first rotation, so retries can't extend it.
-      const again = randomToken();
-      const reissued = await this.db.query(
-        `UPDATE sessions SET token_hash = $3, expires_at = $4
-         WHERE id = $1 AND previous_hash = $2 AND revoked_at IS NULL RETURNING id`,
-        [old.id, hash, await sha256(again), expiry(now)],
-      );
-      if (reissued.rows.length === 0) throw signedOut();
+      // The same new token as before, so a replay can't swap out the one the app holds.
+      const again = old.next_token_enc ? await openWith(token, old.next_token_enc) : null;
+      if (!again) throw signedOut();
       return { ...(await this.principal(old)), refreshToken: again };
     }
     await this.db.query(
@@ -357,6 +370,46 @@ function randomToken(): string {
     .replace(/=+$/, "");
 }
 
+/** AES-GCM with a key derived from `keyToken`; returns iv ‖ ciphertext. */
+async function sealWith(keyToken: string, plain: string): Promise<Uint8Array> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    await sha256(`seal:${keyToken}`),
+    "AES-GCM",
+    false,
+    ["encrypt"],
+  );
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const sealed = new Uint8Array(
+    await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(plain)),
+  );
+  const out = new Uint8Array(iv.length + sealed.length);
+  out.set(iv);
+  out.set(sealed, iv.length);
+  return out;
+}
+
+async function openWith(keyToken: string, sealed: Uint8Array): Promise<string | null> {
+  try {
+    const key = await crypto.subtle.importKey(
+      "raw",
+      await sha256(`seal:${keyToken}`),
+      "AES-GCM",
+      false,
+      ["decrypt"],
+    );
+    const bytes = new Uint8Array(sealed);
+    const plain = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: bytes.slice(0, 12) },
+      key,
+      bytes.slice(12),
+    );
+    return new TextDecoder().decode(plain);
+  } catch {
+    return null;
+  }
+}
+
 function base64url(bytes: Uint8Array): string {
   return btoa(String.fromCharCode(...bytes))
     .replaceAll("+", "-")
@@ -371,6 +424,6 @@ function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-async function sha256(text: string): Promise<Uint8Array> {
+async function sha256(text: string): Promise<Uint8Array<ArrayBuffer>> {
   return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
 }

@@ -150,6 +150,38 @@ describe("accounts", () => {
 });
 
 describe("phone sign-in codes", () => {
+  it("needs a web sign-in from the last five minutes on a device that is still signed in", async () => {
+    const { accounts: a, db, c } = await accounts();
+    const web = await a.signIn(google());
+    const ask = () =>
+      a.createAppCode({
+        userId: web.userId,
+        deviceId: web.deviceId,
+        challenge: "c".repeat(43),
+        redirect: "prism://auth",
+      });
+    await expect(ask()).resolves.toMatchObject({ code: expect.any(String) });
+    c.advance(5 * 60_000 + 1);
+    await expect(ask()).rejects.toMatchObject({ body: { code: "unauthorized" } });
+    await a.signIn({ ...google(), subject: "unused" }); // someone else signing in changes nothing
+    await db.end();
+  });
+
+  it("won't make a code for a device that was signed out", async () => {
+    const { accounts: a, db } = await accounts();
+    const web = await a.signIn(google());
+    await a.signOut(web.refreshToken);
+    await expect(
+      a.createAppCode({
+        userId: web.userId,
+        deviceId: web.deviceId,
+        challenge: "c".repeat(43),
+        redirect: "prism://auth",
+      }),
+    ).rejects.toMatchObject({ body: { code: "unauthorized" } });
+    await db.end();
+  });
+
   async function challengeFor(verifier: string) {
     const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
     return btoa(String.fromCharCode(...new Uint8Array(d)))
@@ -164,6 +196,7 @@ describe("phone sign-in codes", () => {
     const web = await a.signIn(google());
     const { code } = await a.createAppCode({
       userId: web.userId,
+      deviceId: web.deviceId,
       challenge: await challengeFor(verifier),
       redirect: "prism://auth",
     });
@@ -179,6 +212,7 @@ describe("phone sign-in codes", () => {
     const web = await a.signIn(google());
     const { code } = await a.createAppCode({
       userId: web.userId,
+      deviceId: web.deviceId,
       challenge: await challengeFor(verifier),
       redirect: "prism://auth",
     });

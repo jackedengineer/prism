@@ -39,6 +39,7 @@ export async function handOff(
     body: JSON.stringify({ challenge: h.challenge, redirect: h.redirect }),
   });
   if (res.status === 403) throw new Error("not_allowed");
+  if (res.status === 401) throw new Error("signed_out");
   if (!res.ok) throw new Error("failed");
   const { code } = AppCode.parse(await res.json());
   return appAddressWith(h.redirect, { code });

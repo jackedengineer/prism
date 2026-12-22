@@ -30,9 +30,11 @@ sessions.onSignedOut(() => location.replace("/"));
 window.addEventListener("storage", (e) => {
   if (e.key === "prism.account" && e.newValue === null) location.replace("/");
 });
-// The phone app's sign-in page: sign in here if needed, then hand the account to the app.
+// The phone app's sign-in page. It always asks for a fresh sign-in, even when this browser is
+// signed in, so a link from someone else can't quietly hand them the account; the server
+// also refuses a web session older than five minutes.
 if (location.pathname === "/app-sign-in") {
-  if (!sessions.account()) await signInFirst(root, sessions);
+  await signInFirst(root, sessions);
   const [{ AppSignIn }, { parseHandoff }] = await Promise.all([
     import("./components/app-sign-in"),
     import("./data/app-handoff"),

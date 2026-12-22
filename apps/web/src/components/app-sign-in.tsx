@@ -30,7 +30,9 @@ export function AppSignIn(props: { sessions: SessionManager; handoff: Handoff | 
       setMessage(
         err instanceof Error && err.message === "not_allowed"
           ? "This link didn't come from the Prism app, so it can't sign in."
-          : "That didn't work. Check your connection and try again.",
+          : err instanceof Error && err.message === "signed_out"
+            ? "Please sign in again to continue."
+            : "That didn't work. Check your connection and try again.",
       );
       setState("error");
     }
@@ -46,7 +48,11 @@ export function AppSignIn(props: { sessions: SessionManager; handoff: Handoff | 
 
   return (
     <Frame title="Sign in to Prism on this phone?">
-      <p>The Prism app will open with your account, threads and drafts.</p>
+      <p>
+        {handoff.redirect.startsWith("exp://")
+          ? "A test version of Prism, running in Expo Go, will open with your account."
+          : "The Prism app will open with your account, threads and drafts."}
+      </p>
       <p className="terms">Only continue if you just tapped Sign in in the Prism app.</p>
       {message && (
         <p className="inline-error" role="alert">
