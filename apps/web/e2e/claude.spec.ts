@@ -23,6 +23,8 @@ async function ready(page: Page) {
 
 async function send(page: Page, text: string) {
   await box(page).fill(text);
+  // Enter does nothing while an answer is still being written, so wait for Send to be back.
+  await expect(page.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
   await box(page).press("Enter");
 }
 
@@ -107,8 +109,13 @@ test("says when it is thinking, and can be stopped", async ({ page }) => {
   await allowed(page);
   await send(page, "[think-forever]");
   await expect(lastAnswer(page)).toContainText("Thinking");
+  // Enter in the meantime sends nothing and loses nothing.
+  await box(page).fill("Typed too soon");
+  await box(page).press("Enter");
+  await expect(box(page)).toHaveValue("Typed too soon");
   await page.getByRole("button", { name: "Stop" }).click();
   await expect(page.locator(".answer-notice").last()).toContainText("You stopped this answer");
+  await expect(box(page)).toHaveValue("Typed too soon");
 });
 
 test("a declined answer shows no part of itself, and the thread carries on", async ({ page }) => {
