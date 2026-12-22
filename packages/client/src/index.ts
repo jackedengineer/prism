@@ -4,6 +4,7 @@ export * from "./account-api";
 export * from "./actions";
 export * from "./answer-options";
 export * from "./blocks";
+export * from "./draft";
 export * from "./lead";
 export * from "./live-read";
 export * from "./open-end";

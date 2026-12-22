@@ -425,6 +425,65 @@ test.describe("with a keyboard and mouse", () => {
     await expect(more).toBeFocused();
   });
 
+  test("after a reload while an answer is being written, the tray comes back as the pill", async ({
+    page,
+  }) => {
+    // Every shape the tray shows, from the first frame of each page load.
+    await page.addInitScript(() => {
+      const seen: string[] = [];
+      (window as unknown as { shapesSeen: string[] }).shapesSeen = seen;
+      new MutationObserver(() => {
+        const el = document.querySelector(".tray");
+        if (!el || el.hasAttribute("data-off")) return;
+        const shape = el.getAttribute("data-shape") ?? "";
+        if (seen[seen.length - 1] !== shape) seen.push(shape);
+      }).observe(document, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ["data-shape", "data-off"],
+      });
+    });
+    await ready(page);
+    await box(page).fill("Reload under me");
+    await send(page).click();
+    await expect(tray(page)).toHaveAttribute("data-shape", "status");
+    await page.reload();
+    await expect(receipts(page)).toHaveCount(1, { timeout: 15_000 });
+    await expect(tray(page)).toHaveAttribute("data-shape", "compose");
+    // Never a message box that then goes away under the first words typed into it.
+    expect(
+      await page.evaluate(() => (window as unknown as { shapesSeen: string[] }).shapesSeen),
+    ).toEqual(["status", "compose"]);
+  });
+
+  test("what is typed stays with its thread, even one left a moment later", async ({ page }) => {
+    await ready(page);
+    await ask(page, "The first thread");
+    await page.getByRole("link", { name: "New thread" }).click();
+    await ask(page, "The second thread");
+    const row = (title: string) => page.locator("aside .thread-row", { hasText: title });
+
+    // The box stays on screen while the thread under it changes; the words must not.
+    await box(page).fill("meant for the second");
+    await row("The first thread").click();
+    await expect(page.locator(".user-message")).toContainText("The first thread");
+    await expect(box(page)).toHaveValue("");
+    await box(page).fill("meant for the first");
+    await row("The second thread").click();
+    await expect(page.locator(".user-message")).toContainText("The second thread");
+    await expect(box(page)).toHaveValue("meant for the second");
+    await row("The first thread").click();
+    await expect(box(page)).toHaveValue("meant for the first");
+    await page.getByRole("link", { name: "New thread" }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(box(page)).toHaveValue("");
+    // And after a reload each is still where it was typed.
+    await page.reload();
+    await row("The second thread").click();
+    await expect(box(page)).toHaveValue("meant for the second");
+  });
+
   test("a second press in the same place, right after the tray opens, is a slip and chooses nothing", async ({
     page,
   }) => {

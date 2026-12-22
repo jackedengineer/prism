@@ -12,6 +12,7 @@ import {
 } from "react";
 import type { Actions } from "./actions";
 import { type AnswerOptions, answerOptions, mustAllow } from "./answer-options";
+import { draftReducer, emptyBox } from "./draft";
 import { liveRead } from "./live-read";
 import type { Rejection, TabSyncStatus, Workspace } from "./workspace";
 
@@ -215,7 +216,9 @@ const DRAFT_SAVE_MS = 1_000;
 /**
  * The message box's text, kept as this device's draft. Loads the saved draft, takes a newer
  * one (such as a withdrawn message) only while the box is empty and untouched, never replaces
- * what is being typed (architecture §8), and saves a second after typing stops.
+ * what is being typed (architecture §8), and saves a second after typing stops. The box may
+ * stay on screen while the thread under it changes: each thread has its own text, and what
+ * was typed is saved on the way out. The rules are in draft.ts.
  */
 export function useDraft(
   threadId: string | null,
@@ -225,50 +228,68 @@ export function useDraft(
   const draftKey = threadId ?? "new";
   const saved = useLiveQuery(
     (store) =>
-      store.read((tx) =>
-        tx.all<{ text: string }>("SELECT text FROM drafts WHERE thread_key = ? AND device_id = ?", [
-          draftKey,
-          deviceId,
-        ]),
-      ),
+      store
+        .read((tx) =>
+          tx.all<{ text: string }>(
+            "SELECT text FROM drafts WHERE thread_key = ? AND device_id = ?",
+            [draftKey, deviceId],
+          ),
+        )
+        // With its thread: a read can finish after the thread on screen has changed.
+        .then((rows) => ({ key: draftKey, text: rows[0]?.text ?? "" })),
     [draftKey, deviceId],
   );
-  const [text, setTextState] = useState("");
-  const dirty = useRef(false);
-  const loaded = useRef<string | null>(null);
+  const [stored, setBox] = useState(() => emptyBox(draftKey));
+  // Another thread is on screen: its box starts empty, in this same render.
+  const box = draftReducer(stored, { type: "opened", key: draftKey });
+  if (box !== stored) setBox(box);
 
   useEffect(() => {
-    if (saved === undefined) return;
-    const draft = saved[0]?.text ?? "";
-    if (loaded.current !== draftKey) {
-      loaded.current = draftKey;
-      if (!dirty.current) setTextState(draft);
-    } else if (!dirty.current && text === "" && draft !== "") {
-      setTextState(draft);
-    }
-  }, [saved, draftKey, text]);
+    if (saved) setBox((b) => draftReducer(b, { type: "read", key: saved.key, text: saved.text }));
+  }, [saved]);
 
   const saveRef = useRef(save);
   saveRef.current = save;
+  /** Typed and not yet saved, with the thread it was typed in. */
+  const pending = useRef<{ key: string; threadId: string | null; text: string } | null>(null);
+
+  // A second after typing stops.
   useEffect(() => {
-    if (!dirty.current) return;
+    if (!box.unsaved) return;
+    const { key, text } = box;
     const t = setTimeout(() => {
-      dirty.current = false;
+      pending.current = null;
+      setBox((b) => (b.key === key ? draftReducer(b, { type: "saved" }) : b));
       void saveRef.current(threadId, text);
     }, DRAFT_SAVE_MS);
     return () => clearTimeout(t);
-  }, [text, threadId]);
+  }, [box, threadId]);
 
-  return {
-    text,
-    setText: (t) => {
-      dirty.current = true;
-      setTextState(t);
+  // Leaving a thread sooner than that: its text is saved now, so it is there on coming back.
+  const shown = useRef(draftKey);
+  useEffect(() => {
+    if (shown.current === draftKey) return;
+    shown.current = draftKey;
+    const left = pending.current;
+    if (!left || left.key === draftKey) return;
+    pending.current = null;
+    void saveRef.current(left.threadId, left.text);
+  }, [draftKey]);
+
+  const setText = useCallback(
+    (text: string) => {
+      pending.current = { key: draftKey, threadId, text };
+      setBox((b) =>
+        draftReducer(draftReducer(b, { type: "opened", key: draftKey }), { type: "typed", text }),
+      );
     },
-    /** After sending: the send itself deletes the saved draft. */
-    clear: () => {
-      dirty.current = false;
-      setTextState("");
-    },
-  };
+    [draftKey, threadId],
+  );
+  /** After sending: the send itself deletes the saved draft. */
+  const clear = useCallback(() => {
+    pending.current = null;
+    setBox((b) => draftReducer(b, { type: "sent" }));
+  }, []);
+
+  return { text: box.text, setText, clear };
 }

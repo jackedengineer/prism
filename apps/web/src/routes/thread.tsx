@@ -180,24 +180,29 @@ export function ThreadScreen() {
     }
   }, [newest, flights]);
 
+  // For a moment after another thread is opened, the last one's read is still here.
+  const current = view?.thread.id === threadId;
   const send = useCallback(
     async (text: string, modelId: string) => {
-      // The composer only sends when the thread has been read; if it hasn't, it keeps the text.
-      if (!view) throw new Error("thread not read yet");
+      // The composer only sends when this thread has been read; if not, it keeps the text.
+      if (!view || !current) throw new Error("thread not read yet");
       await actions.reply(view, text, modelId);
     },
-    [view, actions],
+    [view, current, actions],
   );
   const stop = useCallback(() => {
     if (stopRunId) void actions.stop(stopRunId);
   }, [stopRunId, actions]);
-  const ready = !!view;
+  const ready = !!view && current;
   const screen = useMemo<TrayScreen>(
     () => ({ threadId, ready, send, live, stop, answer: answerFor }),
     [threadId, ready, send, live, stop, answerFor],
   );
-  // A thread that doesn't exist has nothing to reply to.
-  useTrayScreen(view === null ? null : screen);
+  // The tray waits until it is known what the thread is doing: a message box that turned
+  // into the pill a moment later would take the first words typed into it. A thread that
+  // doesn't exist has nothing to reply to.
+  const known = view !== null && (view !== undefined || unshown.length > 0);
+  useTrayScreen(known ? screen : null);
 
   // Selectable messages in reading order: each question and each answer.
   const items = useMemo(() => (view ? selectable(view) : []), [view]);
