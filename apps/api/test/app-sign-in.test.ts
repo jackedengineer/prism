@@ -155,6 +155,19 @@ describe("phone sign-in through the web page", () => {
     expect((await appCode(web, challenge, theirs)).status).toBe(403);
   });
 
+  it("allows a query only on an address listed with exactly that query", async () => {
+    // Expo Go on Android finds the running app by its whole link, channel included.
+    const web = await webSession();
+    const { challenge } = await pkce();
+    const base = "exp://u.expo.dev/22222222-0000-4000-8000-000000000000/--/auth";
+    expect((await appCode(web, challenge, `${base}?channel-name=preview`)).status).toBe(200);
+    expect((await appCode(web, challenge, base)).status).toBe(403);
+    expect((await appCode(web, challenge, `${base}?channel-name=other`)).status).toBe(403);
+    expect((await appCode(web, challenge, `${base}?channel-name=preview&x=1`)).status).toBe(403);
+    const byPrefix = "exp://u.expo.dev/00000000-0000-4000-8000-000000000000/--/auth?x=1";
+    expect((await appCode(web, challenge, byPrefix)).status).toBe(403);
+  });
+
   it("won't make a code once the web session has signed out", async () => {
     const res = await post("/dev/sign-in", { subject: uuidv7() });
     const web = AuthSession.parse(await res.json());

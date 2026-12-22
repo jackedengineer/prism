@@ -40,12 +40,12 @@ Verify: CI green.
 
 ## Task 9: Observability
 - [x] Structured logs, Sentry for React Native (errors only, scrubbed as on the web), echo, first-word and start-up timings labelled ios or android
-- [ ] A Sentry project for the phone app (EXPO_PUBLIC_SENTRY_DSN); until then nothing is sent
+- [x] A Sentry project for the phone app (EXPO_PUBLIC_SENTRY_DSN)
 
 ## Task 10: EAS
 - [x] `eas.json` and app config (SDK 58 targets API 36 and is always edge to edge; backups off, runtime version for Expo Go)
 - [x] Android preview build workflow; EAS Update for Expo Go on push to main
-- [ ] First run with EXPO_TOKEN: commit the project id, list its Expo Go prefix in staging APP_REDIRECTS
+- [x] First run with EXPO_TOKEN: project id committed, its Expo Go address listed in staging APP_REDIRECTS
 
 ### Checkpoint C: the owner runs it on both phones against staging.
 

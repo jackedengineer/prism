@@ -25,7 +25,7 @@ export default defineConfig({
           ENVIRONMENT: "development",
           ALLOWED_ORIGINS: "http://localhost:5173",
           APP_REDIRECTS:
-            "prism://auth,exp://192.168.1.2:8081/--/auth,exp://u.expo.dev/00000000-0000-4000-8000-000000000000/*",
+            "prism://auth,exp://192.168.1.2:8081/--/auth,exp://u.expo.dev/00000000-0000-4000-8000-000000000000/*,exp://u.expo.dev/22222222-0000-4000-8000-000000000000/--/auth?channel-name=preview",
           GOOGLE_CLIENT_IDS: "test-web.apps.googleusercontent.com",
           GOOGLE_TEST_JWKS: inject("googleTestJwks"),
         },

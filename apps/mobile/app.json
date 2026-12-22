@@ -46,6 +46,15 @@
     },
     "runtimeVersion": {
       "policy": "sdkVersion"
+    },
+    "owner": "jackedengineer",
+    "updates": {
+      "url": "https://u.expo.dev/ce9eb44d-e911-4bac-adc7-b4ca66fd7099"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "ce9eb44d-e911-4bac-adc7-b4ca66fd7099"
+      }
     }
   }
 }

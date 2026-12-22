@@ -74,8 +74,9 @@
         "RUN_STALL_MS": "60000",
         "RUN_MAX_MS": "600000",
         "ALLOWED_ORIGINS": "",
-        // Staging adds our Expo project's updates in Expo Go (task 10) once it has an id.
-        "APP_REDIRECTS": "prism://auth"
+        // Staging adds our own Expo project's preview channel in Expo Go: this exact address,
+        // which the app sends (apps/mobile/src/auth/redirect.ts).
+        "APP_REDIRECTS": "prism://auth,exp://u.expo.dev/ce9eb44d-e911-4bac-adc7-b4ca66fd7099/--/auth?channel-name=preview"
       }
     }
   }

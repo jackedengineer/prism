@@ -46,5 +46,5 @@ export async function handOff(
 }
 
 export function appAddressWith(redirect: string, params: Record<string, string>): string {
-  return `${redirect}?${new URLSearchParams(params).toString()}`;
+  return `${redirect}${redirect.includes("?") ? "&" : "?"}${new URLSearchParams(params).toString()}`;
 }

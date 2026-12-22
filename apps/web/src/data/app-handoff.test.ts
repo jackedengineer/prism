@@ -58,6 +58,9 @@ describe("phone sign-in page", () => {
   });
 
   it("tells the app when the person says no", () => {
+    expect(appAddressWith("exp://u.expo.dev/p/--/auth?channel-name=preview", { code: "c" })).toBe(
+      "exp://u.expo.dev/p/--/auth?channel-name=preview&code=c",
+    );
     expect(appAddressWith("exp://10.0.0.2:8081/--/auth", { error: "cancelled" })).toBe(
       "exp://10.0.0.2:8081/--/auth?error=cancelled",
     );

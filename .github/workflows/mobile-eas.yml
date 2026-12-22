@@ -66,25 +66,15 @@ jobs:
         working-directory: .
       - name: Sign in to Expo
         run: npx -y eas-cli@latest whoami
-      - name: Link the EAS project (finds it by slug after the first run)
-        id: project
-        run: |
-          npx -y eas-cli@latest init --non-interactive --force
-          id=$(npx expo config --json | jq -r '.extra.eas.projectId')
-          echo "id=$id" >> "$GITHUB_OUTPUT"
-          {
-            echo "### EAS project"
-            echo "Project id: \`$id\`"
-          } >> "$GITHUB_STEP_SUMMARY"
       - name: Publish the update for Expo Go and preview builds
         run: |
           npx -y eas-cli@latest update --channel preview --platform all --non-interactive \
             --message "$(git log -1 --format=%h): $(git log -1 --format=%s | cut -c1-60)" --json > "$RUNNER_TEMP/update.json"
-          id="${{ steps.project.outputs.id }}"
+          id=$(jq -r '.expo.extra.eas.projectId' app.json)
           {
             echo "### Open on a phone"
             echo "Expo Go (iPhone or Android): \`exp://u.expo.dev/$id?channel-name=preview\`"
-            echo "Or scan the update's QR code on expo.dev → Projects → prism → Updates."
+            echo "Use this link, not expo.dev's QR code: sign-in returns to exactly this address."
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Build the Android APK
         if: ${{ inputs.android_build }}
@@ -93,3 +83,8 @@ jobs:
           url=$(jq -r '.[0].id | "https://expo.dev/accounts/_/projects/prism/builds/" + .' "$RUNNER_TEMP/build.json")
           echo "### Android build started" >> "$GITHUB_STEP_SUMMARY"
           echo "When it finishes, open it on the phone from expo.dev → Projects → prism → Builds ($url)." >> "$GITHUB_STEP_SUMMARY"
+      - name: Recent Android builds
+        if: ${{ !cancelled() }}
+        run: |
+          npx -y eas-cli@latest build:list --platform android --limit 3 --non-interactive --json > "$RUNNER_TEMP/builds.json"
+          jq -r '.[] | "build \(.id) \(.status) \(.gitCommitHash[0:7]) \(.createdAt)"' "$RUNNER_TEMP/builds.json"

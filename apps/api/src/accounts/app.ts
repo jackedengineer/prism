@@ -63,20 +63,24 @@ export async function appSignOut(request: Request, env: AppEnv, body: unknown): 
 
 /**
  * App addresses we hand codes to, listed per environment in APP_REDIRECTS (comma-separated).
- * An entry is an exact address, or a prefix ending in `*`. Production lists only
+ * An entry is an exact address, or a prefix ending in `*`. Only an exact entry may have a
+ * query, and then with nothing added. Production lists only
  * `prism://auth`. Expo Go (`exp://`) will open any project a link names, so only exact
  * development addresses and our own Expo project's prefix may be listed, never a bare host.
  */
 export function isAllowedRedirect(redirect: string, env: Pick<AppEnv, "APP_REDIRECTS">) {
-  if (/[\s\\?#]/.test(redirect)) return false;
-  if (redirect !== "prism://auth" && !/^exp:\/\/[^/]+(\/.*)?\/--\/auth$/.test(redirect))
+  if (/[\s\\#]/.test(redirect)) return false;
+  const [address] = redirect.split("?");
+  if (redirect !== "prism://auth" && !/^exp:\/\/[^/]+(\/.*)?\/--\/auth$/.test(address ?? ""))
     return false;
   const entries = (env.APP_REDIRECTS ?? "prism://auth")
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
   return entries.some((e) =>
-    e.endsWith("*") ? e.length > 12 && redirect.startsWith(e.slice(0, -1)) : e === redirect,
+    e.endsWith("*")
+      ? e.length > 12 && !redirect.includes("?") && redirect.startsWith(e.slice(0, -1))
+      : e === redirect,
   );
 }
 

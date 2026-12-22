@@ -9,7 +9,8 @@
       "env": {
         "EXPO_PUBLIC_PRISM_URL": "https://prism-staging.jacked.dev",
         "EXPO_PUBLIC_PRISM_ENV": "staging",
-        "SENTRY_DISABLE_AUTO_UPLOAD": "true"
+        "SENTRY_DISABLE_AUTO_UPLOAD": "true",
+        "EXPO_PUBLIC_SENTRY_DSN": "https://27f0e1354751132ca6f5504128dc7f08@o4512388667539456.ingest.de.sentry.io/4512644246339664"
       }
     },
     "preview": {

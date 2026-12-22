@@ -146,8 +146,8 @@ Each asks which version (the deploy tags versions with the commit). Then fix for
 
 **Settings.** `EXPO_TOKEN` (secret, from expo.dev → Account settings → Access tokens). `EXPO_PUBLIC_SENTRY_DSN` (variable, a Sentry project for React Native); without it the app sends no errors.
 
-**Opening it.** iPhone: Expo Go, with the link in the workflow's summary or the QR code on expo.dev → prism → Updates. Android: install the APK from expo.dev → prism → Builds, which then takes updates from the `preview` channel.
+**Opening it.** iPhone: Expo Go, with the link in the workflow's summary, `exp://u.expo.dev/ce9eb44d-e911-4bac-adc7-b4ca66fd7099?channel-name=preview` (Android works too). Don't use the QR code on expo.dev: it opens a different link, and sign-in on Android returns to this one. Android: install the APK from expo.dev → prism → Builds, which then takes updates from the `preview` channel.
 
-**Sign-in from Expo Go.** The server hands codes only to listed addresses (`APP_REDIRECTS`). Staging lists our Expo project's prefix, `exp://u.expo.dev/<project id>/*`; builds use `prism://auth`. If sign-in says "This link didn't come from the Prism app", the address the app sent isn't listed: compare it with `APP_REDIRECTS` in `apps/api/wrangler.jsonc`.
+**Sign-in from Expo Go.** The server hands codes only to listed addresses (`APP_REDIRECTS`). Staging lists our Expo project's preview channel, exactly as `apps/mobile/src/auth/redirect.ts` sends it; builds use `prism://auth`. If sign-in says "This link didn't come from the Prism app", the address the app sent isn't listed: compare it with `APP_REDIRECTS` in `apps/api/wrangler.jsonc`.
 
 **Roll back an update.** expo.dev → prism → Updates → the previous group → Republish, or `eas update:republish --group <id>`.

@@ -1,3 +1,4 @@
+import Constants, { ExecutionEnvironment } from "expo-constants";
 import {
   CryptoDigestAlgorithm,
   CryptoEncoding,
@@ -9,6 +10,7 @@ import * as SecureStore from "expo-secure-store";
 import * as WebBrowser from "expo-web-browser";
 import { Platform } from "react-native";
 import { PRISM_URL } from "@/config";
+import { appRedirect } from "./redirect";
 import { type AuthBrowser, PhoneSession, type PkceCrypto, type SecretStore } from "./session";
 
 /** The phone's keychain (iOS) or Keystore-backed storage (Android), this device only. */
@@ -41,10 +43,12 @@ export function createPhoneSession(): PhoneSession {
   return new PhoneSession({
     apiUrl: PRISM_URL,
     webUrl: PRISM_URL,
-    // prism://auth in a build; exp://<host>/--/auth in Expo Go, which the server must list.
-    // Expo Go adds the update's channel as a query; the auth session matches on the scheme,
-    // and the server accepts only exact addresses, so the query is left off.
-    redirect: Linking.createURL("auth").split("?")[0] ?? "prism://auth",
+    redirect: appRedirect({
+      created: Linking.createURL("auth"),
+      expoGo: Constants.executionEnvironment === ExecutionEnvironment.StoreClient,
+      devServer: !!Constants.expoGoConfig?.developer,
+      projectId: Constants.easConfig?.projectId ?? Constants.expoConfig?.extra?.eas?.projectId,
+    }),
     platform: Platform.OS === "ios" ? "ios" : "android",
     secrets: secureStore,
     browser,
