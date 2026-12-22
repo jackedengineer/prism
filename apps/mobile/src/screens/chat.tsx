@@ -422,9 +422,15 @@ export function Chat(props: { initialThreadId?: string | null }) {
               canRetry={picked?.canRetry ?? false}
               canReport={picked?.canReport ?? false}
               onCopy={async () => {
-                if (!picked) return;
-                await Clipboard.setStringAsync(picked.text);
-                tap();
+                if (!picked) return false;
+                // The clipboard can refuse (the system's own limits). Which answer, never its words.
+                const copied = await Clipboard.setStringAsync(picked.text).catch((err: unknown) => {
+                  app.log.warn("answer.copy_failed", { runId: picked.runId, err });
+                  return null;
+                });
+                if (copied === false) app.log.warn("answer.copy_failed", { runId: picked.runId });
+                if (copied) tap();
+                return copied === true;
               }}
               onCopied={() => {
                 const s = trayNow.current;

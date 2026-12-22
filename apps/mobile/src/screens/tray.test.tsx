@@ -78,6 +78,28 @@ describe("an answer's actions", () => {
     }
   });
 
+  it.each([
+    ["throws", () => Promise.reject(new Error("no clipboard"))],
+    ["says it did not copy", () => Promise.resolve(false)],
+  ])("say so when the clipboard %s, log a code and no words, and stay open", async (_, fails) => {
+    jest.mocked(Clipboard.setStringAsync).mockImplementationOnce(fails);
+    const { services } = await answered();
+    const warned = jest.spyOn(services.app.log, "warn");
+    await fireEvent.press(screen.getByRole("button", { name: "Answer actions" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Copy" }));
+    expect(await screen.findByRole("button", { name: "Couldn’t copy" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Copied" })).toBeNull();
+    expect(warned).toHaveBeenCalledWith(
+      "answer.copy_failed",
+      expect.objectContaining({ runId: expect.any(String) }),
+    );
+    expect(JSON.stringify(warned.mock.calls)).not.toContain("lower(email)");
+    // The actions stay, and Copy comes back to be tried again.
+    expect(await screen.findByRole("button", { name: "Copy" }, { timeout: 3000 })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Close" })).toBeTruthy();
+    services.app.workspace.close();
+  });
+
   it("open the report sheet as it was, with its own words", async () => {
     const { services } = await answered();
     await fireEvent.press(screen.getByRole("button", { name: "Answer actions" }));
