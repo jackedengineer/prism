@@ -219,14 +219,26 @@ export function Island(props: IslandProps) {
     "worklet";
     if (!dragging.get()) return;
     dragging.set(false);
+    thrown.set(true);
+    if (e.canceled) {
+      // The drag was taken from the finger: Back closed the sheet under it, or the system
+      // stepped in. Nothing was decided, so the sheet carries on to where it was heading
+      // and the screen is told nothing. (Telling it "open" here undid the Back.)
+      const to = heading.get();
+      progress.set(withSpring(to, to === 1 ? SPRING.sheetOpen : SPRING.sheetClose));
+      return;
+    }
     const wasOpen = grabbedAt.get() > 0.5;
-    const velocity = e.canceled ? 0 : e.velocityY / 1000;
-    const open = e.canceled
-      ? wasOpen
-      : sheetRelease({ wasOpen, progress: progress.get(), velocity, flick: FLICK, settle: SETTLE });
+    const velocity = e.velocityY / 1000;
+    const open = sheetRelease({
+      wasOpen,
+      progress: progress.get(),
+      velocity,
+      flick: FLICK,
+      settle: SETTLE,
+    });
     const speed = Math.max(-MAX_THROW, Math.min(MAX_THROW, (-velocity * 1000) / reach.get()));
     heading.set(open ? 1 : 0);
-    thrown.set(true);
     progress.set(
       withSpring(open ? 1 : 0, {
         ...(open ? SPRING.sheetOpen : SPRING.sheetClose),
@@ -248,6 +260,7 @@ export function Island(props: IslandProps) {
   // The worklets plugin reads these objects as written, so each is spelled out in full.
   const resting = !sheetOpen && props.canDragOpen && (shape === "compose" || shape === "status");
   const panTray = usePanGesture({
+    testID: "tray",
     activeOffsetY: [-START, START],
     failOffsetX: [-2 * START, 2 * START],
     onBegin: hold,
@@ -258,6 +271,7 @@ export function Island(props: IslandProps) {
     enabled: resting,
   });
   const panHead = usePanGesture({
+    testID: "threads-head",
     activeOffsetY: [-START, START],
     failOffsetX: [-2 * START, 2 * START],
     onBegin: hold,
@@ -269,6 +283,7 @@ export function Island(props: IslandProps) {
   });
   // Downward only, and only from the top of the list: any other touch is the list's own scroll.
   const panList = usePanGesture({
+    testID: "threads-list",
     activeOffsetY: START,
     failOffsetY: -START,
     failOffsetX: [-2 * START, 2 * START],

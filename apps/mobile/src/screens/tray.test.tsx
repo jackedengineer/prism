@@ -4,6 +4,11 @@ import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { AccessibilityInfo, BackHandler, StyleSheet } from "react-native";
+import { State } from "react-native-gesture-handler";
+import {
+  createGestureController,
+  getByGestureTestId,
+} from "react-native-gesture-handler/jest-utils";
 import { answer, Signed, testServices } from "@/test/harness";
 import { Chat } from "./chat";
 
@@ -201,6 +206,89 @@ describe("Android's back button", () => {
       await screen.findByRole("header", { name: "What do you want to figure out?" }),
     ).toBeTruthy();
     expect(await back()).toBe(false);
+    services.app.workspace.close();
+  });
+});
+
+describe("a finger on the tray", () => {
+  it("drags the threads sheet open from the tray, and closed again by its heading", async () => {
+    const { services } = await answered();
+    const up = createGestureController("tray");
+    await act(async () => {
+      up.begin();
+      up.activate({ translationY: 0 });
+      up.update({ translationY: -400 });
+      up.end({ translationY: -400, velocityY: 0 });
+    });
+    expect(await screen.findByRole("header", { name: "Threads" })).toBeTruthy();
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 900));
+    });
+    const down = createGestureController("threads-head");
+    await act(async () => {
+      down.begin();
+      down.activate({ translationY: 0 });
+      down.update({ translationY: 400 });
+      down.end({ translationY: 400, velocityY: 0 });
+    });
+    await waitFor(() => expect(screen.queryByRole("header", { name: "Threads" })).toBeNull());
+    services.app.workspace.close();
+  });
+
+  it("leaves the sheet where it was after a drag too short to count", async () => {
+    const { services } = await answered();
+    const up = createGestureController("tray");
+    await act(async () => {
+      up.begin();
+      up.activate({ translationY: 0 });
+      up.update({ translationY: -60 });
+      up.end({ translationY: -60, velocityY: 0 });
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 100));
+    });
+    expect(screen.queryByRole("header", { name: "Threads" })).toBeNull();
+    services.app.workspace.close();
+  });
+});
+
+describe("Android's back button, pressed while the threads sheet is being dragged", () => {
+  it("closes the sheet, and the end of the drag it cut short does not open it again", async () => {
+    const listen = jest.spyOn(BackHandler, "addEventListener");
+    const { services } = await answered();
+    await fireEvent.press(screen.getByRole("button", { name: "Threads" }));
+    expect(screen.getByRole("header", { name: "Threads" })).toBeTruthy();
+    // Let the sheet come to rest open before a finger takes it.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 900));
+    });
+    const drag = createGestureController("threads-head");
+    await act(async () => {
+      drag.begin();
+      drag.activate({ translationY: 0 });
+      drag.update({ translationY: 60 });
+    });
+    const pressed = listen.mock.calls.at(-1)?.[1] as (() => boolean | null | undefined) | undefined;
+    await act(async () => {
+      expect(pressed?.()).toBe(true);
+    });
+    expect(screen.queryByRole("header", { name: "Threads" })).toBeNull();
+    // The sheet's drag is switched off with the sheet, and the system ends it as cancelled.
+    // The test controller won't speak to a gesture that is off, so this is said to it directly.
+    const head = getByGestureTestId("threads-head") as unknown as {
+      handlerTag: number;
+      detectorCallbacks: { jsEventHandler?: (event: Record<string, unknown>) => void };
+    };
+    await act(async () => {
+      head.detectorCallbacks.jsEventHandler?.({
+        oldState: State.ACTIVE,
+        state: State.CANCELLED,
+        handlerTag: head.handlerTag,
+        handlerData: { translationY: 60, velocityY: 0 },
+      });
+    });
+    expect(screen.queryByRole("header", { name: "Threads" })).toBeNull();
+    expect(screen.getByText("Use the one on lower(email).")).toBeTruthy();
     services.app.workspace.close();
   });
 });
