@@ -27,7 +27,7 @@
 - [x] The same on the phone
 
 ## Task 7: Ship
-- [ ] Deploy passes the key to the runner; Verify settings checks it; runbook; ADR 0003
+- [x] Deploy passes the key to the runner; Verify settings checks it; runbook; ADR 0003
 - [x] Browser tests for permission, picker and a real-shaped answer
 - [ ] A live answer on staging (needs the owner's key)
 
