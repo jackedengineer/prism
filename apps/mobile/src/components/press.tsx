@@ -1,5 +1,6 @@
 import { motion } from "@prism/tokens";
-import type { PressableProps, StyleProp, ViewStyle } from "react-native";
+import type { Ref } from "react";
+import type { HostInstance, PressableProps, StyleProp, ViewStyle } from "react-native";
 import { Pressable } from "react-native";
 import Animated, {
   useAnimatedStyle,
@@ -21,7 +22,12 @@ const timing = { duration: MS.press, easing: EASE_OUT, ...ALWAYS } as const;
  * button unless told otherwise.
  */
 export function Press(
-  props: Omit<PressableProps, "style"> & { style?: StyleProp<ViewStyle>; flat?: boolean },
+  props: Omit<PressableProps, "style"> & {
+    style?: StyleProp<ViewStyle>;
+    /** Dims instead of shrinking: for something too small to be seen shrinking. */
+    flat?: boolean;
+    ref?: Ref<HostInstance> | undefined;
+  },
 ) {
   const { style, flat, onPressIn, onPressOut, disabled, ...rest } = props;
   const down = useSharedValue(0);

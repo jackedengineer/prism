@@ -1,7 +1,14 @@
 import { companiesOf, isAllowed, mustAllow } from "@prism/client";
 import { useAnswering } from "@prism/client/react";
 import { formatCost, typicalCostMicros } from "@prism/models";
-import { ScrollView, StyleSheet, View } from "react-native";
+import type { Ref } from "react";
+import {
+  type GestureResponderEvent,
+  type HostInstance,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { useServices } from "@/app-context";
 import { Icon } from "@/components/icon";
 import { Press } from "@/components/press";
@@ -14,8 +21,10 @@ export interface ModelsPanelProps {
   title: string;
   /** The model that is ticked: the one in use, or the one that wrote the answer. */
   chosenId: string | null;
-  onPick: (modelId: string) => void;
+  onPick: (modelId: string, e: GestureResponderEvent) => void;
   onClose: () => void;
+  /** Where a screen reader lands when the list opens. */
+  landRef?: Ref<HostInstance> | undefined;
 }
 
 /**
@@ -39,7 +48,7 @@ export function ModelsPanel(props: ModelsPanelProps) {
     >
       <View style={styles.head}>
         <View style={styles.grow}>
-          <Text variant="row" color="onTray" accessibilityRole="header">
+          <Text ref={props.landRef} variant="row" color="onTray" accessibilityRole="header">
             {props.title}
           </Text>
           <Text variant="meta" color="traySoft">
@@ -63,7 +72,7 @@ export function ModelsPanel(props: ModelsPanelProps) {
               accessibilityRole="radio"
               accessibilityState={{ checked: on }}
               accessibilityLabel={[m.label, m.bestFor, price, status].filter(Boolean).join(", ")}
-              onPress={() => props.onPick(m.id)}
+              onPress={(e) => props.onPick(m.id, e)}
               style={[styles.model, { backgroundColor: color.trayRaised }]}
             >
               <View style={styles.grow}>

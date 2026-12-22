@@ -1,5 +1,11 @@
-import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, StyleSheet, View } from "react-native";
+import { type Ref, useEffect, useRef, useState } from "react";
+import {
+  AccessibilityInfo,
+  type GestureResponderEvent,
+  type HostInstance,
+  StyleSheet,
+  View,
+} from "react-native";
 import { Icon, type IconName } from "@/components/icon";
 import { Press } from "@/components/press";
 import { Text } from "@/components/text";
@@ -16,9 +22,11 @@ export interface ActionsPanelProps {
   onCopy: () => Promise<void>;
   /** Copy has said "Copied" for long enough. */
   onCopied: () => void;
-  onRetry: () => void;
+  onRetry: (e: GestureResponderEvent) => void;
   onReport: () => void;
   onClose: () => void;
+  /** Where a screen reader lands when these open. */
+  landRef?: Ref<HostInstance> | undefined;
 }
 
 /** What you can do with the answer you tapped. */
@@ -41,6 +49,7 @@ export function ActionsPanel(props: ActionsPanelProps) {
   return (
     <View style={styles.tiles}>
       <Tile
+        landRef={props.landRef}
         icon={copied ? "check" : "copy"}
         label={copied ? "Copied" : "Copy"}
         hint="Copies this answer"
@@ -53,10 +62,17 @@ export function ActionsPanel(props: ActionsPanelProps) {
   );
 }
 
-function Tile(props: { icon: IconName; label: string; hint?: string; onPress: () => void }) {
+function Tile(props: {
+  icon: IconName;
+  label: string;
+  hint?: string;
+  onPress: (e: GestureResponderEvent) => void;
+  landRef?: Ref<HostInstance> | undefined;
+}) {
   const { color } = useTheme();
   return (
     <Press
+      ref={props.landRef}
       accessibilityLabel={props.label}
       accessibilityHint={props.hint}
       onPress={props.onPress}

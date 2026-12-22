@@ -26,7 +26,16 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { BackHandler, Keyboard, Pressable, StyleSheet, View } from "react-native";
+import {
+  AccessibilityInfo,
+  BackHandler,
+  type GestureResponderEvent,
+  type HostInstance,
+  Keyboard,
+  Pressable,
+  StyleSheet,
+  View,
+} from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useServices } from "@/app-context";
@@ -65,6 +74,21 @@ const BY_HAND: ReadonlySet<TrayEvent["type"]> = new Set([
   "picked",
   "sheet",
 ]);
+
+/** A screen reader is moved into what a person opened once it has faded in. */
+const LAND_MS = 400;
+/** A second tap this soon, this close to the first, was not aimed at what appeared under it. */
+const STRAY_MS = 300;
+const STRAY_PT = 32;
+
+type Showing = TrayState["panel"] | "status" | "sheet";
+const showing = (s: TrayState): Showing => (s.sheet ? "sheet" : trayShape(s));
+
+/** Where a press landed, if it landed anywhere: an activation by a screen reader has no place. */
+function placeOf(e: GestureResponderEvent): { pageX: number; pageY: number } | null {
+  const at = e?.nativeEvent;
+  return at && (at.pageX > 0 || at.pageY > 0) ? at : null;
+}
 
 /** The thread on the page: undefined while it is read, null if there is no such thread. */
 function useThread(threadId: string | null): ThreadView | null | undefined {
@@ -107,14 +131,52 @@ export function Chat(props: { initialThreadId?: string | null }) {
   const head = view?.thread.head_message_id;
   const headAnswer = head ? view?.answers.get(head) : undefined;
 
+  // Where a screen reader lands in each thing the tray can show.
+  const lands = useRef<Partial<Record<Showing, HostInstance | null>>>({});
+  const landAt = (key: Showing) => (el: HostInstance | null) => {
+    lands.current[key] = el;
+  };
+  const landing = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => void (landing.current && clearTimeout(landing.current)), []);
+  /** A person changed what the tray shows: take the screen reader there, or back where it was. */
+  const land = (was: TrayState, next: TrayState) => {
+    const to = showing(next);
+    if (to === showing(was)) return;
+    const back = to === "compose" && was.panel === "actions" ? picked : null;
+    if (landing.current) clearTimeout(landing.current);
+    landing.current = setTimeout(() => {
+      const el = lands.current[to];
+      if (back) back.refocus();
+      else if (el) AccessibilityInfo.sendAccessibilityEvent(el, "focus");
+    }, LAND_MS);
+  };
+
   /** One step of the tray. Says whether anything changed. */
   const act = (event: TrayEvent): boolean => {
-    const next = trayReducer(trayNow.current, event);
-    if (next === trayNow.current) return false;
+    const was = trayNow.current;
+    const next = trayReducer(was, event);
+    if (next === was) return false;
     trayNow.current = next;
     setTray(next);
-    if (BY_HAND.has(event.type)) tap();
+    if (BY_HAND.has(event.type)) {
+      tap();
+      land(was, next);
+    }
     return true;
+  };
+
+  // The tray just put something new under the finger. The second half of a double tap is not
+  // a choice of whatever that is. A press with no place on screen (a screen reader's) never is.
+  const armed = useRef<{ until: number; x: number; y: number } | null>(null);
+  const arm = (e: GestureResponderEvent) => {
+    const at = placeOf(e);
+    armed.current = at && { until: Date.now() + STRAY_MS, x: at.pageX, y: at.pageY };
+  };
+  const stray = (e: GestureResponderEvent): boolean => {
+    const a = armed.current;
+    const at = placeOf(e);
+    if (!a || !at || Date.now() > a.until) return false;
+    return Math.hypot(at.pageX - a.x, at.pageY - a.y) < STRAY_PT;
   };
   const failed = (event: string) => (err: unknown) => app.log.error(event, { err });
 
@@ -174,7 +236,8 @@ export function Chat(props: { initialThreadId?: string | null }) {
     setPicked(pick);
     act({ type: "select", runId: pick.runId });
   };
-  const pickModel = async (modelId: string) => {
+  const pickModel = async (modelId: string, e: GestureResponderEvent) => {
+    if (stray(e)) return;
     const { modelsFor } = trayNow.current;
     const target = picked;
     act({ type: "picked" });
@@ -293,13 +356,19 @@ export function Chat(props: { initialThreadId?: string | null }) {
         canDragOpen={!boxScrolls}
         onSheet={openSheet}
         onRest={setRest}
+        onEscape={() => act({ type: "back" })}
         panels={{
           compose: (
             <ComposePanel
               threadId={threadId}
+              landRef={landAt("compose")}
               onSend={send}
-              onThreads={() => openSheet(true)}
-              onModels={() => {
+              onThreads={(e) => {
+                arm(e);
+                openSheet(true);
+              }}
+              onModels={(e) => {
+                arm(e);
                 Keyboard.dismiss();
                 act({ type: "models" });
               }}
@@ -309,6 +378,7 @@ export function Chat(props: { initialThreadId?: string | null }) {
           status: (
             <StatusPanel
               label={label}
+              landRef={landAt("status")}
               onStop={
                 stopRunId
                   ? () => {
@@ -322,6 +392,7 @@ export function Chat(props: { initialThreadId?: string | null }) {
           ),
           actions: (
             <ActionsPanel
+              landRef={landAt("actions")}
               canRetry={picked?.canRetry ?? false}
               canReport={picked?.canReport ?? false}
               onCopy={async () => {
@@ -338,7 +409,10 @@ export function Chat(props: { initialThreadId?: string | null }) {
                   setTray(next);
                 }
               }}
-              onRetry={() => act({ type: "retry" })}
+              onRetry={(e) => {
+                arm(e);
+                act({ type: "retry" });
+              }}
               onReport={() => {
                 setReporting(picked);
                 act({ type: "close" });
@@ -348,21 +422,32 @@ export function Chat(props: { initialThreadId?: string | null }) {
           ),
           models: (
             <ModelsPanel
+              landRef={landAt("models")}
               title={tray.modelsFor === "retry" ? "Ask again with" : "Answer with"}
               chosenId={
                 tray.modelsFor === "retry" ? (picked?.modelId ?? null) : (options?.modelId ?? null)
               }
-              onPick={(id) => void pickModel(id).catch(failed("models.save_failed"))}
+              onPick={(id, e) => void pickModel(id, e).catch(failed("models.save_failed"))}
               onClose={() => act({ type: "close" })}
             />
           ),
         }}
-        sheetHead={<ThreadsHead onNew={() => go(null)} onClose={() => openSheet(false)} />}
+        sheetHead={
+          <ThreadsHead
+            landRef={landAt("sheet")}
+            onNew={(e) => {
+              if (!stray(e)) go(null);
+            }}
+            onClose={() => openSheet(false)}
+          />
+        }
         sheetBody={
           <ThreadsList
             current={threadId}
             open={tray.sheet}
-            onOpen={go}
+            onOpen={(id, e) => {
+              if (!stray(e)) go(id);
+            }}
             onAtTop={setListAtTop}
             onSettings={() => {
               openSheet(false);

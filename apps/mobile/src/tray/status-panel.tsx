@@ -1,5 +1,6 @@
 import { tray as trayTokens } from "@prism/tokens";
-import { StyleSheet, View } from "react-native";
+import type { Ref } from "react";
+import { type HostInstance, StyleSheet, View } from "react-native";
 import Animated, { useReducedMotion } from "react-native-reanimated";
 import { Icon } from "@/components/icon";
 import { Press } from "@/components/press";
@@ -23,6 +24,8 @@ export function StatusPanel(props: {
   onStop: (() => void) | null;
   /** The pill has no threads button: a drag up opens them, and so does this, for a screen reader. */
   onThreads: () => void;
+  /** Where a screen reader lands when a person brings the tray back to this shape. */
+  landRef?: Ref<HostInstance> | undefined;
 }) {
   const { color } = useTheme();
   const still = useReducedMotion();
@@ -47,9 +50,10 @@ export function StatusPanel(props: {
         <View style={[styles.dot, { backgroundColor: color.accent }]} />
       </View>
       <Text
+        ref={props.landRef}
         variant="ui"
         color="onTray"
-        numberOfLines={1}
+        numberOfLines={2}
         accessibilityActions={[{ name: "threads", label: "Threads" }]}
         onAccessibilityAction={(e) => {
           if (e.nativeEvent.actionName === "threads") props.onThreads();
@@ -84,6 +88,6 @@ const styles = StyleSheet.create({
   dotBox: { width: DOT, height: DOT },
   dot: { width: DOT, height: DOT, borderRadius: DOT / 2 },
   ring: { position: "absolute" },
-  label: { flexGrow: 1, fontVariant: ["tabular-nums"] },
+  label: { flexGrow: 1, flexShrink: 1, fontVariant: ["tabular-nums"] },
   stop: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
 });

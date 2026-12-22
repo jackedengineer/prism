@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import { BackHandler } from "react-native";
+import { AccessibilityInfo, BackHandler } from "react-native";
 import { answer, Signed, testServices } from "@/test/harness";
 import { Chat } from "./chat";
 
@@ -198,6 +198,84 @@ describe("a tap in the hand", () => {
     await answer(services, "Again.");
     await screen.findByText("Again.");
     expect(taps()).toBe(2);
+    services.app.workspace.close();
+  });
+});
+
+describe("for a screen reader", () => {
+  const focused = () =>
+    jest
+      .mocked(AccessibilityInfo.sendAccessibilityEvent)
+      .mock.calls.filter(([, type]) => type === "focus").length;
+  const settle = () => act(async () => jest.advanceTimersByTime(600));
+
+  it("moves into what a person opened, and back to the answer when its actions close", async () => {
+    jest.useFakeTimers();
+    try {
+      const { services } = await answered();
+      await settle();
+      expect(focused()).toBe(0);
+      await fireEvent.press(screen.getByRole("button", { name: "Answer actions" }));
+      await settle();
+      expect(focused()).toBe(1);
+      await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+      await settle();
+      expect(focused()).toBe(2);
+      await fireEvent.press(screen.getByRole("button", { name: "Threads" }));
+      await settle();
+      expect(focused()).toBe(3);
+      services.app.workspace.close();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("is left where it is reading when the app changes the tray by itself", async () => {
+    const { services, id } = await answered();
+    const view = await threadView(services.app.workspace.store, id);
+    if (!view) throw new Error("no thread");
+    await services.actions.reply(view, "Again?", "sim/echo");
+    await screen.findByRole("button", { name: "Stop" });
+    await answer(services, "Again.");
+    await screen.findByText("Again.");
+    await new Promise((r) => setTimeout(r, 600));
+    expect(focused()).toBe(0);
+    services.app.workspace.close();
+  });
+
+  it("opens the threads from the status pill, which has no button for them", async () => {
+    const services = await testServices();
+    const id = await services.actions.startThread("Waiting", "sim/echo");
+    await render(
+      <Signed services={services}>
+        <Chat initialThreadId={id} />
+      </Signed>,
+    );
+    await waitFor(() => expect(screen.getAllByText("Waiting to send")).toHaveLength(2));
+    const [, pill] = screen.getAllByText("Waiting to send");
+    if (!pill) throw new Error("expected the pill's words");
+    await fireEvent(pill, "accessibilityAction", { nativeEvent: { actionName: "threads" } });
+    expect(await screen.findByRole("header", { name: "Threads" })).toBeTruthy();
+    services.app.workspace.close();
+  });
+});
+
+describe("a second tap on the same spot", () => {
+  it("does not pick whatever the tray just put under the finger", async () => {
+    const { services } = await answered(REAL);
+    const choose = jest.spyOn(services.actions, "chooseModel");
+    const at = (pageX: number, pageY: number) => ({ nativeEvent: { pageX, pageY } });
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Model: Claude Opus 5.6" }),
+      at(300, 790),
+    );
+    // Straight away and on the same spot, as the second half of a double tap would be.
+    await fireEvent.press(screen.getByRole("radio", { name: /^Claude Haiku 5.5/ }), at(304, 786));
+    expect(choose).not.toHaveBeenCalled();
+    expect(screen.getByRole("header", { name: "Answer with" })).toBeTruthy();
+    // Somewhere else is a choice, however quick.
+    await fireEvent.press(screen.getByRole("radio", { name: /^Claude Haiku 5.5/ }), at(200, 600));
+    await waitFor(() => expect(choose).toHaveBeenCalledWith("anthropic/claude-haiku-5-5"));
     services.app.workspace.close();
   });
 });

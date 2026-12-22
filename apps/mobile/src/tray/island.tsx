@@ -73,6 +73,8 @@ export interface IslandProps {
   onSheet: (open: boolean) => void;
   /** The height the composer rests at, so the page can end above it. */
   onRest?: (height: number) => void;
+  /** A screen reader's "go back" gesture, made inside the tray. */
+  onEscape: () => void;
 }
 
 /** The most room a panel can have: the page keeps its peek above it. */
@@ -163,6 +165,8 @@ export function Island(props: IslandProps) {
   const fingerAt = useSharedValue(0);
   const reach = useSharedValue(1);
   const dragging = useSharedValue(false);
+  /** A drag has just set the sheet off, so the lift that follows has nothing to resume. */
+  const thrown = useSharedValue(false);
   /** A drag already sent the sheet this way on the UI thread: don't start it again from here. */
   const sentByDrag = useRef<boolean | null>(null);
   const firstSheet = useRef(true);
@@ -221,12 +225,13 @@ export function Island(props: IslandProps) {
     const open = e.canceled
       ? wasOpen
       : sheetRelease({ wasOpen, progress: progress.get(), velocity, flick: FLICK, settle: SETTLE });
-    const thrown = Math.max(-MAX_THROW, Math.min(MAX_THROW, (-velocity * 1000) / reach.get()));
+    const speed = Math.max(-MAX_THROW, Math.min(MAX_THROW, (-velocity * 1000) / reach.get()));
     heading.set(open ? 1 : 0);
+    thrown.set(true);
     progress.set(
       withSpring(open ? 1 : 0, {
         ...(open ? SPRING.sheetOpen : SPRING.sheetClose),
-        velocity: thrown,
+        velocity: speed,
       }),
     );
     scheduleOnRN(released, open);
@@ -234,7 +239,9 @@ export function Island(props: IslandProps) {
   /** The finger left without dragging: a sheet that was held carries on to where it was going. */
   const release = () => {
     "worklet";
-    if (dragging.get() || progress.get() === heading.get()) return;
+    const wasThrown = thrown.get();
+    thrown.set(false);
+    if (wasThrown || dragging.get() || progress.get() === heading.get()) return;
     const open = heading.get() === 1;
     progress.set(withSpring(heading.get(), open ? SPRING.sheetOpen : SPRING.sheetClose));
   };
@@ -323,6 +330,7 @@ export function Island(props: IslandProps) {
           pointerEvents={sheetOpen ? "none" : "box-none"}
           accessibilityElementsHidden={sheetOpen}
           importantForAccessibility={sheetOpen ? "no-hide-descendants" : "auto"}
+          onAccessibilityEscape={props.onEscape}
           style={[styles.base, { width: width - 2 * EDGE }, baseStyle]}
         >
           {SHAPES.map((name) => (
@@ -338,6 +346,7 @@ export function Island(props: IslandProps) {
           accessibilityElementsHidden={!sheetOpen}
           importantForAccessibility={sheetOpen ? "auto" : "no-hide-descendants"}
           accessibilityViewIsModal={sheetOpen}
+          onAccessibilityEscape={props.onEscape}
           style={[styles.sheet, { width, height: height - (top + trayTokens.peek) }, sheetStyle]}
         >
           <GestureDetector gesture={panHead}>
@@ -356,30 +365,23 @@ export function Island(props: IslandProps) {
 
 /**
  * One shape's content, anchored to the foot of the tray. Leaving, it fades in 120 ms; arriving,
- * it waits for that and fades in over 200 ms as it rises 6 points. With Reduce Motion on only
- * the fades are left.
+ * it waits for that and fades in over 200 ms as it rises 6 points. The rise is read from the
+ * fade, so turning back halfway can't make it jump. With Reduce Motion on only the fade is left.
  */
 function Panel(props: { shown: boolean; centred: boolean; still: boolean; children: ReactNode }) {
-  const { shown } = props;
+  const { shown, still } = props;
   const opacity = useSharedValue(shown ? 1 : 0);
-  const rise = useSharedValue(0);
   const first = useRef(true);
   useEffect(() => {
     if (first.current) {
       first.current = false;
       return;
     }
-    if (shown) {
-      opacity.set(withDelay(PANEL_DELAY_MS, withTiming(1, fadeIn)));
-      rise.set(RISE);
-      rise.set(withDelay(PANEL_DELAY_MS, withTiming(0, { duration: MS.appear, easing: EASE_OUT })));
-    } else {
-      opacity.set(withTiming(0, fadeOut));
-    }
-  }, [shown, opacity, rise]);
+    opacity.set(shown ? withDelay(PANEL_DELAY_MS, withTiming(1, fadeIn)) : withTiming(0, fadeOut));
+  }, [shown, opacity]);
   const style = useAnimatedStyle(() => ({
     opacity: opacity.get(),
-    transform: [{ translateY: rise.get() }],
+    transform: [{ translateY: still ? 0 : (1 - opacity.get()) * RISE }],
   }));
   return (
     <Animated.View

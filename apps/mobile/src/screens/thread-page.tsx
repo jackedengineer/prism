@@ -15,7 +15,7 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import Animated from "react-native-reanimated";
+import Animated, { useReducedMotion } from "react-native-reanimated";
 import { useServices } from "@/app-context";
 import { AiNote } from "@/components/ai-note";
 import { Answer, type AnswerPick } from "@/components/answer";
@@ -62,6 +62,7 @@ export function ThreadPage(props: ThreadPageProps) {
   const { color } = useTheme();
   const threadId = view.thread.id;
   const scroller = useRef<ScrollViewInstance>(null);
+  const still = useReducedMotion();
   const [atEnd, setAtEnd] = useState(true);
   const [viewport, setViewport] = useState(0);
   const shownIds = useMemo(() => new Set(view.path.map((m) => m.id)), [view]);
@@ -95,7 +96,7 @@ export function ThreadPage(props: ThreadPageProps) {
     const top = tops.current.get(freshId);
     if (top === undefined) return;
     broughtUp.current = freshId;
-    scroller.current?.scrollTo({ y: Math.max(0, top - TOP_GAP), animated: true });
+    scroller.current?.scrollTo({ y: Math.max(0, top - TOP_GAP), animated: !still });
   };
   useEffect(bringUp);
   const place = (id: string) => (y: number) => {
@@ -186,7 +187,7 @@ export function ThreadPage(props: ThreadPageProps) {
       {!atEnd && (
         <Appear style={[styles.jumpBox, { bottom: room + space.small }]}>
           <Press
-            onPress={() => scroller.current?.scrollToEnd({ animated: true })}
+            onPress={() => scroller.current?.scrollToEnd({ animated: !still })}
             style={[styles.jump, { backgroundColor: color.raised }]}
           >
             <Icon name="latest" color={color.text} small />

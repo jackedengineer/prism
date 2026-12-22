@@ -1,8 +1,8 @@
 import { answerNotice, isWorking, partsText, type ThreadAnswer } from "@prism/client";
 import { apiModelLabel, formatCost, modelInfo } from "@prism/models";
 import type { MessagePart } from "@prism/protocol";
-import { useLayoutEffect } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { useLayoutEffect, useRef } from "react";
+import { AccessibilityInfo, type HostInstance, Pressable, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useServices } from "@/app-context";
 import { radius, size, space, useTheme } from "@/theme";
@@ -26,6 +26,8 @@ export interface AnswerPick {
   canRetry: boolean;
   /** Only an answer the server has saved can be reported: it quotes its own copy. */
   canReport: boolean;
+  /** Puts a screen reader back on this answer's button when its actions close. */
+  refocus: () => void;
 }
 
 const nothing = () => {};
@@ -64,6 +66,7 @@ export function Answer(props: {
   const model = servedBy ? apiModelLabel(servedBy) : asked;
   const notice = answerNotice(answer, hasText, props.isLatest);
   const finished = !working && hasText;
+  const more = useRef<HostInstance>(null);
   const pick = () =>
     props.onPick({
       runId: answer.runId,
@@ -73,6 +76,9 @@ export function Answer(props: {
       question: props.question,
       canRetry: props.isLatest,
       canReport: saved !== null,
+      refocus: () => {
+        if (more.current) AccessibilityInfo.sendAccessibilityEvent(more.current, "focus");
+      },
     });
 
   return (
@@ -127,6 +133,7 @@ export function Answer(props: {
           </Text>
           {finished && (
             <Press
+              ref={more}
               accessibilityLabel="Answer actions"
               accessibilityHint="Copy, report and more, at the foot of the screen"
               accessibilityState={{ expanded: props.selected }}

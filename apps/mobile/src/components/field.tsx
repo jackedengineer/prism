@@ -35,6 +35,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.medium,
     paddingVertical: space.small,
     borderWidth: StyleSheet.hairlineWidth * 2,
-    borderRadius: radius.control,
+    borderRadius: radius.field,
   },
 });

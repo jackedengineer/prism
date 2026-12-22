@@ -1,8 +1,8 @@
 import { THREAD_STATE_LABEL, type ThreadSummary, threadList } from "@prism/client";
 import { useLiveQuery } from "@prism/client/react";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
-import { useEffect, useMemo, useRef } from "react";
-import { StyleSheet, View } from "react-native";
+import { type Ref, useEffect, useMemo, useRef } from "react";
+import { type GestureResponderEvent, type HostInstance, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useServices } from "@/app-context";
 import { Icon } from "@/components/icon";
@@ -15,7 +15,12 @@ import { rowTime } from "@/utils/row-time";
 type Item = { kind: "heading"; title: string } | { kind: "thread"; thread: ThreadSummary };
 
 /** The sheet's heading. A drag anywhere on it moves the sheet. */
-export function ThreadsHead(props: { onNew: () => void; onClose: () => void }) {
+export function ThreadsHead(props: {
+  onNew: (e: GestureResponderEvent) => void;
+  onClose: () => void;
+  /** Where a screen reader lands when the sheet opens. */
+  landRef?: Ref<HostInstance> | undefined;
+}) {
   const { color } = useTheme();
   return (
     <View style={styles.head}>
@@ -30,7 +35,13 @@ export function ThreadsHead(props: { onNew: () => void; onClose: () => void }) {
         <View style={[styles.grab, { backgroundColor: color.trayGrab }]} />
       </Press>
       <View style={styles.titleRow}>
-        <Text variant="title" color="onTray" accessibilityRole="header" style={styles.grow}>
+        <Text
+          ref={props.landRef}
+          variant="title"
+          color="onTray"
+          accessibilityRole="header"
+          style={styles.grow}
+        >
           Threads
         </Text>
         <Press
@@ -52,7 +63,7 @@ export interface ThreadsListProps {
   /** The thread on the page. */
   current: string | null;
   open: boolean;
-  onOpen: (threadId: string) => void;
+  onOpen: (threadId: string, e: GestureResponderEvent) => void;
   onSettings: () => void;
   /** Whether the list is at its top, where a pull down moves the sheet instead. */
   onAtTop: (atTop: boolean) => void;
@@ -98,7 +109,7 @@ export function ThreadsList(props: ThreadsListProps) {
           <Row
             thread={item.thread}
             current={item.thread.id === props.current}
-            onPress={() => props.onOpen(item.thread.id)}
+            onPress={(e) => props.onOpen(item.thread.id, e)}
           />
         )
       }
@@ -152,7 +163,11 @@ function sections(threads: ThreadSummary[]): Item[] {
   ];
 }
 
-function Row(props: { thread: ThreadSummary; current: boolean; onPress: () => void }) {
+function Row(props: {
+  thread: ThreadSummary;
+  current: boolean;
+  onPress: (e: GestureResponderEvent) => void;
+}) {
   const t = props.thread;
   const { color } = useTheme();
   const label = THREAD_STATE_LABEL[t.state] ?? (t.hasDraft ? "Draft" : null);

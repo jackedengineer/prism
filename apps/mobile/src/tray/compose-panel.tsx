@@ -1,8 +1,14 @@
 import { useAnswering, useDraft } from "@prism/client/react";
 import { modelInfo } from "@prism/models";
 import { tray as trayTokens } from "@prism/tokens";
-import { useEffect, useState } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
+import { type Ref, useEffect, useState } from "react";
+import {
+  type GestureResponderEvent,
+  type HostInstance,
+  StyleSheet,
+  TextInput,
+  View,
+} from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useServices } from "@/app-context";
 import { Icon } from "@/components/icon";
@@ -25,8 +31,10 @@ export interface ComposePanelProps {
   threadId: string | null;
   /** Called with a model the person has allowed. */
   onSend: (text: string, modelId: string) => Promise<void>;
-  onThreads: () => void;
-  onModels: () => void;
+  onThreads: (e: GestureResponderEvent) => void;
+  onModels: (e: GestureResponderEvent) => void;
+  /** Where a screen reader lands when the tray comes back to this shape. */
+  landRef?: Ref<HostInstance> | undefined;
   /** The box is scrolling its own text, so a drag on it is not for the tray. */
   onScrolls: (scrolls: boolean) => void;
 }
@@ -47,6 +55,8 @@ export function ComposePanel(props: ComposePanelProps) {
   const body = type("body");
   const line = body.lineHeight;
   const [content, setContent] = useState(line);
+  /** The buttons' row, which is taller than the token at the largest text sizes. */
+  const [row, setRow] = useState<number>(ROW);
   const boxHeight = Math.max(line, Math.min(content, line * LINES));
   const scrolls = content > line * LINES + 1;
   const open = focused || draft.text.length > 0;
@@ -60,7 +70,7 @@ export function ComposePanel(props: ComposePanelProps) {
   useEffect(() => {
     rest.set(withTiming(open ? 0 : 1, { duration: MS.panel, easing: EASE_GROW }));
   }, [open, rest]);
-  const restLift = ROW + GAP - (ROW - line) / 2;
+  const restLift = row + GAP - (row - line) / 2;
   const boxStyle = useAnimatedStyle(() => ({
     transform: [
       { translateX: (REST_LEFT - INSET) * rest.get() },
@@ -102,7 +112,7 @@ export function ComposePanel(props: ComposePanelProps) {
   const label = props.threadId ? "Reply" : "Ask anything";
   return (
     <View style={{ paddingTop: open ? TOP + boxHeight + GAP : 0 }}>
-      <Animated.View style={[styles.box, boxStyle]}>
+      <Animated.View style={[styles.box, { bottom: row + GAP }, boxStyle]}>
         <TextInput
           accessibilityLabel={label}
           placeholder={label}
@@ -125,8 +135,13 @@ export function ComposePanel(props: ComposePanelProps) {
           ]}
         />
       </Animated.View>
-      <View pointerEvents="box-none" style={styles.row}>
+      <View
+        pointerEvents="box-none"
+        onLayout={(e) => setRow(e.nativeEvent.layout.height)}
+        style={styles.row}
+      >
         <Press
+          ref={props.landRef}
           accessibilityLabel="Threads"
           onPress={props.onThreads}
           hitSlop={4}
@@ -163,9 +178,9 @@ export function ComposePanel(props: ComposePanelProps) {
 }
 
 const styles = StyleSheet.create({
-  box: { position: "absolute", left: INSET, right: INSET, bottom: ROW + GAP },
+  box: { position: "absolute", left: INSET, right: INSET },
   input: { padding: 0, margin: 0, includeFontPadding: false },
-  row: { height: ROW, flexDirection: "row", alignItems: "center", paddingHorizontal: 6 },
+  row: { minHeight: ROW, flexDirection: "row", alignItems: "center", paddingHorizontal: 6 },
   grow: { flex: 1 },
   round: {
     width: size.tap.ios,
@@ -175,8 +190,8 @@ const styles = StyleSheet.create({
   },
   fill: { position: "absolute", width: 40, height: 40, borderRadius: 20 },
   chip: {
-    height: 36,
-    maxWidth: 160,
+    minHeight: 36,
+    maxWidth: "50%",
     flexDirection: "row",
     alignItems: "center",
     gap: 2,
