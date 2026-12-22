@@ -1,0 +1,417 @@
+import {
+  countWords,
+  openEnd,
+  type SentMessage,
+  statusLabel,
+  type ThreadAnswer,
+  type ThreadView,
+  TRAY_AT_REST,
+  type TrayEvent,
+  type TrayState,
+  threadTitle,
+  threadView,
+  trayReducer,
+  trayShape,
+} from "@prism/client";
+import { useAnswering, useLiveQuery } from "@prism/client/react";
+import { modelInfo } from "@prism/models";
+import { motion, tray as trayTokens } from "@prism/tokens";
+import * as Clipboard from "expo-clipboard";
+import { router, useFocusEffect } from "expo-router";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { BackHandler, Keyboard, Pressable, StyleSheet, View } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useServices } from "@/app-context";
+import type { AnswerPick } from "@/components/answer";
+import { Appear } from "@/components/appear";
+import { Button } from "@/components/button";
+import { Icon } from "@/components/icon";
+import { ReportSheet } from "@/components/report-sheet";
+import { Text } from "@/components/text";
+import { ThreadOptions } from "@/components/thread-options";
+import { space, useTheme } from "@/theme";
+import { ActionsPanel } from "@/tray/actions-panel";
+import { ComposePanel } from "@/tray/compose-panel";
+import { clamp01 } from "@/tray/geometry";
+import { Island } from "@/tray/island";
+import { useKeyboardHeight } from "@/tray/keyboard";
+import { ModelsPanel } from "@/tray/models-panel";
+import { StatusPanel } from "@/tray/status-panel";
+import { ThreadsHead, ThreadsList } from "@/tray/threads-sheet";
+import { tap } from "@/utils/haptics";
+import { useStream } from "@/utils/use-stream";
+import { HomePage } from "./home-page";
+import { ThreadPage } from "./thread-page";
+
+const BAR = 48;
+const EDGE = trayTokens.edge;
+const BEHIND = motion.sheet;
+const NONE: readonly SentMessage[] = [];
+/** Changes a person makes to the tray get a tap in the hand. The app's own don't. */
+const BY_HAND: ReadonlySet<TrayEvent["type"]> = new Set([
+  "select",
+  "models",
+  "retry",
+  "close",
+  "back",
+  "picked",
+  "sheet",
+]);
+
+/** The thread on the page: undefined while it is read, null if there is no such thread. */
+function useThread(threadId: string | null): ThreadView | null | undefined {
+  const read = useLiveQuery(
+    async (store) => (threadId ? { threadId, view: await threadView(store, threadId) } : null),
+    [threadId],
+  );
+  // A result for the thread that was here before is not this thread's.
+  return read && read.threadId === threadId ? read.view : undefined;
+}
+
+/**
+ * The one screen (ADR 0005). The page above is for reading: Home before the first message,
+ * then the thread. The tray at the foot does everything else, and changes shape instead of
+ * sending you anywhere, so opening a thread or starting a new one changes this screen in place.
+ */
+export function Chat(props: { initialThreadId?: string | null }) {
+  const { app, actions } = useServices();
+  const { permittedModel, options, chooseModel } = useAnswering();
+  const { color } = useTheme();
+  const insets = useSafeAreaInsets();
+  const [threadId, setThreadId] = useState<string | null>(props.initialThreadId ?? null);
+  const [tray, setTray] = useState<TrayState>(TRAY_AT_REST);
+  const trayNow = useRef(tray);
+  /** The answer the tray's actions are for. Kept after they close, while they fade. */
+  const [picked, setPicked] = useState<AnswerPick | null>(null);
+  const [reporting, setReporting] = useState<AnswerPick | null>(null);
+  const [freshId, setFreshId] = useState<string | null>(null);
+  const [rest, setRest] = useState<number>(trayTokens.row);
+  const [boxScrolls, setBoxScrolls] = useState(false);
+  const [listAtTop, setListAtTop] = useState(true);
+  const progress = useSharedValue(0);
+  const keyboard = useKeyboardHeight();
+
+  const view = useThread(threadId);
+  const sent = useSyncExternalStore(actions.sent.subscribe, () =>
+    threadId ? actions.sent.of(threadId) : NONE,
+  );
+  const { unshown, answering, stopRunId } = openEnd(view, sent);
+  const head = view?.thread.head_message_id;
+  const headAnswer = head ? view?.answers.get(head) : undefined;
+
+  /** One step of the tray. Says whether anything changed. */
+  const act = (event: TrayEvent): boolean => {
+    const next = trayReducer(trayNow.current, event);
+    if (next === trayNow.current) return false;
+    trayNow.current = next;
+    setTray(next);
+    if (BY_HAND.has(event.type)) tap();
+    return true;
+  };
+  const failed = (event: string) => (err: unknown) => app.log.error(event, { err });
+
+  useEffect(() => {
+    const next = trayReducer(trayNow.current, { type: "answering", on: answering });
+    trayNow.current = next;
+    setTray(next);
+  }, [answering]);
+
+  /** Puts another thread, or Home, on the page. */
+  const go = (id: string | null) => {
+    Keyboard.dismiss();
+    const closed = act({ type: "left" });
+    if (closed || id !== threadId) tap();
+    if (id === threadId) return;
+    setPicked(null);
+    setFreshId(null);
+    setThreadId(id);
+  };
+
+  // Android's back button: the sheet, then the open panel, then Home, then out of the app.
+  const back = useEffectEvent(() => {
+    if (act({ type: "back" })) return true;
+    if (threadId === null) return false;
+    go(null);
+    return true;
+  });
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => back());
+      return () => sub.remove();
+    }, []),
+  );
+
+  const send = async (text: string, modelId: string) => {
+    tap();
+    // The tray is about to become the status pill, which has no use for the keyboard.
+    Keyboard.dismiss();
+    if (threadId === null) {
+      const id = await actions.startThread(text, modelId);
+      setThreadId(id);
+      return;
+    }
+    if (!view) throw new Error("The thread is not on screen yet.");
+    await actions.reply(view, text, modelId);
+    // Which message that was, so the page can bring it to the top.
+    const now = await threadView(app.workspace.store, threadId);
+    setFreshId(now?.path.findLast((m) => m.role === "user")?.id ?? null);
+  };
+  const sendExample = async (text: string) => {
+    const modelId = await permittedModel();
+    if (modelId) await send(text, modelId);
+  };
+
+  const pickAnswer = (pick: AnswerPick) => {
+    Keyboard.dismiss();
+    setPicked(pick);
+    act({ type: "select", runId: pick.runId });
+  };
+  const pickModel = async (modelId: string) => {
+    const { modelsFor } = trayNow.current;
+    const target = picked;
+    act({ type: "picked" });
+    if (modelsFor === "retry") {
+      if (!target || !threadId) return;
+      const allowed = await permittedModel(modelId);
+      if (!allowed) return;
+      app.log.info("tray.asked_again", { runId: target.runId, modelId: allowed });
+      await actions.retry(threadId, target.promptMessageId, allowed);
+    } else if (modelId !== options?.modelId) {
+      await chooseModel(modelId);
+    }
+  };
+  const openSheet = (open: boolean) => {
+    if (open) Keyboard.dismiss();
+    act({ type: "sheet", open });
+  };
+
+  const shape = trayShape(tray);
+  const label = useStatusLabel(headAnswer, options?.modelId);
+  const title = view ? threadTitle(view, unshown) : "";
+  // What the page leaves free at its foot: the resting tray and the gap under it.
+  const room = rest + EDGE + insets.bottom;
+
+  // The page behind the sheet steps back, and the keyboard takes room from it, on the UI thread.
+  const pageStyle = useAnimatedStyle(() => {
+    const open = clamp01(progress.get());
+    return {
+      borderRadius: BEHIND.pageRadius * open,
+      paddingBottom: Math.max(0, keyboard.get() - insets.bottom),
+      transform: [
+        { translateY: BEHIND.pageShift * open },
+        { scale: 1 - (1 - BEHIND.pageScale) * open },
+      ],
+    };
+  });
+  const scrimStyle = useAnimatedStyle(() => ({ opacity: clamp01(progress.get()) }));
+
+  return (
+    <View style={styles.root}>
+      <Animated.View
+        accessibilityElementsHidden={tray.sheet}
+        importantForAccessibility={tray.sheet ? "no-hide-descendants" : "auto"}
+        style={[styles.page, { backgroundColor: color.page, paddingTop: insets.top }, pageStyle]}
+      >
+        <View style={styles.bar}>
+          {threadId === null ? (
+            <Appear key="brand" style={styles.brand}>
+              <Icon name="prism" color={color.text} small />
+              <Text variant="ui" accessibilityRole="header">
+                Prism
+              </Text>
+            </Appear>
+          ) : (
+            <Appear key={threadId} style={styles.brand}>
+              <Text
+                variant="meta"
+                color="textMuted"
+                numberOfLines={1}
+                accessibilityRole="header"
+                style={styles.grow}
+              >
+                {title}
+              </Text>
+              {view && <ThreadOptions view={view} title={title} onDeleted={() => go(null)} />}
+            </Appear>
+          )}
+        </View>
+        {threadId === null ? (
+          <Appear key="home" style={styles.grow}>
+            <HomePage
+              room={room}
+              onExample={(text) => void sendExample(text).catch(failed("home.example_failed"))}
+            />
+          </Appear>
+        ) : view === null ? (
+          <View key="missing" style={[styles.grow, styles.missing, { paddingBottom: room }]}>
+            <Text>This thread doesn't exist, or it was deleted.</Text>
+            <Button label="Go to Home" onPress={() => go(null)} />
+          </View>
+        ) : view ? (
+          <Appear key={threadId} style={styles.grow}>
+            <ThreadPage
+              view={view}
+              unshown={unshown}
+              answering={answering}
+              selected={tray.selected}
+              freshId={freshId}
+              room={room}
+              onPick={pickAnswer}
+              onThreadGone={() => go(null)}
+            />
+          </Appear>
+        ) : (
+          <View key="reading" style={styles.grow} />
+        )}
+      </Animated.View>
+      <Animated.View
+        pointerEvents={tray.sheet ? "auto" : "none"}
+        style={[StyleSheet.absoluteFill, { backgroundColor: color.scrim }, scrimStyle]}
+      >
+        {/* A tap beside the sheet closes it. A screen reader uses the sheet's own handle. */}
+        <Pressable
+          accessible={false}
+          importantForAccessibility="no"
+          onPress={() => openSheet(false)}
+          style={StyleSheet.absoluteFill}
+        />
+      </Animated.View>
+      <Island
+        shape={shape}
+        sheetOpen={tray.sheet}
+        progress={progress}
+        keyboard={keyboard}
+        listAtTop={listAtTop}
+        canDragOpen={!boxScrolls}
+        onSheet={openSheet}
+        onRest={setRest}
+        panels={{
+          compose: (
+            <ComposePanel
+              threadId={threadId}
+              onSend={send}
+              onThreads={() => openSheet(true)}
+              onModels={() => {
+                Keyboard.dismiss();
+                act({ type: "models" });
+              }}
+              onScrolls={setBoxScrolls}
+            />
+          ),
+          status: (
+            <StatusPanel
+              label={label}
+              onStop={
+                stopRunId
+                  ? () => {
+                      tap();
+                      void actions.stop(stopRunId).catch(failed("run.stop_failed"));
+                    }
+                  : null
+              }
+              onThreads={() => openSheet(true)}
+            />
+          ),
+          actions: (
+            <ActionsPanel
+              canRetry={picked?.canRetry ?? false}
+              canReport={picked?.canReport ?? false}
+              onCopy={async () => {
+                if (!picked) return;
+                await Clipboard.setStringAsync(picked.text);
+                tap();
+              }}
+              onCopied={() => {
+                const s = trayNow.current;
+                // Still this answer's actions: close them. Anything else is left as it is.
+                if (s.panel === "actions" && s.selected === picked?.runId) {
+                  const next = trayReducer(s, { type: "close" });
+                  trayNow.current = next;
+                  setTray(next);
+                }
+              }}
+              onRetry={() => act({ type: "retry" })}
+              onReport={() => {
+                setReporting(picked);
+                act({ type: "close" });
+              }}
+              onClose={() => act({ type: "close" })}
+            />
+          ),
+          models: (
+            <ModelsPanel
+              title={tray.modelsFor === "retry" ? "Ask again with" : "Answer with"}
+              chosenId={
+                tray.modelsFor === "retry" ? (picked?.modelId ?? null) : (options?.modelId ?? null)
+              }
+              onPick={(id) => void pickModel(id).catch(failed("models.save_failed"))}
+              onClose={() => act({ type: "close" })}
+            />
+          ),
+        }}
+        sheetHead={<ThreadsHead onNew={() => go(null)} onClose={() => openSheet(false)} />}
+        sheetBody={
+          <ThreadsList
+            current={threadId}
+            open={tray.sheet}
+            onOpen={go}
+            onAtTop={setListAtTop}
+            onSettings={() => {
+              openSheet(false);
+              router.push("/settings");
+            }}
+          />
+        }
+      />
+      {reporting && (
+        <ReportSheet
+          runId={reporting.runId}
+          question={reporting.question}
+          answer={reporting.text}
+          onClose={() => setReporting(null)}
+        />
+      )}
+    </View>
+  );
+}
+
+/** The status pill's words for the answer at the end of the thread. */
+function useStatusLabel(answer: ThreadAnswer | undefined, nextModelId: string | undefined): string {
+  const live = !!answer?.sent && (answer.status === "queued" || answer.status === "running");
+  const stream = useStream(answer?.runId ?? null, live);
+  const words = live && stream ? countWords(stream.text) : 0;
+  const model = modelInfo(answer?.modelId ?? nextModelId ?? "")?.short ?? "The model";
+  const phase = !answer
+    ? "starting"
+    : !answer.sent
+      ? "unsent"
+      : answer.status === "queued"
+        ? "starting"
+        : words > 0
+          ? "writing"
+          : "thinking";
+  return statusLabel({ model, phase, words });
+}
+
+const styles = StyleSheet.create({
+  // What shows around the page when it steps back behind the threads sheet.
+  root: { flex: 1, backgroundColor: "#000" },
+  page: { flex: 1, overflow: "hidden", transformOrigin: "top" },
+  grow: { flex: 1 },
+  bar: {
+    height: BAR,
+    justifyContent: "center",
+    paddingLeft: space.page,
+    paddingRight: space.tight,
+  },
+  brand: { flexDirection: "row", alignItems: "center", gap: space.small },
+  missing: { alignItems: "center", justifyContent: "center", gap: space.base, padding: space.page },
+});

@@ -1,12 +1,15 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { Linking } from "react-native";
+import { Linking, StyleSheet } from "react-native";
 import { Markdown } from "./markdown";
 
-it("shows headings as headings, and the first sentence as the lead", async () => {
+it("shows headings as headings, and the first paragraph as ordinary reading text", async () => {
   await render(<Markdown text={"Short answer. More detail follows here.\n\n## Why\n\nBecause."} />);
   expect(screen.getByRole("header", { name: "Why" })).toBeTruthy();
-  expect(screen.getByText("Short answer.")).toBeTruthy();
-  expect(screen.getByText("More detail follows here.", { exact: false })).toBeTruthy();
+  // One paragraph, one size: Tray has no larger first sentence.
+  const first = screen.getByText("Short answer. More detail follows here.");
+  const because = screen.getByText("Because.");
+  const size = (el: typeof first) => StyleSheet.flatten(el.props.style).fontSize;
+  expect(size(first)).toBe(size(because));
 });
 
 it("shows raw HTML as text, never as markup", async () => {

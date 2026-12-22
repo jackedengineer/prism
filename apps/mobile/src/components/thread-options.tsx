@@ -1,5 +1,4 @@
 import type { ThreadView } from "@prism/client";
-import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet } from "react-native";
 import { useServices } from "@/app-context";
@@ -12,8 +11,15 @@ import { Text } from "./text";
 
 const MAX_TITLE = 200;
 
+interface Props {
+  view: ThreadView;
+  title: string;
+  /** The thread is gone: the screen has to show something else. */
+  onDeleted: () => void;
+}
+
 /** Rename, pin or delete this thread. */
-export function ThreadOptions(props: { view: ThreadView; title: string }) {
+export function ThreadOptions(props: Props) {
   const { color } = useTheme();
   const [open, setOpen] = useState(false);
   return (
@@ -24,14 +30,14 @@ export function ThreadOptions(props: { view: ThreadView; title: string }) {
         onPress={() => setOpen(true)}
         style={styles.key}
       >
-        <Icon name="more" color={color.text} />
+        <Icon name="more" color={color.textMuted} />
       </Pressable>
       {open && <Options {...props} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function Options(props: { view: ThreadView; title: string; onClose: () => void }) {
+function Options(props: Props & { onClose: () => void }) {
   const { actions, app } = useServices();
   const { thread } = props.view;
   const { onClose } = props;
@@ -55,7 +61,7 @@ function Options(props: { view: ThreadView; title: string; onClose: () => void }
           onPress={() => {
             save(actions.delete(thread.id));
             onClose();
-            router.back();
+            props.onDeleted();
           }}
         />
         <Button label="Keep it" onPress={onClose} />

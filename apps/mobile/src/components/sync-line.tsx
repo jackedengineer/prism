@@ -1,15 +1,16 @@
 import { describeSync, type TabSyncStatus, type Waiting } from "@prism/client";
 import { useSyncStatus, useWorkspace } from "@prism/client/react";
+import type { ColorRole } from "@prism/tokens";
 import { useEffect, useState } from "react";
 import { Text } from "./text";
 
 const QUIET_MS = 2_000;
 
 /**
- * One quiet line above the composer, only when something is off: offline, connecting or
+ * One quiet line in the threads sheet, only when something is off: offline, connecting or
  * changes waiting. Short blips stay silent for two seconds (brief §9).
  */
-export function SyncLine() {
+export function SyncLine(props: { color?: ColorRole }) {
   const status = useSyncStatus();
   const ws = useWorkspace();
   const [waiting, setWaiting] = useState<Waiting>({ messages: 0, other: 0 });
@@ -40,7 +41,7 @@ export function SyncLine() {
   return (
     <Text
       variant="meta"
-      color="textMuted"
+      color={props.color ?? "textMuted"}
       accessibilityLiveRegion="polite"
       style={{ paddingHorizontal: 12 }}
     >

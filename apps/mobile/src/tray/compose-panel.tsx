@@ -1,0 +1,188 @@
+import { useAnswering, useDraft } from "@prism/client/react";
+import { modelInfo } from "@prism/models";
+import { tray as trayTokens } from "@prism/tokens";
+import { useEffect, useState } from "react";
+import { StyleSheet, TextInput, View } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { useServices } from "@/app-context";
+import { Icon } from "@/components/icon";
+import { Press } from "@/components/press";
+import { Text } from "@/components/text";
+import { size, useTheme } from "@/theme";
+import { ALWAYS, EASE_GROW, EASE_OUT, MS } from "./motion";
+
+const ROW = trayTokens.row;
+/** The box's inset from the tray's sides, and from its top, once it has a row to itself. */
+const INSET = 18;
+const TOP = 14;
+const GAP = 2;
+/** Where the box starts at rest: after the threads button. */
+const REST_LEFT = 50;
+const LINES = 5;
+
+export interface ComposePanelProps {
+  /** null for a new thread. */
+  threadId: string | null;
+  /** Called with a model the person has allowed. */
+  onSend: (text: string, modelId: string) => Promise<void>;
+  onThreads: () => void;
+  onModels: () => void;
+  /** The box is scrolling its own text, so a drag on it is not for the tray. */
+  onScrolls: (scrolls: boolean) => void;
+}
+
+/**
+ * The tray at rest (brief A3): threads, the message box, the model, send. With nothing typed it
+ * is one row. Focused or holding text, the box takes a row of its own above the buttons and
+ * grows to five lines, then scrolls. Drafts are kept on this device a second after typing
+ * stops, and a failed send gives the text back.
+ */
+export function ComposePanel(props: ComposePanelProps) {
+  const { app, actions } = useServices();
+  const { permittedModel, options } = useAnswering();
+  const { color, text: type } = useTheme();
+  const draft = useDraft(props.threadId, app.account.deviceId, (id, t) => actions.saveDraft(id, t));
+  const [sending, setSending] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const body = type("body");
+  const line = body.lineHeight;
+  const [content, setContent] = useState(line);
+  const boxHeight = Math.max(line, Math.min(content, line * LINES));
+  const scrolls = content > line * LINES + 1;
+  const open = focused || draft.text.length > 0;
+  const canSend = draft.text.trim().length > 0 && !sending;
+
+  const { onScrolls } = props;
+  useEffect(() => onScrolls(scrolls), [scrolls, onScrolls]);
+
+  // The box changes rows: carry it there (a transform, not a layout) instead of letting it jump.
+  const rest = useSharedValue(open ? 0 : 1);
+  useEffect(() => {
+    rest.set(withTiming(open ? 0 : 1, { duration: MS.panel, easing: EASE_GROW }));
+  }, [open, rest]);
+  const restLift = ROW + GAP - (ROW - line) / 2;
+  const boxStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: (REST_LEFT - INSET) * rest.get() },
+      { translateY: restLift * rest.get() },
+    ],
+  }));
+
+  // Send fills with yellow when there is something to send.
+  const ready = useSharedValue(canSend ? 1 : 0);
+  useEffect(() => {
+    ready.set(withTiming(canSend ? 1 : 0, { duration: MS.press, easing: EASE_OUT, ...ALWAYS }));
+  }, [canSend, ready]);
+  const fillStyle = useAnimatedStyle(() => ({
+    opacity: ready.get(),
+    transform: [{ scale: 0.9 + 0.1 * ready.get() }],
+  }));
+
+  const send = async () => {
+    if (!canSend) return;
+    const value = draft.text;
+    setSending(true);
+    try {
+      const modelId = await permittedModel();
+      if (!modelId) return; // said no: nothing was sent, and the text stays in the box
+      draft.clear();
+      setContent(line);
+      await props.onSend(value, modelId);
+    } catch (err) {
+      draft.setText(value); // nothing is lost
+      app.log.error("composer.send_failed", { err });
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const models = options?.models ?? [];
+  const chosen = options ? modelInfo(options.modelId) : undefined;
+  const none = options?.models?.length === 0;
+  const label = props.threadId ? "Reply" : "Ask anything";
+  return (
+    <View style={{ paddingTop: open ? TOP + boxHeight + GAP : 0 }}>
+      <Animated.View style={[styles.box, boxStyle]}>
+        <TextInput
+          accessibilityLabel={label}
+          placeholder={label}
+          placeholderTextColor={color.traySoft}
+          selectionColor={color.accent}
+          cursorColor={color.accent}
+          value={draft.text}
+          onChangeText={draft.setText}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          onContentSizeChange={(e) => setContent(e.nativeEvent.contentSize.height)}
+          multiline
+          scrollEnabled={scrolls}
+          allowFontScaling={false}
+          textAlignVertical="top"
+          style={[
+            styles.input,
+            { color: color.onTray, height: boxHeight },
+            { fontFamily: body.fontFamily, fontSize: body.fontSize, lineHeight: line },
+          ]}
+        />
+      </Animated.View>
+      <View pointerEvents="box-none" style={styles.row}>
+        <Press
+          accessibilityLabel="Threads"
+          onPress={props.onThreads}
+          hitSlop={4}
+          style={styles.round}
+        >
+          <Icon name="threads" color={color.onTray} />
+        </Press>
+        <View pointerEvents="none" style={styles.grow} />
+        <Press
+          accessibilityLabel={`Model: ${none ? "No model available" : (chosen?.label ?? "")}`}
+          disabled={models.length === 0}
+          onPress={props.onModels}
+          hitSlop={{ top: 6, bottom: 6 }}
+          style={[styles.chip, { backgroundColor: color.trayRaised }]}
+        >
+          <Text variant="ui" color="onTray" numberOfLines={1}>
+            {none ? "No model" : (chosen?.short ?? "")}
+          </Text>
+          {models.length > 0 && <Icon name="down" color={color.traySoft} small />}
+        </Press>
+        <Press
+          accessibilityLabel="Send"
+          disabled={!canSend}
+          onPress={() => void send()}
+          hitSlop={8}
+          style={styles.round}
+        >
+          <Animated.View style={[styles.fill, { backgroundColor: color.accent }, fillStyle]} />
+          <Icon name="send" color={canSend ? color.onAccent : color.traySoft} />
+        </Press>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  box: { position: "absolute", left: INSET, right: INSET, bottom: ROW + GAP },
+  input: { padding: 0, margin: 0, includeFontPadding: false },
+  row: { height: ROW, flexDirection: "row", alignItems: "center", paddingHorizontal: 6 },
+  grow: { flex: 1 },
+  round: {
+    width: size.tap.ios,
+    height: size.tap.ios,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  fill: { position: "absolute", width: 40, height: 40, borderRadius: 20 },
+  chip: {
+    height: 36,
+    maxWidth: 160,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+    marginRight: 4,
+    paddingLeft: 14,
+    paddingRight: 8,
+    borderRadius: 18,
+  },
+});

@@ -1,37 +1,39 @@
-import {
-  answerNotice,
-  isWorking,
-  partsText,
-  type StreamState,
-  type ThreadAnswer,
-} from "@prism/client";
+import { answerNotice, isWorking, partsText, type ThreadAnswer } from "@prism/client";
 import { apiModelLabel, formatCost, modelInfo } from "@prism/models";
 import type { MessagePart } from "@prism/protocol";
-import * as Clipboard from "expo-clipboard";
-import { useEffect, useLayoutEffect, useState } from "react";
-import { AccessibilityInfo, StyleSheet, View } from "react-native";
+import { useLayoutEffect } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { useServices } from "@/app-context";
-import { radius, space, useTheme } from "@/theme";
+import { radius, size, space, useTheme } from "@/theme";
+import { MS } from "@/tray/motion";
+import { useStream } from "@/utils/use-stream";
 import { Button } from "./button";
 import { Icon } from "./icon";
 import { Markdown } from "./markdown";
-import { ReportSheet } from "./report-sheet";
+import { Press } from "./press";
 import { Text } from "./text";
 
-/** Follows one answer's live stream while it is being written. */
-function useStream(runId: string, live: boolean): StreamState | null {
-  const { streams } = useServices();
-  const [state, setState] = useState<StreamState | null>(null);
-  useEffect(() => {
-    if (!live) return;
-    return streams.get(runId).subscribe(setState);
-  }, [runId, live, streams]);
-  return state;
+/** The answer whose actions the tray is showing, and what they need. */
+export interface AnswerPick {
+  runId: string;
+  modelId: string;
+  /** The message it answers: asking again starts there. */
+  promptMessageId: string;
+  text: string;
+  question: string;
+  /** Only the thread's open end can be asked again. */
+  canRetry: boolean;
+  /** Only an answer the server has saved can be reported: it quotes its own copy. */
+  canReport: boolean;
 }
 
+const nothing = () => {};
+
 /**
- * One answer: the saved message once it exists, else the live stream. A stop or failure
- * says what happened and what to do next (brief §16).
+ * One answer: the saved message once it exists, else the live stream. A stop or failure says
+ * what happened and what to do next (brief §16). A tap on a finished answer opens its actions
+ * in the tray; the "···" button under it does the same for people who don't tap text.
  */
 export function Answer(props: {
   answer: ThreadAnswer;
@@ -39,6 +41,9 @@ export function Answer(props: {
   /** What it answers, shown when the answer is reported. */
   question: string;
   isLatest: boolean;
+  /** Its actions are open in the tray. */
+  selected: boolean;
+  onPick: (pick: AnswerPick) => void;
   onRetry: () => void;
   onContinue: () => void;
 }) {
@@ -57,29 +62,41 @@ export function Answer(props: {
   const asked = modelInfo(answer.modelId)?.label ?? answer.modelId;
   const servedBy = answer.usage?.servedBy;
   const model = servedBy ? apiModelLabel(servedBy) : asked;
-  const [reporting, setReporting] = useState(false);
-  const notice = answerNotice(answer, text !== "", props.isLatest);
+  const notice = answerNotice(answer, hasText, props.isLatest);
+  const finished = !working && hasText;
+  const pick = () =>
+    props.onPick({
+      runId: answer.runId,
+      modelId: answer.modelId,
+      promptMessageId: answer.promptMessageId,
+      text,
+      question: props.question,
+      canRetry: props.isLatest,
+      canReport: saved !== null,
+    });
 
   return (
     <View accessibilityLabel={`Answer from ${model}`} style={styles.answer}>
-      {text ? (
-        <Markdown text={text} streaming={working} />
-      ) : working ? (
-        <Text color="textMuted">
-          {!answer.sent
-            ? "Starts when your message is sent"
-            : answer.status === "queued"
-              ? "Starting"
-              : "Thinking"}
-        </Text>
-      ) : null}
+      {/* Behind the answer whose actions are open, so it is clear which one they are for. */}
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.wash,
+          { backgroundColor: color.wash, opacity: props.selected ? 1 : 0 },
+          { transitionProperty: "opacity", transitionDuration: MS.appear },
+        ]}
+      />
+      {hasText && (
+        // Not one big button to a screen reader: it reads the answer, then finds "Answer
+        // actions" below. A long press does nothing here, so it stays free for selecting text.
+        <Pressable accessible={false} disabled={!finished} onPress={pick} onLongPress={nothing}>
+          <Markdown text={text} streaming={working} />
+        </Pressable>
+      )}
       {notice && (
         <View
           accessibilityRole="alert"
-          style={[
-            styles.notice,
-            { backgroundColor: color.cautionTint, borderColor: color.caution },
-          ]}
+          style={[styles.notice, { backgroundColor: color.cautionTint }]}
         >
           <View style={styles.noticeLine}>
             <Icon name="alert" color={color.text} small />
@@ -100,7 +117,7 @@ export function Answer(props: {
         </View>
       )}
       {!working && (
-        <View style={styles.footer}>
+        <View style={styles.receipt}>
           <Text variant="meta" color="textMuted" style={styles.grow}>
             {model}
             {answer.usage
@@ -108,28 +125,18 @@ export function Answer(props: {
               : ""}
             {servedBy ? ` · Answered because ${asked} declined` : ""}
           </Text>
-          {text !== "" && (
-            <Button
-              label="Copy"
-              accessibilityHint="Copies this answer"
-              onPress={() =>
-                void Clipboard.setStringAsync(text).then(() =>
-                  AccessibilityInfo.announceForAccessibility("Copied"),
-                )
-              }
-            />
+          {finished && (
+            <Press
+              accessibilityLabel="Answer actions"
+              accessibilityHint="Copy, report and more, at the foot of the screen"
+              accessibilityState={{ expanded: props.selected }}
+              onPress={pick}
+              style={styles.more}
+            >
+              <Icon name="more" color={color.textMuted} />
+            </Press>
           )}
-          {/* Only an answer the server has saved can be reported: it quotes its own copy. */}
-          {text !== "" && saved && <Button label="Report" onPress={() => setReporting(true)} />}
         </View>
-      )}
-      {reporting && (
-        <ReportSheet
-          runId={answer.runId}
-          question={props.question}
-          answer={text}
-          onClose={() => setReporting(false)}
-        />
       )}
     </View>
   );
@@ -137,14 +144,22 @@ export function Answer(props: {
 
 const styles = StyleSheet.create({
   answer: { gap: space.medium },
-  notice: {
-    gap: space.medium,
-    padding: space.medium,
-    borderRadius: radius.field,
-    borderWidth: StyleSheet.hairlineWidth * 2,
-  },
+  wash: { position: "absolute", top: -10, bottom: -4, left: -12, right: -12, borderRadius: 18 },
+  notice: { gap: space.medium, padding: space.medium, borderRadius: radius.field },
   noticeLine: { flexDirection: "row", gap: space.small, alignItems: "flex-start" },
   row: { flexDirection: "row", gap: space.small, flexWrap: "wrap" },
-  footer: { flexDirection: "row", alignItems: "center", gap: space.small },
+  receipt: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.small,
+    minHeight: size.tap.ios,
+  },
+  more: {
+    width: size.tap.android,
+    height: size.tap.android,
+    marginRight: -space.medium,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   grow: { flex: 1 },
 });

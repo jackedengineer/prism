@@ -1,9 +1,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { router } from "expo-router";
 import { Signed, testServices } from "@/test/harness";
-import { Home } from "./home";
+import { Chat } from "./chat";
 
-jest.mock("expo-router", () => ({ router: { push: jest.fn(), back: jest.fn() } }));
+jest.mock("expo-router", () => require("@/test/router-mock").routerMock());
 
 const REAL = ["anthropic/claude-opus-5-6", "anthropic/claude-haiku-5-5"];
 
@@ -19,13 +18,11 @@ async function typeAndSend(text: string) {
   await fireEvent.press(screen.getByRole("button", { name: "Send" }));
 }
 
-beforeEach(() => jest.mocked(router.push).mockClear());
-
 it("asks before the first message to an AI company, and sends it only after a yes", async () => {
   const services = await testServices({}, REAL);
   await render(
     <Signed services={services}>
-      <Home />
+      <Chat />
     </Signed>,
   );
   await typeAndSend("What is a tariff model?");
@@ -36,7 +33,7 @@ it("asks before the first message to an AI company, and sends it only after a ye
   expect(await changes(services)).toEqual([]);
 
   await fireEvent.press(screen.getByRole("button", { name: "Allow Anthropic" }));
-  await waitFor(() => expect(router.push).toHaveBeenCalled(), { timeout: 4000 });
+  await screen.findByLabelText("You: What is a tariff model?", {}, { timeout: 4000 });
   // The yes goes first, so the server has it before the question.
   expect(await changes(services)).toEqual([
     "setting.set",
@@ -51,7 +48,7 @@ it("sends nothing after a no, and keeps the text", async () => {
   const services = await testServices({}, REAL);
   await render(
     <Signed services={services}>
-      <Home />
+      <Chat />
     </Signed>,
   );
   await typeAndSend("Keep me");
@@ -59,7 +56,7 @@ it("sends nothing after a no, and keeps the text", async () => {
   await waitFor(() => expect(screen.queryByRole("button", { name: "Allow Anthropic" })).toBeNull());
   expect(screen.getByLabelText("Ask anything").props.value).toBe("Keep me");
   expect(await changes(services)).toEqual([]);
-  expect(router.push).not.toHaveBeenCalled();
+  expect(screen.queryByLabelText("You: Keep me")).toBeNull();
   services.app.workspace.close();
 });
 
@@ -68,7 +65,7 @@ it("chooses a model for the next message, and can stop sending to a company", as
   await services.actions.allowCompany("anthropic");
   await render(
     <Signed services={services}>
-      <Home />
+      <Chat />
     </Signed>,
   );
   await fireEvent.press(await screen.findByRole("button", { name: "Model: Claude Opus 5.6" }));
@@ -86,7 +83,7 @@ it("waits for the server's list on a new account, instead of asking about a mode
   const services = await testServices({}, null);
   await render(
     <Signed services={services}>
-      <Home />
+      <Chat />
     </Signed>,
   );
   await fireEvent.changeText(await screen.findByLabelText("Ask anything"), "Right after sign-in");
@@ -96,7 +93,7 @@ it("waits for the server's list on a new account, instead of asking about a mode
   expect(screen.queryByRole("button", { name: "Allow Anthropic" })).toBeNull();
   await services.app.workspace.store.setModels(["sim/echo"]);
   await services.actions.saveDraft(null, "wakes the screens"); // any change re-reads them
-  await waitFor(() => expect(router.push).toHaveBeenCalled(), { timeout: 4000 });
+  await screen.findByLabelText("You: Right after sign-in", {}, { timeout: 4000 });
   expect(await changes(services)).toEqual(["thread.create", "message.append", "run.start"]);
   services.app.workspace.close();
 });

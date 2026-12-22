@@ -1,4 +1,4 @@
-import { BlockCache, safeHref, splitLead } from "@prism/client";
+import { BlockCache, safeHref } from "@prism/client";
 import type { Token, Tokens } from "marked";
 import { memo, type ReactNode, useEffect, useRef, useState } from "react";
 import { Linking, ScrollView, StyleSheet, View } from "react-native";
@@ -14,14 +14,10 @@ export function Markdown(props: { text: string; streaming?: boolean }) {
   const blocks = useBlocks(props.text, props.streaming ?? false);
   return (
     <View style={styles.blocks}>
-      {blocks.map((b, i) =>
-        i === 0 && b.type === "paragraph" ? (
-          <LeadParagraph key="lead" token={b as Tokens.Paragraph} />
-        ) : (
-          // biome-ignore lint/suspicious/noArrayIndexKey: blocks only append; position is identity.
-          <Block key={`${i}:${b.type}`} token={b} />
-        ),
-      )}
+      {blocks.map((b, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: blocks only append; position is identity.
+        <Block key={`${i}:${b.type}`} token={b} />
+      ))}
     </View>
   );
 }
@@ -41,19 +37,6 @@ function useBlocks(text: string, streaming: boolean): Token[] {
     return () => cancelAnimationFrame(frame);
   }, [text, streaming]);
   return blocks;
-}
-
-function LeadParagraph(props: { token: Tokens.Paragraph }) {
-  const split = splitLead(props.token.tokens ?? []);
-  if (!split) return <Block token={props.token} />;
-  return (
-    <View style={styles.blocks}>
-      <Text variant="lead" accessibilityRole="text">
-        {inline(split.lead)}
-      </Text>
-      {split.rest.length > 0 && <Text>{inline(split.rest)}</Text>}
-    </View>
-  );
 }
 
 const Block = memo(function Block(props: { token: Token }): ReactNode {
@@ -102,7 +85,7 @@ function Inline(props: { token: Token }): ReactNode {
       return (t as Tokens.Escape).text;
     case "strong":
       return (
-        <Text style={{ fontFamily: text("lead").fontFamily }}>
+        <Text style={{ fontFamily: text("row").fontFamily }}>
           {inline((t as Tokens.Strong).tokens)}
         </Text>
       );
@@ -112,7 +95,7 @@ function Inline(props: { token: Token }): ReactNode {
       return <Text style={styles.del}>{inline((t as Tokens.Del).tokens)}</Text>;
     case "codespan":
       return (
-        <Text variant="code" style={{ backgroundColor: color.surface }}>
+        <Text variant="code" style={{ backgroundColor: color.codeFill }}>
           {(t as Tokens.Codespan).text}
         </Text>
       );
@@ -143,7 +126,7 @@ function CodeBlock(props: { code: string }) {
   return (
     <ScrollView
       horizontal
-      style={[styles.code, { backgroundColor: color.surface, borderColor: color.line }]}
+      style={[styles.code, { backgroundColor: color.codeFill }]}
       contentContainerStyle={styles.codeInner}
       accessibilityLabel="Code"
     >
@@ -228,7 +211,7 @@ const styles = StyleSheet.create({
   em: { fontStyle: "italic" },
   del: { textDecorationLine: "line-through" },
   link: { textDecorationLine: "underline" },
-  code: { borderRadius: radius.control, borderWidth: StyleSheet.hairlineWidth },
+  code: { borderRadius: radius.field },
   codeInner: { padding: space.medium },
   list: { gap: space.small },
   item: { flexDirection: "row", gap: space.small },

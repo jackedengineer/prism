@@ -1,0 +1,203 @@
+import { threadView } from "@prism/client";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import * as Clipboard from "expo-clipboard";
+import * as Haptics from "expo-haptics";
+import { router } from "expo-router";
+import { BackHandler } from "react-native";
+import { answer, Signed, testServices } from "@/test/harness";
+import { Chat } from "./chat";
+
+jest.mock("expo-router", () => require("@/test/router-mock").routerMock());
+jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(() => Promise.resolve(true)) }));
+
+const REAL = ["anthropic/claude-opus-5-6", "anthropic/claude-haiku-5-5"];
+const taps = () =>
+  jest.mocked(Haptics.impactAsync).mock.calls.length +
+  jest.mocked(Haptics.performAndroidHapticsAsync).mock.calls.length;
+
+/** A thread with one finished answer, on screen. */
+async function answered(models?: readonly string[]) {
+  const services = await testServices({}, models);
+  if (models) await services.actions.allowCompany("anthropic");
+  const id = await services.actions.startThread("Which index?", models?.[0] ?? "sim/echo");
+  await answer(services, "Use the one on lower(email).");
+  await render(
+    <Signed services={services}>
+      <Chat initialThreadId={id} />
+    </Signed>,
+  );
+  await screen.findByText("Use the one on lower(email).");
+  return { services, id };
+}
+
+beforeEach(() => jest.clearAllMocks());
+
+describe("an answer's actions", () => {
+  it("open in the tray from the answer's own button, in place of the composer", async () => {
+    const { services } = await answered();
+    expect(screen.getByRole("button", { name: "Threads" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Answer actions" }));
+    for (const name of ["Copy", "Try another model", "Report", "Close"]) {
+      expect(screen.getByRole("button", { name })).toBeTruthy();
+    }
+    expect(screen.queryByRole("button", { name: "Threads" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+    expect(screen.getByRole("button", { name: "Threads" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Copy" })).toBeNull();
+    services.app.workspace.close();
+  });
+
+  it("open with a tap on the answer, and close with a second tap", async () => {
+    const { services } = await answered();
+    await fireEvent.press(screen.getByText("Use the one on lower(email)."));
+    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
+    await fireEvent.press(screen.getByText("Use the one on lower(email)."));
+    expect(screen.queryByRole("button", { name: "Copy" })).toBeNull();
+    services.app.workspace.close();
+  });
+
+  it("copy the answer, say so, then close by themselves", async () => {
+    jest.useFakeTimers();
+    try {
+      const { services } = await answered();
+      await fireEvent.press(screen.getByRole("button", { name: "Answer actions" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Copy" }));
+      expect(Clipboard.setStringAsync).toHaveBeenCalledWith("Use the one on lower(email).");
+      expect(await screen.findByRole("button", { name: "Copied" })).toBeTruthy();
+      await act(async () => jest.advanceTimersByTime(1100));
+      expect(screen.queryByRole("button", { name: "Copied" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Threads" })).toBeTruthy();
+      services.app.workspace.close();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("open the report sheet as it was, with its own words", async () => {
+    const { services } = await answered();
+    await fireEvent.press(screen.getByRole("button", { name: "Answer actions" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Report" }));
+    expect(await screen.findByRole("header", { name: /wrong with this answer\?/ })).toBeTruthy();
+    services.app.workspace.close();
+  });
+
+  it("ask again with another model, only after that model is allowed", async () => {
+    const { services, id } = await answered(REAL);
+    const retry = jest.spyOn(services.actions, "retry");
+    await fireEvent.press(screen.getByRole("button", { name: "Answer actions" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Try another model" }));
+    expect(screen.getByRole("header", { name: "Ask again with" })).toBeTruthy();
+    // The model that wrote the answer is the one ticked.
+    expect(screen.getByRole("radio", { name: /^Claude Opus 5.6/, checked: true })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("radio", { name: /^Claude Haiku 5.5/ }));
+    await waitFor(() =>
+      expect(retry).toHaveBeenCalledWith(id, expect.any(String), "anthropic/claude-haiku-5-5"),
+    );
+    // The tray is now the status pill for the new answer.
+    expect(await screen.findByRole("button", { name: "Stop" })).toBeTruthy();
+    services.app.workspace.close();
+  });
+
+  it("offer another model only for the thread's latest answer", async () => {
+    const { services, id } = await answered();
+    const view = await threadView(services.app.workspace.store, id);
+    if (!view) throw new Error("no thread");
+    await services.actions.reply(view, "And for the other table?", "sim/echo");
+    await answer(services, "The same one.");
+    await screen.findByText("The same one.");
+    const [first, latest] = screen.getAllByRole("button", { name: "Answer actions" });
+    if (!first || !latest) throw new Error("expected two answers");
+    await fireEvent.press(first);
+    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Try another model" })).toBeNull();
+    await fireEvent.press(latest);
+    expect(screen.getByRole("button", { name: "Try another model" })).toBeTruthy();
+    services.app.workspace.close();
+  });
+});
+
+describe("the threads sheet", () => {
+  it("opens from the composer, lists threads, and puts the one you pick on the page", async () => {
+    const { services } = await answered();
+    const other = await services.actions.startThread("A second thread", "sim/echo");
+    await answer(services, "Second answer.");
+    expect(screen.queryByRole("header", { name: "Threads" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Threads" }));
+    expect(screen.getByRole("header", { name: "Threads" })).toBeTruthy();
+    // The page behind is not reachable while the sheet is open.
+    expect(screen.queryByRole("button", { name: "Answer actions" })).toBeNull();
+    expect(screen.getByRole("button", { name: /^Which index\?/, selected: true })).toBeTruthy();
+    await fireEvent.press(await screen.findByRole("button", { name: /^A second thread/ }));
+    expect(await screen.findByText("Second answer.")).toBeTruthy();
+    expect(screen.queryByRole("header", { name: "Threads" })).toBeNull();
+    expect(other).toBeTruthy();
+    services.app.workspace.close();
+  });
+
+  it("starts a new thread, and leads to Settings", async () => {
+    const { services } = await answered();
+    await fireEvent.press(screen.getByRole("button", { name: "Threads" }));
+    await fireEvent.press(screen.getByRole("button", { name: "New thread" }));
+    expect(
+      await screen.findByRole("header", { name: "What do you want to figure out?" }),
+    ).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Threads" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Settings" }));
+    expect(router.push).toHaveBeenCalledWith("/settings");
+    expect(screen.queryByRole("header", { name: "Threads" })).toBeNull();
+    services.app.workspace.close();
+  });
+});
+
+describe("Android's back button", () => {
+  it("closes the sheet, then the open panel, then goes Home, then leaves it to the system", async () => {
+    const listen = jest.spyOn(BackHandler, "addEventListener");
+    const { services } = await answered();
+    const back = async () => {
+      const pressed = listen.mock.calls.at(-1)?.[1] as
+        | (() => boolean | null | undefined)
+        | undefined;
+      let handled: boolean | null | undefined;
+      await act(async () => {
+        handled = pressed?.();
+      });
+      return handled;
+    };
+    await fireEvent.press(screen.getByRole("button", { name: "Answer actions" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Try another model" }));
+    expect(await back()).toBe(true);
+    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
+    expect(await back()).toBe(true);
+    expect(screen.getByRole("button", { name: "Threads" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Threads" }));
+    expect(await back()).toBe(true);
+    expect(screen.queryByRole("header", { name: "Threads" })).toBeNull();
+    expect(screen.getByText("Use the one on lower(email).")).toBeTruthy();
+    expect(await back()).toBe(true);
+    expect(
+      await screen.findByRole("header", { name: "What do you want to figure out?" }),
+    ).toBeTruthy();
+    expect(await back()).toBe(false);
+    services.app.workspace.close();
+  });
+});
+
+describe("a tap in the hand", () => {
+  it("answers a change the person made, and not one the app made", async () => {
+    const { services, id } = await answered();
+    expect(taps()).toBe(0);
+    await fireEvent.press(screen.getByRole("button", { name: "Threads" }));
+    expect(taps()).toBe(1);
+    await fireEvent.press(screen.getByRole("button", { name: "Close threads" }));
+    expect(taps()).toBe(2);
+    // An answer starting and finishing is the app's doing.
+    const view = await threadView(services.app.workspace.store, id);
+    if (!view) throw new Error("no thread");
+    await services.actions.reply(view, "Again?", "sim/echo");
+    await screen.findByRole("button", { name: "Stop" });
+    await answer(services, "Again.");
+    await screen.findByText("Again.");
+    expect(taps()).toBe(2);
+    services.app.workspace.close();
+  });
+});

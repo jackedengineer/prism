@@ -1,10 +1,9 @@
 import { threadView } from "@prism/client";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { router } from "expo-router";
 import { Signed, testServices } from "@/test/harness";
 import { ThreadOptions } from "./thread-options";
 
-jest.mock("expo-router", () => ({ router: { push: jest.fn(), back: jest.fn() } }));
+const onDeleted = jest.fn();
 
 async function openOptions() {
   const services = await testServices();
@@ -14,7 +13,7 @@ async function openOptions() {
   if (!view) throw new Error("no thread");
   await render(
     <Signed services={services}>
-      <ThreadOptions view={view} title="Which tariff?" />
+      <ThreadOptions view={view} title="Which tariff?" onDeleted={onDeleted} />
     </Signed>,
   );
   await fireEvent.press(await screen.findByRole("button", { name: "Thread options" }));
@@ -39,6 +38,6 @@ it("deletes a thread only after asking, then leaves it", async () => {
   expect(await read()).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: "Delete thread" }));
   await waitFor(async () => expect(await read()).toBeFalsy());
-  expect(router.back).toHaveBeenCalledTimes(1);
+  expect(onDeleted).toHaveBeenCalledTimes(1);
   services.app.workspace.close();
 });

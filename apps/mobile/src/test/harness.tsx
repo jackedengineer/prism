@@ -1,8 +1,11 @@
 import { AccountApi, Actions, StreamRegistry, Timings, Workspace } from "@prism/client";
 import { AnsweringProvider, WorkspaceProvider } from "@prism/client/react";
 import { createLogger } from "@prism/observability";
+import type { Change, RunStatus } from "@prism/protocol";
 import { SyncClient } from "@prism/sync";
 import type { ReactNode } from "react";
+import { StyleSheet } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { type Services, ServicesProvider } from "@/app-context";
 import type { PhoneSession } from "@/auth/session";
@@ -65,6 +68,53 @@ export async function testServices(
   };
 }
 
+/**
+ * Does what the server would: confirms everything waiting to send, then writes the answer to
+ * the latest question and ends it. The screens read again afterwards.
+ */
+export async function answer(
+  services: Services,
+  text: string,
+  status: RunStatus = "done",
+): Promise<void> {
+  const { store } = services.app.workspace;
+  const ops = (await store.pending()).filter((op) => !op.type.startsWith("draft."));
+  const run = ops.findLast((op) => op.type === "run.start");
+  if (run?.type !== "run.start") throw new Error("no question is waiting for an answer");
+  let { lastSeq: seq } = await store.position();
+  const at = Date.now();
+  const changes: Change[] = ops.map((op) => ({
+    seq: ++seq,
+    opId: op.opId,
+    deviceId: account.deviceId,
+    at,
+    op,
+  }));
+  const fromServer = { opId: null, deviceId: null, at };
+  changes.push({
+    ...fromServer,
+    seq: ++seq,
+    op: {
+      type: "message.append",
+      message: {
+        id: run.answerMessageId,
+        threadId: run.threadId,
+        parentId: run.promptMessageId,
+        role: "assistant",
+        parts: [{ type: "text", text }],
+        runId: run.runId,
+      },
+    },
+  });
+  changes.push({
+    ...fromServer,
+    seq: ++seq,
+    op: { type: "run.update", runId: run.runId, threadId: run.threadId, status },
+  });
+  await store.applyConfirmed(changes);
+  await services.actions.saveDraft("0190f0f0-0000-7000-8000-00000000beef", `${seq}`);
+}
+
 const metrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
   insets: { top: 0, left: 0, right: 0, bottom: 0 },
@@ -72,17 +122,19 @@ const metrics = {
 
 export function Signed(props: { services: Services; children: ReactNode }) {
   return (
-    <SafeAreaProvider initialMetrics={metrics}>
-      <WorkspaceProvider workspace={props.services.app.workspace}>
-        <ServicesProvider services={props.services}>
-          <AnsweringProvider
-            actions={props.services.actions}
-            renderRequest={(r) => <PermissionSheet key={r.company.id} request={r} />}
-          >
-            {props.children}
-          </AnsweringProvider>
-        </ServicesProvider>
-      </WorkspaceProvider>
-    </SafeAreaProvider>
+    <GestureHandlerRootView style={StyleSheet.absoluteFill}>
+      <SafeAreaProvider initialMetrics={metrics}>
+        <WorkspaceProvider workspace={props.services.app.workspace}>
+          <ServicesProvider services={props.services}>
+            <AnsweringProvider
+              actions={props.services.actions}
+              renderRequest={(r) => <PermissionSheet key={r.company.id} request={r} />}
+            >
+              {props.children}
+            </AnsweringProvider>
+          </ServicesProvider>
+        </WorkspaceProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }

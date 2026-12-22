@@ -1,20 +1,38 @@
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { size } from "@/theme";
 
-/** The design's line icons (same shapes as the web's), drawn at 24. Decorative only. */
+/** Tray's line icons (the same shapes as the web's), drawn on a 24 grid. Decorative only. */
 const SHAPES = {
-  back: () => <Path d="M15 4.5 7.5 12l7.5 7.5" />,
-  send: () => <Path d="M12 19.5v-15M5.5 11 12 4.5l6.5 6.5" />,
-  compose: () => <Path d="M19.5 12.5v7h-15v-15h7M10 14l.8-3.2L18 3.5l2.5 2.5-7.3 7.2z" />,
-  copy: () => <Path d="M8.5 8.5h11v11h-11zM15.5 8.5v-4h-11v11h4" />,
-  check: () => <Path d="m4.5 12.5 5 5 10-11" />,
-  down: () => <Path d="m6 9.5 6 6 6-6" />,
+  back: () => <Path d="m15 6-6 6 6 6" />,
+  send: () => <Path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" />,
+  compose: () => <Path d="M13 20h7M4 20l1-4.2L16.3 4.5a2.1 2.1 0 0 1 3 3L8.2 19Z" />,
+  copy: () => (
+    <>
+      <Rect x="9" y="9" width="11" height="11" rx="2.5" />
+      <Path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15" />
+    </>
+  ),
+  check: () => <Path d="m5 12.5 4.5 4.5L19 7.5" />,
+  down: () => <Path d="m6 9 6 6 6-6" />,
   latest: () => <Path d="M12 4v14M6 12.5l6 6 6-6" />,
+  close: () => <Path d="M6 6l12 12M18 6 6 18" />,
+  retry: () => <Path d="M4 12a8 8 0 1 0 2.6-5.9M4 4.5V9h4.5" />,
+  flag: () => <Path d="M5 21V4M5 4.5h12l-2.5 4 2.5 4H5" />,
+  threads: () => <Path d="M4 7h16M4 12h16M4 17h10" />,
+  arrow: () => <Path d="M17 7 7 17M7 9v8h8" />,
+  settings: () => (
+    <>
+      <Path d="M4 7h9M19 7h1M4 17h1M11 17h9" />
+      <Circle cx="16" cy="7" r="2.5" />
+      <Circle cx="8" cy="17" r="2.5" />
+    </>
+  ),
+  prism: () => <Path d="M12 4.5 20.5 19h-17Z" />,
   more: (c: string) => (
     <>
-      <Circle cx="5" cy="12" r="1.7" fill={c} stroke="none" />
-      <Circle cx="12" cy="12" r="1.7" fill={c} stroke="none" />
-      <Circle cx="19" cy="12" r="1.7" fill={c} stroke="none" />
+      <Circle cx="5.5" cy="12" r="1.4" fill={c} stroke="none" />
+      <Circle cx="12" cy="12" r="1.4" fill={c} stroke="none" />
+      <Circle cx="18.5" cy="12" r="1.4" fill={c} stroke="none" />
     </>
   ),
   alert: (c: string) => (
@@ -23,15 +41,13 @@ const SHAPES = {
       <Circle cx="12" cy="17.3" r="1.1" fill={c} stroke="none" />
     </>
   ),
-  stop: (c: string) => (
-    <Rect x="6.5" y="6.5" width="11" height="11" rx="1.5" fill={c} stroke="none" />
-  ),
+  stop: (c: string) => <Rect x="7" y="7" width="10" height="10" rx="2.5" fill={c} stroke="none" />,
 } as const;
 
 export type IconName = keyof typeof SHAPES;
 
-export function Icon(props: { name: IconName; color: string; small?: boolean }) {
-  const px = props.small ? size.iconSmall : size.icon.touch;
+export function Icon(props: { name: IconName; color: string; small?: boolean; size?: number }) {
+  const px = props.size ?? (props.small ? size.iconSmall : size.icon.touch);
   return (
     <Svg
       width={px}
@@ -40,8 +56,8 @@ export function Icon(props: { name: IconName; color: string; small?: boolean }) 
       fill="none"
       stroke={props.color}
       strokeWidth={1.75}
-      strokeLinecap="square"
-      strokeLinejoin="miter"
+      strokeLinecap="round"
+      strokeLinejoin="round"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >

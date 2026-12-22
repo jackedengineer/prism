@@ -6,6 +6,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ServicesProvider } from "@/app-context";
 import { createPhoneSession } from "@/auth/expo";
@@ -42,37 +43,40 @@ function RootLayout() {
   if (!ready) return null;
 
   return (
-    <SafeAreaProvider>
-      <StatusBar style={name === "dark" ? "light" : "dark"} />
-      {state.status === "signedOut" ? (
-        <SignIn onSignIn={state.signIn} deleted={state.deleted} />
-      ) : state.status === "failed" ? (
-        <View style={[styles.failed, { backgroundColor: color.page }]}>
-          <Text>Prism couldn't open your threads on this phone.</Text>
-          <Button kind="main" label="Try again" onPress={state.retry} />
-        </View>
-      ) : (
-        <WorkspaceProvider workspace={state.services.app.workspace}>
-          <ServicesProvider services={state.services}>
-            <AnsweringProvider
-              actions={state.services.actions}
-              renderRequest={(r) => <PermissionSheet key={r.company.id} request={r} />}
-            >
-              <Stack
-                screenOptions={{
-                  headerShown: false,
-                  contentStyle: { backgroundColor: color.page },
-                }}
-              />
-            </AnsweringProvider>
-          </ServicesProvider>
-        </WorkspaceProvider>
-      )}
-    </SafeAreaProvider>
+    <GestureHandlerRootView style={styles.root}>
+      <SafeAreaProvider>
+        <StatusBar style={name === "dark" ? "light" : "dark"} />
+        {state.status === "signedOut" ? (
+          <SignIn onSignIn={state.signIn} deleted={state.deleted} />
+        ) : state.status === "failed" ? (
+          <View style={[styles.failed, { backgroundColor: color.page }]}>
+            <Text>Prism couldn't open your threads on this phone.</Text>
+            <Button kind="main" label="Try again" onPress={state.retry} />
+          </View>
+        ) : (
+          <WorkspaceProvider workspace={state.services.app.workspace}>
+            <ServicesProvider services={state.services}>
+              <AnsweringProvider
+                actions={state.services.actions}
+                renderRequest={(r) => <PermissionSheet key={r.company.id} request={r} />}
+              >
+                <Stack
+                  screenOptions={{
+                    headerShown: false,
+                    contentStyle: { backgroundColor: color.page },
+                  }}
+                />
+              </AnsweringProvider>
+            </ServicesProvider>
+          </WorkspaceProvider>
+        )}
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1 },
   failed: {
     flex: 1,
     alignItems: "center",

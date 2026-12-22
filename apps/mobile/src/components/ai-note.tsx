@@ -10,4 +10,4 @@ export function AiNote() {
   );
 }
 
-const styles = StyleSheet.create({ note: { textAlign: "center" } });
+const styles = StyleSheet.create({ note: { textAlign: "left" } });
