@@ -218,6 +218,13 @@ jobs:
           SMOKE_ENV: ${{ inputs.environment }}
         run: scripts/smoke.sh "$HOST"
 
+      # Google's own button, in a full browser: nothing before the deploy can check it
+      # (apps/web/scripts/sign-in-check.mjs). Production needs a staging run that passed this.
+      - name: Install Chromium for the sign-in check
+        run: pnpm -F @prism/web exec playwright install --with-deps chromium
+      - name: Google's button shows on the sign-in pages
+        run: node apps/web/scripts/sign-in-check.mjs "$HOST"
+
       # Error reports work without this; it adds source lines and the deploy marker. A Sentry
       # outage or a missing setting warns instead of failing a deploy that already went out.
       - name: Releases, source maps and the deploy to Sentry

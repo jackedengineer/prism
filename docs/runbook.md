@@ -196,9 +196,13 @@ Run **Actions → Verify settings** after changing any of them; it checks each o
 
 ### Deploy
 
-Automatic after CI passes on `main`; by hand with **Actions → Deploy staging → Run workflow** (any branch). Order: Hyperdrive config, database migrations, API, runner, web, smoke test (`scripts/smoke.sh <host>`, which you can also run yourself), then releases, source maps and the deploy go to Sentry. A Sentry failure only warns: the deploy is already live. One deploy runs at a time; a re-run is safe.
+Automatic after CI passes on `main`; by hand with **Actions → Deploy staging → Run workflow** (any branch). Order: Hyperdrive config, database migrations, API, runner, web, smoke test (`scripts/smoke.sh <host>`), the sign-in check (`node apps/web/scripts/sign-in-check.mjs <host>`; you can run both yourself), then releases, source maps and the deploy go to Sentry. A Sentry failure only warns: the deploy is already live. One deploy runs at a time; a re-run is safe.
 
-**"Google sign-in didn't load" on a new address.** Add `https://<host>` to the web client's Authorized JavaScript origins (Google Cloud → APIs & Services → Credentials). Google says why in the browser console, and can take a few minutes to notice the change.
+**"Google sign-in didn't load".** Run the sign-in check against the host: it prints what Google said.
+
+- *"The given origin is not allowed"*: a new address. Add `https://<host>` to the web client's Authorized JavaScript origins (Google Cloud → APIs & Services → Credentials). Google can take a few minutes to notice the change.
+- *Nothing from Google, and the check fails for everyone*: the page is hiding Google's frame. Browsers pause a hidden frame from another site, Google's script then never hears that its button is ready, and the button never arrives. Only Google's stand-in may be hidden (`sign-in.tsx`, and `.google-button` in the styles). This happened on 22 December 2026: the page hid everything Google drew until it had a button's size. Every test passed, because Playwright's headless shell doesn't pause hidden frames, and nobody could sign in on the web. The sign-in check runs full Chromium for that reason.
+- *The check passes but one person sees it*: an ad or privacy blocker on their side is blocking `accounts.google.com`.
 
 Migrations must be additive (add tables and columns; drop them only in a later release, after no deployed version uses them), because the old version keeps serving while the new one deploys, and a rollback does not undo a migration.
 

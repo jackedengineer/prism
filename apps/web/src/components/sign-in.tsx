@@ -116,15 +116,18 @@ declare global {
   }
 }
 
-/** Taller than any Google button. Its unstyled placeholder is as tall as the page is wide. */
-const TALLEST_BUTTON = 80;
 const GOOGLE_LIMIT_MS = 10_000;
 
 /**
- * Google first draws a placeholder with inline styles, which our Content Security Policy
- * blocks, so it shows as one giant logo. It then swaps in the real button, or never does, for
- * example when this address isn't on the client's list. It tells us neither. So the space is
- * kept, and what Google drew is shown once it has the size of a button.
+ * Google draws a stand-in first, and beside it an empty frame from accounts.google.com. When
+ * the frame has loaded, Google removes the stand-in and gives the frame a size: that is the
+ * button. If it never does, for example when this address isn't on the client's list, Google
+ * tells us nothing, so we say so after a while.
+ *
+ * Our Content Security Policy blocks the stand-in's inline styles, which would show it as one
+ * giant logo, so the styles hide the stand-in. Nothing may hide the frame or anything around
+ * it, here or in the styles: browsers pause a hidden frame from another site, Google's script
+ * then never hears that the button is ready, and nobody can sign in.
  */
 function GoogleButton(props: {
   clientId: string;
@@ -132,22 +135,25 @@ function GoogleButton(props: {
   onCredential: (credential: string) => void;
 }) {
   const el = useRef<HTMLDivElement>(null);
-  const [ready, setReady] = useState(false);
+  const [drawn, setDrawn] = useState(false);
   const [late, setLate] = useState(false);
   const { clientId, sessions } = props;
   // Callbacks change each render; the button is drawn once.
   const latest = useRef(props);
   latest.current = props;
   useEffect(() => {
-    if (!el.current) return;
-    const sized = new ResizeObserver(([entry]) => {
-      const height = entry?.contentRect.height ?? 0;
-      setReady(height > 0 && height <= TALLEST_BUTTON);
-    });
-    sized.observe(el.current);
-    const timer = setTimeout(() => setLate(true), GOOGLE_LIMIT_MS);
+    const box = el.current;
+    if (!box) return;
+    const look = () => setDrawn((box.querySelector("iframe")?.offsetHeight ?? 0) > 0);
+    // Told about each change Google makes, in a background tab too.
+    const changes = new MutationObserver(look);
+    changes.observe(box, { childList: true, subtree: true, attributeFilter: ["style"] });
+    const timer = setTimeout(() => {
+      look();
+      setLate(true);
+    }, GOOGLE_LIMIT_MS);
     return () => {
-      sized.disconnect();
+      changes.disconnect();
       clearTimeout(timer);
     };
   }, []);
@@ -187,13 +193,14 @@ function GoogleButton(props: {
   }, [clientId, sessions]);
   return (
     <>
-      {late && !ready && (
+      {late && !drawn && (
         <p className="inline-error" role="alert">
-          Google sign-in didn’t load. Check your connection, then reload this page.
+          Google sign-in didn’t load. Reload this page. If you use an ad blocker, turn it off for
+          this site.
         </p>
       )}
-      <div className="google-button" data-waiting={ready ? undefined : late ? "late" : ""}>
-        {!ready && !late && <p role="status">Loading Google sign-in…</p>}
+      <div className="google-button" data-missing={late && !drawn ? "" : undefined}>
+        {!drawn && !late && <p role="status">Loading Google sign-in…</p>}
         <div ref={el} />
       </div>
     </>

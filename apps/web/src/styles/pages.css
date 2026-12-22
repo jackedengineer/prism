@@ -118,17 +118,14 @@ html {
   position: relative;
   min-height: 44px;
 }
-/* What Google drew isn't a button yet: keep its place and hide it (sign-in.tsx). */
-.page .google-button[data-waiting] {
-  height: 44px;
-  overflow: clip;
+/* Google's stand-in while its button loads, which would show as one giant logo. Only this is
+   hidden. Hiding Google's frame, or anything around it, stops the button (sign-in.tsx). */
+.page .google-button :has(> iframe) [role="button"] {
+  display: none;
 }
-.page .google-button[data-waiting="late"] {
+/* Nothing came: don't keep an empty space under the message. */
+.page .google-button[data-missing] {
   min-height: 0;
-  height: 0;
-}
-.page .google-button[data-waiting] > div {
-  visibility: hidden;
 }
 .page .google-button > p {
   position: absolute;
