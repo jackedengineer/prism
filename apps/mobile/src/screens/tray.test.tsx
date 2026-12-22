@@ -370,4 +370,50 @@ describe("a draft", () => {
     await waitFor(() => expect(screen.getByLabelText("Reply").props.value).toBe("half a thought"));
     services.app.workspace.close();
   });
+
+  it("is saved if the screen itself goes away before the second is up", async () => {
+    const { services, id } = await answered();
+    const save = jest.spyOn(services.actions, "saveDraft");
+    await fireEvent.changeText(screen.getByLabelText("Reply"), "half a thought");
+    await screen.unmount();
+    expect(save.mock.calls).toEqual([[id, "half a thought"]]);
+    services.app.workspace.close();
+  });
+
+  it("is saved once: leaving a thread does not save again what was already saved", async () => {
+    const { services, id } = await answered();
+    await services.actions.startThread("A second thread", "sim/echo");
+    await answer(services, "Second answer.");
+    const save = jest.spyOn(services.actions, "saveDraft");
+    await fireEvent.changeText(screen.getByLabelText("Reply"), "half a thought");
+    await waitFor(() => expect(save).toHaveBeenCalledWith(id, "half a thought"), { timeout: 3000 });
+    await fireEvent.press(screen.getByRole("button", { name: "Threads" }));
+    await fireEvent.press(await screen.findByRole("button", { name: /^A second thread/ }));
+    await screen.findByText("Second answer.");
+    expect(save.mock.calls.filter(([thread]) => thread === id)).toHaveLength(1);
+    services.app.workspace.close();
+  });
+
+  it("that arrives after the box was emptied is not wiped on leaving the thread", async () => {
+    const { services, id } = await answered();
+    await services.actions.startThread("A second thread", "sim/echo");
+    await answer(services, "Second answer.");
+    const save = jest.spyOn(services.actions, "saveDraft");
+    await fireEvent.changeText(screen.getByLabelText("Reply"), "half a thought");
+    await fireEvent.changeText(screen.getByLabelText("Reply"), "");
+    await waitFor(() => expect(save).toHaveBeenCalledWith(id, ""), { timeout: 3000 });
+    // A message taken back puts its text in this thread's draft; the empty box takes it.
+    await act(async () => {
+      await services.actions.saveDraft(id, "taken back");
+    });
+    await waitFor(() => expect(screen.getByLabelText("Reply").props.value).toBe("taken back"));
+    await fireEvent.press(screen.getByRole("button", { name: "Threads" }));
+    await fireEvent.press(await screen.findByRole("button", { name: /^A second thread/ }));
+    await screen.findByText("Second answer.");
+    await fireEvent.press(screen.getByRole("button", { name: "Threads" }));
+    await fireEvent.press(await screen.findByRole("button", { name: /^Which index\?/ }));
+    await screen.findByText("Use the one on lower(email).");
+    await waitFor(() => expect(screen.getByLabelText("Reply").props.value).toBe("taken back"));
+    services.app.workspace.close();
+  });
 });

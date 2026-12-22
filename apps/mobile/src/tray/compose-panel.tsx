@@ -57,7 +57,35 @@ export function ComposePanel(props: ComposePanelProps) {
   const { app, actions } = useServices();
   const { permittedModel, options } = useAnswering();
   const { color, text: type } = useTheme();
-  const draft = useDraft(props.threadId, app.account.deviceId, (id, t) => actions.saveDraft(id, t));
+  const { threadId } = props;
+  // The shared hook keeps each thread's text, saves it a second after typing stops and when
+  // the thread under the box changes. It does not save when the box itself is taken off
+  // screen, so what it has not saved yet is tracked here and saved then, and only then: a
+  // second save of old text could wipe a draft that arrived in between.
+  const waiting = useRef<{ threadId: string | null; text: string } | null>(null);
+  const save = useCallback(
+    (id: string | null, text: string) => {
+      if (waiting.current?.threadId === id) waiting.current = null;
+      return actions.saveDraft(id, text);
+    },
+    [actions],
+  );
+  const draft = useDraft(threadId, app.account.deviceId, save);
+  useEffect(
+    () => () => {
+      const left = waiting.current;
+      if (!left) return;
+      save(left.threadId, left.text).catch((err: unknown) =>
+        app.log.error("composer.draft_save_failed", { err }),
+      );
+    },
+    [save, app],
+  );
+  /** The thread under the box now, for work that started under another. */
+  const under = useRef(threadId);
+  useEffect(() => {
+    under.current = threadId;
+  }, [threadId]);
   const [sending, setSending] = useState(false);
   const [focused, setFocused] = useState(false);
   const input = useRef<TextInputInstance>(null);
@@ -71,28 +99,6 @@ export function ComposePanel(props: ComposePanelProps) {
   const scrolls = content > line * LINES + 1;
   const open = focused || draft.text.length > 0;
   const canSend = draft.text.trim().length > 0 && !sending;
-
-  // The draft is saved a second after typing stops. If this thread leaves the page sooner than
-  // that, save what was typed on the way out, so it is there when the thread comes back.
-  const unsaved = useRef<string | null>(null);
-  const gone = useRef(false);
-  const { threadId } = props;
-  // One composer per thread (the screen keys it), so none of these change while it is mounted.
-  const keep = useCallback(
-    (text: string) => {
-      actions
-        .saveDraft(threadId, text)
-        .catch((err: unknown) => app.log.error("composer.draft_save_failed", { err }));
-    },
-    [actions, app, threadId],
-  );
-  useEffect(() => {
-    gone.current = false;
-    return () => {
-      gone.current = true;
-      if (unsaved.current !== null) keep(unsaved.current);
-    };
-  }, [keep]);
 
   const { onScrolls } = props;
   useEffect(() => onScrolls(scrolls), [scrolls, onScrolls]);
@@ -121,7 +127,7 @@ export function ComposePanel(props: ComposePanelProps) {
   }));
 
   const typed = (text: string) => {
-    unsaved.current = text;
+    waiting.current = { threadId, text };
     draft.setText(text);
   };
 
@@ -133,13 +139,17 @@ export function ComposePanel(props: ComposePanelProps) {
       const modelId = await permittedModel();
       if (!modelId) return; // said no: nothing was sent, and the text stays in the box
       draft.clear();
-      unsaved.current = null;
+      waiting.current = null;
       setContent(line);
       await props.onSend(value, modelId);
     } catch (err) {
-      // Nothing is lost: back in the box, or in this thread's draft if it has left the page.
-      if (gone.current) keep(value);
-      else typed(value);
+      // Nothing is lost: back in the box, or in that thread's draft if it has left the page.
+      if (under.current === threadId) typed(value);
+      else {
+        save(threadId, value).catch((e: unknown) =>
+          app.log.error("composer.draft_save_failed", { err: e }),
+        );
+      }
       app.log.error("composer.send_failed", { err });
     } finally {
       setSending(false);
@@ -149,7 +159,7 @@ export function ComposePanel(props: ComposePanelProps) {
   const models = options?.models ?? [];
   const chosen = options ? modelInfo(options.modelId) : undefined;
   const none = options?.models?.length === 0;
-  const label = props.threadId ? "Reply" : "Ask anything";
+  const label = threadId ? "Reply" : "Ask anything";
   return (
     <View style={{ paddingTop: open ? TOP + boxHeight + GAP : 0 }}>
       <Animated.View

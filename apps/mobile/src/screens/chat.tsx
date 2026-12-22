@@ -362,9 +362,7 @@ export function Chat(props: { initialThreadId?: string | null }) {
         onEscape={() => act({ type: "back" })}
         panels={{
           compose: (
-            // One per thread: a draft belongs to the thread it was typed in.
             <ComposePanel
-              key={threadId ?? "new"}
               threadId={threadId}
               landRef={landAt("compose")}
               onSend={send}
