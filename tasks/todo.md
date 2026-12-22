@@ -39,7 +39,8 @@ Verify: CI green.
 ### Checkpoint B
 
 ## Task 9: Observability
-- [ ] Structured logs, Sentry for React Native, the six timings
+- [x] Structured logs, Sentry for React Native (errors only, scrubbed as on the web), echo, first-word and start-up timings labelled ios or android
+- [ ] A Sentry project for the phone app (EXPO_PUBLIC_SENTRY_DSN); until then nothing is sent
 
 ## Task 10: EAS
 - [ ] `eas.json` and app config (API 36, edge to edge, backups off)

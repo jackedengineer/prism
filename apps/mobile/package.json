@@ -23,6 +23,7 @@
     "@prism/protocol": "workspace:*",
     "@prism/sync": "workspace:*",
     "@prism/tokens": "workspace:*",
+    "@sentry/react-native": "~8.28.1",
     "@shopify/flash-list": "~2.3.3",
     "expo": "~58.1.4",
     "expo-clipboard": "~58.0.4",

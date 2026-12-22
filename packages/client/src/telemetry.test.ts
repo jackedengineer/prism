@@ -84,3 +84,22 @@ describe("Telemetry", () => {
     expect(t.waiting).toBeLessThanOrEqual(200);
   });
 });
+
+describe("Telemetry platform", () => {
+  it("labels points with the app that sent them", async () => {
+    const bodies: unknown[] = [];
+    const t = new Telemetry({
+      url: "https://api.test/v1/telemetry",
+      getToken: async () => "t",
+      platform: "android",
+      every: () => () => {},
+      fetchImpl: (async (_u: string, init: RequestInit) => {
+        bodies.push(JSON.parse(String(init.body)));
+        return new Response(null, { status: 204 });
+      }) as unknown as typeof fetch,
+    });
+    t.record("echo_ms", 12);
+    await t.flush();
+    expect(bodies).toEqual([{ points: [{ name: "echo_ms", value: 12, platform: "android" }] }]);
+  });
+});

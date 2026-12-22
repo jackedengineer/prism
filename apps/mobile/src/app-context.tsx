@@ -1,4 +1,4 @@
-import type { Actions, StreamRegistry } from "@prism/client";
+import type { Actions, StreamRegistry, Timings } from "@prism/client";
 import { createContext, type ReactNode, useContext } from "react";
 import type { App } from "@/data/boot";
 
@@ -7,6 +7,8 @@ export interface Services {
   app: App;
   actions: Actions;
   streams: StreamRegistry;
+  /** Echo and first-word timings for telemetry. */
+  timings: Timings;
   signOut: () => Promise<void>;
 }
 

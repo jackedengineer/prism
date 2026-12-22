@@ -8,7 +8,7 @@ import {
 import { formatCost, modelInfo } from "@prism/models";
 import type { MessagePart } from "@prism/protocol";
 import * as Clipboard from "expo-clipboard";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
 import { useServices } from "@/app-context";
 import { radius, space, useTheme } from "@/theme";
@@ -45,6 +45,11 @@ export function Answer(props: {
   // Until the server has the request there is nothing to stream (asking would 404).
   const stream = useStream(answer.runId, answer.sent && (working || saved === null));
   const text = saved ? partsText(saved) : (stream?.text ?? "");
+  const { timings } = useServices();
+  const hasText = text !== "";
+  useLayoutEffect(() => {
+    if (hasText) timings.firstText(answer.runId);
+  }, [hasText, answer.runId, timings]);
   const model = modelInfo(answer.modelId)?.label ?? answer.modelId;
   const notice = answerNotice(answer, text !== "", props.isLatest);
 

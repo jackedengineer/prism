@@ -1,4 +1,4 @@
-import { Actions, StreamRegistry, Workspace } from "@prism/client";
+import { Actions, StreamRegistry, Timings, Workspace } from "@prism/client";
 import { WorkspaceProvider } from "@prism/client/react";
 import { createLogger } from "@prism/observability";
 import { SyncClient } from "@prism/sync";
@@ -47,6 +47,7 @@ export async function testServices(overrides: Partial<Services> = {}): Promise<S
       url: (id) => `https://test/v1/runs/${id}/events`,
       getToken: async () => "t",
     }),
+    timings: new Timings(() => {}),
     signOut: async () => {},
     ...overrides,
   };

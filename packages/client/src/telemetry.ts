@@ -1,4 +1,9 @@
-import { MAX_TELEMETRY_POINTS, type TelemetryMetric, type TelemetryPoint } from "@prism/protocol";
+import {
+  MAX_TELEMETRY_POINTS,
+  type TelemetryMetric,
+  type TelemetryPlatform,
+  type TelemetryPoint,
+} from "@prism/protocol";
 
 /** Never hold more than this; the oldest go first. Telemetry must not grow without bound. */
 const MAX_QUEUED = 200;
@@ -7,6 +12,8 @@ const FLUSH_MS = 30_000;
 export interface TelemetryDeps {
   url: string;
   getToken: () => Promise<string>;
+  /** Which app sent it. Defaults to the web. */
+  platform?: TelemetryPlatform;
   fetchImpl?: typeof fetch;
   /** Injected for tests; defaults to setInterval. */
   every?: (fn: () => void, ms: number) => () => void;
@@ -33,7 +40,11 @@ export class Telemetry {
 
   record(name: TelemetryMetric, value: number): void {
     if (!Number.isFinite(value) || value < 0) return;
-    this.queue.push({ name, value: Math.round(value * 1000) / 1000, platform: "web" });
+    this.queue.push({
+      name,
+      value: Math.round(value * 1000) / 1000,
+      platform: this.deps.platform ?? "web",
+    });
     if (this.queue.length > MAX_QUEUED) this.queue.splice(0, this.queue.length - MAX_QUEUED);
     if (this.queue.length >= MAX_TELEMETRY_POINTS) void this.flush();
   }

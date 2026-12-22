@@ -8,7 +8,7 @@ import {
 } from "@prism/client";
 import { useLiveQuery } from "@prism/client/react";
 import { router } from "expo-router";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   AccessibilityInfo,
   KeyboardAvoidingView,
@@ -135,7 +135,7 @@ export function Thread(props: { threadId: string }) {
             )}
           {unshown.map((m) => (
             <View key={m.messageId} style={styles.turn}>
-              <Bubble text={m.text} />
+              <Bubble text={m.text} messageId={m.messageId} />
               <Text color="textMuted">Starting</Text>
             </View>
           ))}
@@ -172,7 +172,7 @@ function UserMessage(props: { message: ThreadMessage }) {
   const m = props.message;
   return (
     <View style={styles.userTurn}>
-      <Bubble text={partsText(m.parts)} />
+      <Bubble text={partsText(m.parts)} messageId={m.id} />
       {m.waiting && (
         <Text variant="meta" color="textMuted" style={styles.waiting}>
           Waiting to send
@@ -182,8 +182,11 @@ function UserMessage(props: { message: ThreadMessage }) {
   );
 }
 
-function Bubble(props: { text: string }) {
+/** A message you wrote. On screen counts as shown for the echo timing. */
+function Bubble(props: { text: string; messageId: string }) {
   const { color } = useTheme();
+  const { timings } = useServices();
+  useLayoutEffect(() => timings.shown(props.messageId), [timings, props.messageId]);
   return (
     <View
       accessibilityLabel={`You: ${props.text}`}

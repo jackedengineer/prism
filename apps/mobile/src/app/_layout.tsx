@@ -11,14 +11,24 @@ import { ServicesProvider } from "@/app-context";
 import { createPhoneSession } from "@/auth/expo";
 import { Button } from "@/components/button";
 import { Text } from "@/components/text";
+import { reporter, startErrorReporting, withErrorReporting } from "@/observability";
 import { SignIn } from "@/screens/sign-in";
 import { space, useTheme } from "@/theme";
 import { fontFiles } from "@/theme/fonts";
 import { useBoot } from "@/use-boot";
 
+startErrorReporting();
+// Uncaught errors reach the reporter (and Sentry, when it has a DSN) before the app's own
+// handler shows its red screen in development.
+const previous = ErrorUtils.getGlobalHandler();
+ErrorUtils.setGlobalHandler((err, fatal) => {
+  reporter.capture(err, { event: "mobile.uncaught", fatal: !!fatal });
+  previous(err, fatal);
+});
+
 void SplashScreen.preventAutoHideAsync();
 
-export default function RootLayout() {
+function RootLayout() {
   const [fontsLoaded] = useFonts(fontFiles);
   const [session] = useState(createPhoneSession);
   const state = useBoot(session);
@@ -62,3 +72,5 @@ const styles = StyleSheet.create({
     padding: space.page,
   },
 });
+
+export default withErrorReporting(RootLayout);
