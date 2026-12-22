@@ -5,8 +5,10 @@ import { type Ref, useCallback, useEffect, useRef, useState } from "react";
 import {
   type GestureResponderEvent,
   type HostInstance,
+  Pressable,
   StyleSheet,
   TextInput,
+  type TextInputInstance,
   View,
 } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -44,6 +46,12 @@ export interface ComposePanelProps {
  * is one row. Focused or holding text, the box takes a row of its own above the buttons and
  * grows to five lines, then scrolls. Drafts are kept on this device a second after typing
  * stops, and a failed send gives the text back.
+ *
+ * The box takes touches only while it is being typed in. On Android a text field that is
+ * touched tells its parents to leave the touch alone, and Gesture Handler then cancels the
+ * tray's drag: a drag up that began on the box would never open the threads. So at rest a
+ * plain pressable lies where the box is and starts the typing. A screen reader never meets
+ * it: it finds the one field and activates that.
  */
 export function ComposePanel(props: ComposePanelProps) {
   const { app, actions } = useServices();
@@ -52,6 +60,8 @@ export function ComposePanel(props: ComposePanelProps) {
   const draft = useDraft(props.threadId, app.account.deviceId, (id, t) => actions.saveDraft(id, t));
   const [sending, setSending] = useState(false);
   const [focused, setFocused] = useState(false);
+  const input = useRef<TextInputInstance>(null);
+  const startTyping = () => input.current?.focus();
   const body = type("body");
   const line = body.lineHeight;
   const [content, setContent] = useState(line);
@@ -142,8 +152,12 @@ export function ComposePanel(props: ComposePanelProps) {
   const label = props.threadId ? "Reply" : "Ask anything";
   return (
     <View style={{ paddingTop: open ? TOP + boxHeight + GAP : 0 }}>
-      <Animated.View style={[styles.box, { bottom: row + GAP }, boxStyle]}>
+      <Animated.View
+        pointerEvents={focused ? "auto" : "none"}
+        style={[styles.box, { bottom: row + GAP }, boxStyle]}
+      >
         <TextInput
+          ref={input}
           accessibilityLabel={label}
           placeholder={label}
           placeholderTextColor={color.traySoft}
@@ -165,6 +179,16 @@ export function ComposePanel(props: ComposePanelProps) {
           ]}
         />
       </Animated.View>
+      {open && !focused && (
+        // Over a draft that is not being typed in.
+        <Pressable
+          testID="message-box-draft"
+          accessible={false}
+          importantForAccessibility="no"
+          onPress={startTyping}
+          style={[styles.box, { bottom: row + GAP, height: boxHeight }]}
+        />
+      )}
       <View
         pointerEvents="box-none"
         onLayout={(e) => setRow(e.nativeEvent.layout.height)}
@@ -179,7 +203,14 @@ export function ComposePanel(props: ComposePanelProps) {
         >
           <Icon name="threads" color={color.onTray} />
         </Press>
-        <View pointerEvents="none" style={styles.grow} />
+        {/* Where the empty box rests, and the free part of the row once it has moved up. */}
+        <Pressable
+          testID="message-box-rest"
+          accessible={false}
+          importantForAccessibility="no"
+          onPress={startTyping}
+          style={styles.rest}
+        />
         <Press
           accessibilityLabel={`Model: ${none ? "No model available" : (chosen?.label ?? "")}`}
           disabled={models.length === 0}
@@ -211,7 +242,7 @@ const styles = StyleSheet.create({
   box: { position: "absolute", left: INSET, right: INSET },
   input: { padding: 0, margin: 0, includeFontPadding: false },
   row: { minHeight: ROW, flexDirection: "row", alignItems: "center", paddingHorizontal: 6 },
-  grow: { flex: 1 },
+  rest: { flex: 1, alignSelf: "stretch" },
   round: {
     width: size.tap.ios,
     height: size.tap.ios,
