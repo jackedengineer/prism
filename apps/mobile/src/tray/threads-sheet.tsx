@@ -71,10 +71,12 @@ export interface ThreadsListProps {
 
 /**
  * Every thread, pinned first then newest first, with what is happening in each. The page has
- * no room for the sync line or Settings any more, so they are at the foot of this list.
+ * no room for the sync line or Settings any more, so they are under this list: always in
+ * view, never at the end of a scroll (Delete account is behind Settings).
  */
 export function ThreadsList(props: ThreadsListProps) {
   const { app } = useServices();
+  const { color } = useTheme();
   const insets = useSafeAreaInsets();
   const threads = useLiveQuery(
     (store) => threadList(store, app.account.deviceId),
@@ -94,61 +96,56 @@ export function ThreadsList(props: ThreadsListProps) {
   }, [open, onAtTop]);
 
   return (
-    <FlashList
-      ref={list}
-      data={items}
-      keyExtractor={(i) => (i.kind === "heading" ? `h:${i.title}` : i.thread.id)}
-      getItemType={(i) => i.kind}
-      extraData={props.current}
-      renderItem={({ item }) =>
-        item.kind === "heading" ? (
-          <Text variant="meta" color="traySoft" accessibilityRole="header" style={styles.heading}>
-            {item.title}
+    <View style={styles.grow}>
+      <FlashList
+        ref={list}
+        data={items}
+        keyExtractor={(i) => (i.kind === "heading" ? `h:${i.title}` : i.thread.id)}
+        getItemType={(i) => i.kind}
+        extraData={props.current}
+        renderItem={({ item }) =>
+          item.kind === "heading" ? (
+            <Text variant="meta" color="traySoft" accessibilityRole="header" style={styles.heading}>
+              {item.title}
+            </Text>
+          ) : (
+            <Row
+              thread={item.thread}
+              current={item.thread.id === props.current}
+              onPress={(e) => props.onOpen(item.thread.id, e)}
+            />
+          )
+        }
+        ListEmptyComponent={
+          threads ? (
+            <Text variant="ui" color="traySoft" style={styles.empty}>
+              Nothing here yet. Your threads are listed here once you ask something.
+            </Text>
+          ) : null
+        }
+        bounces={false}
+        overScrollMode="never"
+        scrollEventThrottle={16}
+        onScroll={(e) => {
+          const top = e.nativeEvent.contentOffset.y <= 0.5;
+          if (top === atTop.current) return;
+          atTop.current = top;
+          onAtTop(top);
+        }}
+        contentContainerStyle={styles.rows}
+      />
+      <View
+        style={[styles.foot, { borderColor: color.trayRaised, paddingBottom: insets.bottom + 8 }]}
+      >
+        <SyncLine color="traySoft" />
+        <Press onPress={props.onSettings} style={styles.settings}>
+          <Icon name="settings" color={color.traySoft} />
+          <Text variant="ui" color="onTray">
+            Settings
           </Text>
-        ) : (
-          <Row
-            thread={item.thread}
-            current={item.thread.id === props.current}
-            onPress={(e) => props.onOpen(item.thread.id, e)}
-          />
-        )
-      }
-      ListEmptyComponent={
-        threads ? (
-          <Text variant="ui" color="traySoft" style={styles.empty}>
-            Nothing here yet. Your threads are listed here once you ask something.
-          </Text>
-        ) : null
-      }
-      ListFooterComponent={
-        <View style={styles.foot}>
-          <SyncLine color="traySoft" />
-          <Foot onSettings={props.onSettings} />
-        </View>
-      }
-      bounces={false}
-      overScrollMode="never"
-      scrollEventThrottle={16}
-      onScroll={(e) => {
-        const top = e.nativeEvent.contentOffset.y <= 0.5;
-        if (top === atTop.current) return;
-        atTop.current = top;
-        onAtTop(top);
-      }}
-      contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: insets.bottom + 12 }}
-    />
-  );
-}
-
-function Foot(props: { onSettings: () => void }) {
-  const { color } = useTheme();
-  return (
-    <Press onPress={props.onSettings} style={styles.settings}>
-      <Icon name="settings" color={color.traySoft} />
-      <Text variant="ui" color="onTray">
-        Settings
-      </Text>
-    </Press>
+        </Press>
+      </View>
+    </View>
   );
 }
 
@@ -226,7 +223,13 @@ const styles = StyleSheet.create({
   dot: { width: 6, height: 6, borderRadius: 3 },
   tabular: { fontVariant: ["tabular-nums"] },
   empty: { paddingHorizontal: 12, paddingVertical: 24 },
-  foot: { gap: 8, paddingTop: 16 },
+  rows: { paddingHorizontal: 8, paddingBottom: 12 },
+  foot: {
+    gap: 4,
+    paddingTop: 8,
+    paddingHorizontal: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
   settings: {
     minHeight: size.tap.android,
     flexDirection: "row",

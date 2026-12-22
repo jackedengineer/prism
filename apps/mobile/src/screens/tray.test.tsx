@@ -147,6 +147,29 @@ describe("the threads sheet", () => {
     expect(screen.queryByRole("header", { name: "Threads" })).toBeNull();
     services.app.workspace.close();
   });
+
+  it("keeps Settings and the sync line in view under the list, however many threads there are", async () => {
+    const services = await testServices();
+    for (let i = 0; i < 40; i++) await services.actions.startThread(`Thread ${i}`, "sim/echo");
+    await render(
+      <Signed services={services}>
+        <Chat />
+      </Signed>,
+    );
+    await fireEvent.press(await screen.findByRole("button", { name: "Threads" }));
+    /** Whether something scrolls with the list. */
+    const scrolls = (el: ReturnType<typeof screen.getByText>) => {
+      for (let up = el.parent; up; up = up.parent) {
+        if (/ScrollView/.test(String(up.type))) return true;
+      }
+      return false;
+    };
+    expect(scrolls(await screen.findByRole("button", { name: /^Thread 39/ }))).toBe(true);
+    expect(scrolls(screen.getByRole("button", { name: "Settings" }))).toBe(false);
+    const sync = await screen.findByText(/40 messages waiting to send/, {}, { timeout: 4000 });
+    expect(scrolls(sync)).toBe(false);
+    services.app.workspace.close();
+  });
 });
 
 describe("Android's back button", () => {
