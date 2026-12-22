@@ -14,7 +14,11 @@ import { Markdown } from "./markdown";
 import { Press } from "./press";
 import { Text } from "./text";
 
-/** The answer whose actions the tray is showing, and what they need. */
+/**
+ * The answer whose actions the tray is showing, and what they need. What can be done with
+ * it (ask again, report) is not here: that is read from the thread as it is at each draw,
+ * since an answer can be saved a moment after it is picked.
+ */
 export interface AnswerPick {
   runId: string;
   modelId: string;
@@ -22,10 +26,6 @@ export interface AnswerPick {
   promptMessageId: string;
   text: string;
   question: string;
-  /** Only the thread's open end can be asked again. */
-  canRetry: boolean;
-  /** Only an answer the server has saved can be reported: it quotes its own copy. */
-  canReport: boolean;
   /** Puts a screen reader back on this answer's button when its actions close. */
   refocus: () => void;
 }
@@ -74,8 +74,6 @@ export function Answer(props: {
       promptMessageId: answer.promptMessageId,
       text,
       question: props.question,
-      canRetry: props.isLatest,
-      canReport: saved !== null,
       refocus: () => {
         if (more.current) AccessibilityInfo.sendAccessibilityEvent(more.current, "focus");
       },

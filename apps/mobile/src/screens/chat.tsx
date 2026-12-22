@@ -1,5 +1,6 @@
 import {
   openEnd,
+  partsText,
   type SentMessage,
   type ThreadView,
   TRAY_AT_REST,
@@ -9,6 +10,7 @@ import {
   threadView,
   trayReducer,
   trayShape,
+  turns,
 } from "@prism/client";
 import { useAnswering, useLiveQuery } from "@prism/client/react";
 import { motion, tray as trayTokens } from "@prism/tokens";
@@ -134,6 +136,15 @@ export function Chat(props: { initialThreadId?: string | null }) {
   // message box that turned into the pill a moment later would leave the keyboard up over
   // nothing. A message just sent from here is enough to know (it is being answered).
   const known = threadId === null || view !== undefined || unshown.length > 0;
+  // What can be done with the picked answer, from the thread as it is now and not as it was
+  // when the answer was picked: its saved copy, which a report quotes, can land a moment later.
+  const pickedTurn =
+    picked && view
+      ? turns(view).find((t) => t.kind === "turn" && t.answer?.runId === picked.runId)
+      : undefined;
+  const canRetry = pickedTurn?.kind === "turn" && pickedTurn.isLatest;
+  const pickedSaved = pickedTurn?.kind === "turn" ? pickedTurn.saved : null;
+  const canReport = pickedSaved !== null;
   const head = view?.thread.head_message_id;
   const headAnswer = head ? view?.answers.get(head) : undefined;
 
@@ -419,8 +430,8 @@ export function Chat(props: { initialThreadId?: string | null }) {
           actions: (
             <ActionsPanel
               landRef={landAt("actions")}
-              canRetry={picked?.canRetry ?? false}
-              canReport={picked?.canReport ?? false}
+              canRetry={canRetry}
+              canReport={canReport}
               onCopy={async () => {
                 if (!picked) return false;
                 // The clipboard can refuse (the system's own limits). Which answer, never its words.
@@ -446,7 +457,10 @@ export function Chat(props: { initialThreadId?: string | null }) {
                 act({ type: "retry" });
               }}
               onReport={() => {
-                setReporting(picked);
+                // A report quotes the saved answer, which is what the server has.
+                if (picked && pickedSaved) {
+                  setReporting({ ...picked, text: partsText(pickedSaved) });
+                }
                 act({ type: "close" });
               }}
               onClose={() => act({ type: "close" })}

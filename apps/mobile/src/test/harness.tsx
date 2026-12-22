@@ -77,21 +77,28 @@ export async function answer(
   text: string,
   status: RunStatus = "done",
 ): Promise<void> {
+  const run = await endRun(services, status, text);
+  await run.save(text);
+}
+
+/**
+ * The first half of that: the run ends, but its answer has not reached this phone's thread
+ * yet (the two arrive separately). `save` writes the answer when the test is ready for it.
+ */
+export async function endRun(
+  services: Services,
+  status: RunStatus = "done",
+  /** With `answer`, the message is written first, as the server does. */
+  first?: string,
+): Promise<{ save: (text: string) => Promise<void> }> {
   const { store } = services.app.workspace;
   const ops = (await store.pending()).filter((op) => !op.type.startsWith("draft."));
   const run = ops.findLast((op) => op.type === "run.start");
   if (run?.type !== "run.start") throw new Error("no question is waiting for an answer");
   let { lastSeq: seq } = await store.position();
   const at = Date.now();
-  const changes: Change[] = ops.map((op) => ({
-    seq: ++seq,
-    opId: op.opId,
-    deviceId: account.deviceId,
-    at,
-    op,
-  }));
   const fromServer = { opId: null, deviceId: null, at };
-  changes.push({
+  const message = (text: string): Change => ({
     ...fromServer,
     seq: ++seq,
     op: {
@@ -106,13 +113,29 @@ export async function answer(
       },
     },
   });
+  // The screens read again on the next change this device makes.
+  const nudge = () => services.actions.saveDraft("0190f0f0-0000-7000-8000-00000000beef", `${seq}`);
+  const changes: Change[] = ops.map((op) => ({
+    seq: ++seq,
+    opId: op.opId,
+    deviceId: account.deviceId,
+    at,
+    op,
+  }));
+  if (first !== undefined) changes.push(message(first));
   changes.push({
     ...fromServer,
     seq: ++seq,
     op: { type: "run.update", runId: run.runId, threadId: run.threadId, status },
   });
   await store.applyConfirmed(changes);
-  await services.actions.saveDraft("0190f0f0-0000-7000-8000-00000000beef", `${seq}`);
+  if (first === undefined) await nudge();
+  return {
+    save: async (text) => {
+      if (first === undefined) await store.applyConfirmed([message(text)]);
+      await nudge();
+    },
+  };
 }
 
 /** Does what the server would when the thread is deleted on another device. */

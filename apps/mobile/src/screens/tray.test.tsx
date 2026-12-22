@@ -1,4 +1,4 @@
-import { threadView } from "@prism/client";
+import { type StreamState, threadView } from "@prism/client";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
@@ -9,7 +9,7 @@ import {
   createGestureController,
   getByGestureTestId,
 } from "react-native-gesture-handler/jest-utils";
-import { answer, Signed, testServices } from "@/test/harness";
+import { answer, endRun, Signed, testServices } from "@/test/harness";
 import { Chat } from "./chat";
 
 jest.mock("expo-router", () => require("@/test/router-mock").routerMock());
@@ -122,6 +122,40 @@ describe("an answer's actions", () => {
     );
     // The tray is now the status pill for the new answer.
     expect(await screen.findByRole("button", { name: "Stop" })).toBeTruthy();
+    services.app.workspace.close();
+  });
+
+  it("offer Report as soon as the answer is saved, even when they were opened a moment before", async () => {
+    const services = await testServices();
+    // The run has ended and its words are on screen from the stream; the saved answer,
+    // which a report quotes, reaches this phone a moment later.
+    jest.spyOn(services.streams, "get").mockReturnValue({
+      subscribe: (tell: (s: StreamState) => void) => {
+        tell({
+          text: "Use the one on lower(email).",
+          status: "done",
+          nextOffset: 1,
+          firstTextAt: 0,
+          error: null,
+          unreachable: false,
+        });
+        return () => {};
+      },
+    } as unknown as ReturnType<typeof services.streams.get>);
+    const id = await services.actions.startThread("Which index?", "sim/echo");
+    const run = await endRun(services);
+    await render(
+      <Signed services={services}>
+        <Chat initialThreadId={id} />
+      </Signed>,
+    );
+    await fireEvent.press(await screen.findByRole("button", { name: "Answer actions" }));
+    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Report" })).toBeNull();
+    await act(async () => {
+      await run.save("Use the one on lower(email).");
+    });
+    expect(await screen.findByRole("button", { name: "Report" })).toBeTruthy();
     services.app.workspace.close();
   });
 
