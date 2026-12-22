@@ -103,6 +103,39 @@ test("the deletion page works without the app: sign in, confirm, done", async ({
   await expect(signInButton(page)).toBeVisible();
 });
 
+test("the deletion page never deletes someone who signed in later in another tab", async ({
+  page,
+  context,
+}) => {
+  await page.goto(PAGES.deleteAccount);
+  await signInButton(page).click();
+  await expect(page.getByText("You’re signed in as a development account.")).toBeVisible();
+  const first = await page.evaluate(() => localStorage.getItem("prism.account"));
+
+  const app = await context.newPage();
+  await ready(app);
+  await app.getByRole("link", { name: "Settings" }).click();
+  await app.getByRole("button", { name: "Sign out" }).click();
+  await expect(signInButton(page)).toBeVisible(); // the page doesn't keep showing the old one
+  await signInButton(app).click();
+  await expect(app.locator(".composer textarea")).toBeVisible();
+  expect(await app.evaluate(() => localStorage.getItem("prism.account"))).not.toBe(first);
+});
+
+test("the deletion page says so when it can't tell whose account it is, and tries again", async ({
+  page,
+}) => {
+  await page.route("**/v1/account", (r) => r.fulfill({ status: 503, json: { error: {} } }));
+  await page.goto(PAGES.deleteAccount);
+  await signInButton(page).click();
+  await expect(page.getByText(/couldn’t see which account this is/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Delete for good" })).toBeDisabled();
+  await page.unroute("**/v1/account");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("You’re signed in as a development account.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Delete for good" })).toBeEnabled();
+});
+
 test("reports an answer in two taps, showing what is sent before it is", async ({ page }) => {
   await ready(page);
   await ask(page, "Tell me about tariffs");

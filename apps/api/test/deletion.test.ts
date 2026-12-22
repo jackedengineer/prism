@@ -1,10 +1,12 @@
 import { runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { AccountDeletion, AccountInfo, AuthSession } from "@prism/protocol";
+import { decodeJwt } from "jose";
 import { uuidv7 } from "uuidv7";
 import { describe, expect, it } from "vitest";
 import { Accounts, connectAccounts } from "../src/accounts";
 import { finishDeletions, TOMBSTONE_KEEP_MS } from "../src/accounts/deletion";
+import { identityKey } from "../src/accounts/former";
 import { makeLogger } from "../src/telemetry";
 import { BASE, Device, ops } from "./helpers";
 
@@ -29,7 +31,10 @@ async function person(subject = uuidv7()) {
   return { subject, cookie, session, auth: { Authorization: `Bearer ${session.token}` } };
 }
 
-const deleteAccount = (auth: Record<string, string>) => call("DELETE", "/v1/account", auth);
+type Person = Awaited<ReturnType<typeof person>>;
+/** As the apps do: signed in, and naming the account the person was shown. */
+const deleteAccount = (who: Person, headers: Record<string, string> = who.auth) =>
+  call("DELETE", `/v1/account?user=${who.session.userId}`, headers);
 
 async function askQuestion(d: Device, model = "sim/echo", text = "A private question") {
   const { deviceId } = d.session;
@@ -94,10 +99,9 @@ describe("deleting an account", () => {
     const runId = await askQuestion(d);
     await finished(d, runId);
 
-    const res = await deleteAccount(me.auth);
+    const res = await deleteAccount(me);
     expect(res.status).toBe(200);
     expect(AccountDeletion.parse(await res.json())).toEqual({ status: "deleted" });
-    expect(res.headers.getSetCookie()[0]).toMatch(/^__Host-prism_session=; Max-Age=0/);
 
     expect(await leftIn(env.WORKSPACE.getByName(me.session.workspaceId))).toEqual({
       tables: [],
@@ -136,7 +140,7 @@ describe("deleting an account", () => {
         m.type === "changes" &&
         m.changes.some((c) => c.op.type === "run.update" && c.op.status === "running"),
     );
-    expect((await deleteAccount(me.auth)).status).toBe(200);
+    expect((await deleteAccount(me)).status).toBe(200);
     await scheduler.wait(800); // past the point where the answer would have been saved
     expect(await leftIn(env.RUN.getByName(runId))).toEqual({ tables: [], keys: ["gone"] });
     expect((await leftIn(env.WORKSPACE.getByName(me.session.workspaceId))).tables).toEqual([]);
@@ -153,7 +157,7 @@ describe("deleting an account", () => {
     );
     const told = other.next((m) => m.type === "error");
 
-    await deleteAccount(me.auth);
+    await deleteAccount(me);
 
     expect(await told).toMatchObject({ error: { code: "unauthorized", action: "sign_in" } });
     expect(await closed).toBe(4401);
@@ -179,15 +183,27 @@ describe("deleting an account", () => {
 
   it("tells a signed-in device that its account is gone, so it can erase its own copy", async () => {
     const me = await person();
-    await deleteAccount(me.auth);
+    await deleteAccount(me);
     const res = await call("POST", "/v1/auth/refresh", { Origin: BASE, Cookie: me.cookie });
     expect(res.status).toBe(401);
     expect(await res.json()).toMatchObject({ error: { code: "account_deleted" } });
   });
 
+  it("leaves the browser its cookie, so an erase that was cut off is asked for again", async () => {
+    const me = await person();
+    expect((await deleteAccount(me)).headers.getSetCookie()).toEqual([]);
+    for (let i = 0; i < 2; i++) {
+      const res = await call("POST", "/v1/auth/refresh", { Origin: BASE, Cookie: me.cookie });
+      expect(res.headers.getSetCookie()).toEqual([]);
+      expect(await res.json()).toMatchObject({ error: { code: "account_deleted" } });
+    }
+    const out = await call("POST", "/v1/auth/sign-out", { Origin: BASE, Cookie: me.cookie });
+    expect(out.headers.getSetCookie().join()).toContain("Max-Age=0");
+  });
+
   it("gives the same person a new, empty account if they sign in again", async () => {
     const me = await person();
-    await deleteAccount(me.auth);
+    await deleteAccount(me);
     const again = await person(me.subject);
     expect(again.session.userId).not.toBe(me.session.userId);
     expect(again.session.workspaceId).not.toBe(me.session.workspaceId);
@@ -195,16 +211,114 @@ describe("deleting an account", () => {
 
   it("can be asked twice", async () => {
     const me = await person();
-    expect((await deleteAccount(me.auth)).status).toBe(200);
-    expect(await (await deleteAccount(me.auth)).json()).toEqual({ status: "deleted" });
+    expect((await deleteAccount(me)).status).toBe(200);
+    expect(await (await deleteAccount(me)).json()).toEqual({ status: "deleted" });
   });
 
   it("needs the person's own token and our header", async () => {
     const me = await person();
-    expect((await deleteAccount({})).status).toBe(401);
-    expect((await deleteAccount({ ...me.auth, "X-Prism-Request": "0" })).status).toBe(403);
-    expect((await deleteAccount({ ...me.auth, Origin: "https://evil.example" })).status).toBe(403);
+    expect((await deleteAccount(me, {})).status).toBe(401);
+    expect((await deleteAccount(me, { ...me.auth, "X-Prism-Request": "0" })).status).toBe(403);
+    expect((await deleteAccount(me, { ...me.auth, Origin: "https://evil.example" })).status).toBe(
+      403,
+    );
     expect((await call("GET", "/v1/account", me.auth)).status).toBe(200);
+  });
+});
+
+describe("deleting the right account", () => {
+  it("refuses when the browser is signed in to another account than the one on screen", async () => {
+    const shown = await person();
+    const signedIn = await person();
+    expect((await deleteAccount(shown, signedIn.auth)).status).toBe(409);
+    expect((await call("DELETE", "/v1/account", signedIn.auth)).status).toBe(400);
+    for (const p of [shown, signedIn]) {
+      expect((await call("GET", "/v1/account", p.auth)).status).toBe(200);
+    }
+  });
+});
+
+describe("what deleting an account doesn't undo", () => {
+  const sql = async (text: string, values: unknown[]) => {
+    const db = await connectAccounts(env.ACCOUNTS.connectionString);
+    const { rows } = await db.query(text, values);
+    await db.end();
+    return rows;
+  };
+  const access = (p: Person) => decodeJwt(p.session.token);
+  const spentToday = (p: Person) =>
+    env.WORKSPACE.getByName(p.session.workspaceId).spentOn(new Date().toISOString().slice(0, 10));
+  const spend = (p: Person, micros: number) =>
+    env.WORKSPACE.getByName(p.session.workspaceId).carrySpend(
+      new Date().toISOString().slice(0, 10),
+      micros,
+    );
+
+  it("a block: the same Google account comes back blocked", async () => {
+    const me = await person();
+    await sql("UPDATE users SET blocked_at = now() WHERE id = $1", [me.session.userId]);
+    await deleteAccount(me);
+    const again = await person(me.subject);
+    expect(again.session.userId).not.toBe(me.session.userId);
+    expect(access(again)).toMatchObject({ blk: true });
+    expect(access(await person())).not.toHaveProperty("blk");
+  });
+
+  it("today's spending: a new account starts from what the old one used", async () => {
+    const me = await person();
+    await spend(me, 400_000);
+    await deleteAccount(me);
+    const again = await person(me.subject);
+    expect(await spentToday(again)).toBe(400_000);
+    // Signing in once more must not add it twice, nor lower what was used since.
+    await spend(again, 700_000);
+    await person(me.subject);
+    expect(await spentToday(again)).toBe(700_000);
+    expect(await spentToday(await person())).toBe(0);
+  });
+
+  it("keeps only a scrambled id for this, and no longer than it is needed", async () => {
+    const honest = await person();
+    const blocked = await person();
+    await sql("UPDATE users SET blocked_at = now() WHERE id = $1", [blocked.session.userId]);
+    await deleteAccount(honest);
+    await deleteAccount(blocked);
+    const kept = async () =>
+      (await sql("SELECT * FROM former_identities", [])).map((r) => JSON.stringify(r));
+    const both = await kept();
+    expect(both.length).toBeGreaterThanOrEqual(2);
+    expect(both.join()).not.toContain(honest.subject);
+    expect(both.join()).not.toContain(blocked.session.userId);
+
+    const log = makeLogger(env as never, "test");
+    await finishDeletions(env as never, log, () => new Date(Date.now() + 3 * DAY));
+    expect((await kept()).every((r) => !r.includes('"blocked_at":null'))).toBe(true);
+    expect((await person(blocked.subject)).session.token).toBeTruthy();
+    await finishDeletions(env as never, log, () => new Date(Date.now() + 366 * DAY));
+    expect(await kept()).toEqual([]);
+  });
+});
+
+describe("after the accounts database is restored from a backup", () => {
+  it("deletes an account again as soon as one of its devices turns up", async () => {
+    const me = await person();
+    await env.WORKSPACE.getByName(me.session.workspaceId).erase(); // as its deletion left it
+    const path = `/v1/workspaces/${me.session.workspaceId}/snapshot`;
+    expect((await call("GET", path, me.auth)).status).toBe(401);
+    const res = await call("POST", "/v1/auth/refresh", { Origin: BASE, Cookie: me.cookie });
+    expect(await res.json()).toMatchObject({ error: { code: "account_deleted" } });
+    // And signing in gives a fresh account that works.
+    const again = await person(me.subject);
+    const fresh = `/v1/workspaces/${again.session.workspaceId}/snapshot`;
+    expect((await call("GET", fresh, again.auth)).status).toBe(200);
+  });
+
+  it("does the same for a device that connects by socket", async () => {
+    const me = await person();
+    await env.WORKSPACE.getByName(me.session.workspaceId).erase();
+    await expect(Device.connect(me.session)).rejects.toThrow();
+    const res = await call("POST", "/v1/auth/refresh", { Origin: BASE, Cookie: me.cookie });
+    expect(await res.json()).toMatchObject({ error: { code: "account_deleted" } });
   });
 });
 
@@ -218,7 +332,7 @@ describe("the hourly job", () => {
     const runId = await askQuestion(d);
     await finished(d, runId);
     const db = await connectAccounts(env.ACCOUNTS.connectionString);
-    await new Accounts(db).deleteAccount(me.session.userId); // and the Worker stops here
+    await new Accounts(db).deleteAccount(me.session.userId, identityKey(env.AUTH_SECRET), 0); // and the Worker stops here
 
     await finishDeletions(env as never, log);
 
@@ -232,7 +346,7 @@ describe("the hourly job", () => {
 
   it("removes the empty record once backups of the content have expired", async () => {
     const me = await person();
-    await deleteAccount(me.auth);
+    await deleteAccount(me);
     const later = (ms: number) => () => new Date(Date.now() + ms);
 
     await finishDeletions(env as never, log, later(TOMBSTONE_KEEP_MS - DAY));

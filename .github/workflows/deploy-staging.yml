@@ -1,6 +1,9 @@
 # Deploys staging after CI passes on main, or by hand from any branch (Actions → Deploy staging).
 # What it does: deploy.yml.
 name: Deploy staging
+# Production looks for this name (deploy-production.yml). After CI, GitHub lists the run under
+# main's newest commit, which may not be the one deployed here.
+run-name: Deploy staging ${{ github.event.workflow_run.head_sha || github.sha }}
 
 on:
   workflow_run:

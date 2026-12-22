@@ -22,9 +22,11 @@
   // Finishes account deletions and clears what has reached the end of its time (every
   // environment inherits this).
   "triggers": { "crons": ["17 * * * *"] },
-  // Sign-in endpoints, per client address: slows down guessing and floods.
+  // Sign-in endpoints per client address, and account endpoints per account: slows down
+  // guessing and floods. Staging and production allow 30 a minute; this one is local only, where
+  // the browser tests sign in far more often than that from one address.
   "ratelimits": [
-    { "name": "AUTH_RATE_LIMIT", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } }
+    { "name": "AUTH_RATE_LIMIT", "namespace_id": "1001", "simple": { "limit": 600, "period": 60 } }
   ],
   // Accounts in Postgres (architecture D5). Locally this connects straight to a development
   // database; override it with CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_ACCOUNTS.

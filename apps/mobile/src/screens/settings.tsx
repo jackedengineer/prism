@@ -1,5 +1,5 @@
-import { companiesOf, isAllowed } from "@prism/client";
-import { useAnswering, useLiveQuery } from "@prism/client/react";
+import { companiesOf, isAllowed, whatToDo } from "@prism/client";
+import { useAnswering } from "@prism/client/react";
 import { type AccountInfo, PAGES, SUPPORT_EMAIL } from "@prism/protocol";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
@@ -76,12 +76,11 @@ function LinkRow(props: { label: string; onPress: () => void }) {
 }
 
 function Account() {
-  const { account, signOut } = useServices();
+  const { app, account, signOut } = useServices();
   const [info, setInfo] = useState<AccountInfo | null>(null);
   const [failed, setFailed] = useState(false);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const waiting = useLiveQuery(async (store) => (await store.pending()).length, []);
 
   useEffect(() => {
     let alive = true;
@@ -98,6 +97,13 @@ function Account() {
     setBusy(true);
     void signOut();
   };
+  const ask = async () => {
+    setBusy(true);
+    // A failed check counts as something unsent: asking is safer than losing it.
+    if (await app.workspace.allSent().catch(() => false)) return leave();
+    setBusy(false);
+    setAsking(true);
+  };
 
   return (
     <Section title="Account">
@@ -108,12 +114,7 @@ function Account() {
             ? "You’re signed in. Connect to see which account this is."
             : "Checking which account this is"}
       </Text>
-      <Button
-        label="Sign out"
-        disabled={busy}
-        style={styles.start}
-        onPress={() => (waiting ? setAsking(true) : leave())}
-      />
+      <Button label="Sign out" disabled={busy} style={styles.start} onPress={() => void ask()} />
       {asking && (
         <Sheet label="Sign out and lose what hasn’t been sent?" onClose={() => setAsking(false)}>
           <Text variant="lead" accessibilityRole="header">
@@ -188,6 +189,7 @@ function Companies() {
 function DeleteAccount() {
   const { app, deleteAccount } = useServices();
   const [state, setState] = useState<"idle" | "asking" | "deleting" | "failed">("idle");
+  const [advice, setAdvice] = useState("");
   const close = () => {
     if (state !== "deleting") setState("idle");
   };
@@ -197,6 +199,7 @@ function DeleteAccount() {
       await deleteAccount();
     } catch (err) {
       app.log.warn("account.delete_failed", { err });
+      setAdvice(whatToDo(err));
       setState("failed");
     }
   };
@@ -218,7 +221,7 @@ function DeleteAccount() {
           </Text>
           {state === "failed" && (
             <Text variant="ui" color="danger" accessibilityRole="alert">
-              Your account wasn’t deleted. Check your connection and try again.
+              Your account wasn’t deleted. {advice}
             </Text>
           )}
           <Button

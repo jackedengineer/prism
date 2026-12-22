@@ -63,7 +63,7 @@ export function Home() {
         {threads !== undefined && threads.length === 0 ? (
           <View style={styles.empty}>
             <Text variant="lead" accessibilityRole="header">
-              Ask several AI models once. Keep the best answer.
+              Ask anything. Your answers stay on every device.
             </Text>
             <Text color="textSoft">Try one of these, or write your own below.</Text>
             {EXAMPLES.map((e) => (

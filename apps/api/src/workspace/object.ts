@@ -185,6 +185,16 @@ export class WorkspaceObject extends DurableObject<AppEnv> {
     return this.store.snapshot();
   }
 
+  /** What today's answers cost, for the record a deleted account leaves. */
+  async spentOn(day: string): Promise<number> {
+    return this.gone ? 0 : this.store.spentOn(day);
+  }
+
+  /** Counts what an account this person deleted earlier in the day had spent. */
+  async carrySpend(day: string, micros: number): Promise<void> {
+    if (!this.gone) this.store.carrySpend(day, micros);
+  }
+
   /** The answer a report names, or null if there is none with any words. */
   async reportedAnswer(runId: string): Promise<ReportedAnswer | null> {
     return this.gone ? null : this.store.reportedAnswer(runId);

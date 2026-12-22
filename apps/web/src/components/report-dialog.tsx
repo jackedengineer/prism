@@ -1,4 +1,4 @@
-import { REPORT_REASONS } from "@prism/client";
+import { REPORT_REASONS, whatToDo } from "@prism/client";
 import { MAX_REPORT_NOTE, type ReportReason, SUPPORT_EMAIL } from "@prism/protocol";
 import { useState } from "react";
 import { uuidv7 } from "uuidv7";
@@ -19,6 +19,7 @@ export function ReportDialog(props: {
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [note, setNote] = useState("");
   const [state, setState] = useState<"ask" | "sending" | "sent" | "gone" | "failed">("ask");
+  const [advice, setAdvice] = useState("");
   // One id for every try, so a report whose reply was lost isn't recorded twice.
   const [id] = useState(uuidv7);
   const { runId, onClose } = props;
@@ -78,6 +79,7 @@ export function ReportDialog(props: {
       );
     } catch (err) {
       log.warn("report.failed", { runId, err });
+      setAdvice(whatToDo(err));
       setState("failed");
     }
   };
@@ -110,7 +112,7 @@ export function ReportDialog(props: {
       <p>The rest of the thread isn’t sent.</p>
       {state === "failed" && (
         <p className="inline-error" role="alert">
-          That didn’t send. Check your connection and try again.
+          That didn’t send. {advice}
         </p>
       )}
       <div className="ask-yes">

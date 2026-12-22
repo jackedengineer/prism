@@ -1,3 +1,4 @@
+import { whatToDo } from "@prism/client";
 import { useState } from "react";
 import { appAddressWith, type Handoff, handOff } from "../data/app-handoff";
 import type { SessionManager } from "../data/session";
@@ -16,7 +17,7 @@ export function AppSignIn(props: { sessions: SessionManager; handoff: Handoff | 
   if (!handoff) {
     return (
       <Frame title="This link doesn't work">
-        <p>Open Prism on your phone and tap Sign in again.</p>
+        <p>Open Prism on your phone and tap Continue with Google again.</p>
       </Frame>
     );
   }
@@ -33,7 +34,7 @@ export function AppSignIn(props: { sessions: SessionManager; handoff: Handoff | 
           ? "This link didn't come from the Prism app, so it can't sign in."
           : err instanceof Error && err.message === "signed_out"
             ? "Please sign in again to continue."
-            : "That didn't work. Check your connection and try again.",
+            : `That didn’t work. ${whatToDo(err)}`,
       );
       setState("error");
     }
@@ -58,7 +59,9 @@ export function AppSignIn(props: { sessions: SessionManager; handoff: Handoff | 
           ? "A test version of Prism, running in Expo Go, will open with your account."
           : "The Prism app will open with your account, threads and drafts."}
       </p>
-      <p className="terms">Only continue if you just tapped Sign in in the Prism app.</p>
+      <p className="terms">
+        Only continue if you just tapped “Continue with Google” in the Prism app.
+      </p>
       {message && (
         <p className="inline-error" role="alert">
           {message}

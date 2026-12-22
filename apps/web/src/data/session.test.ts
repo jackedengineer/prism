@@ -26,13 +26,14 @@ interface Call {
 function server(clock: { now: number }, ttlMs = 15 * 60_000) {
   const calls: Call[] = [];
   let issued = 0;
+  let userId = U;
   let refresh: "ok" | "signed_out" | "account_deleted" | "offline" = "ok";
   const session = () => {
     issued++;
     return Response.json({
       token: `t${issued}`,
       expiresAt: clock.now + ttlMs,
-      userId: U,
+      userId,
       deviceId: D,
       workspaceId: W,
       workspaceIds: [W],
@@ -66,6 +67,10 @@ function server(clock: { now: number }, ttlMs = 15 * 60_000) {
     issued: () => issued,
     set refresh(v: typeof refresh) {
       refresh = v;
+    },
+    /** Whose session the browser's cookie is for. */
+    set userId(v: string) {
+      userId = v;
     },
   };
 }
@@ -206,5 +211,75 @@ describe("SessionManager", () => {
     sessions.onAccountDeleted(() => Promise.reject(new Error("locked")));
     await sessions.accountDeleted();
     expect(sessions.account()).toBeNull();
+  });
+
+  describe("when another tab signs in as someone else", () => {
+    const OTHER = "0193f3b0-0000-7000-8000-0000000000a2";
+
+    it("never hands this page the other person's token, and says to start again", async () => {
+      const { sessions, api, clock } = manager();
+      await sessions.signInForDevelopment();
+      const told: string[] = [];
+      sessions.onSignedOut((why) => told.push(why));
+      api.userId = OTHER; // the shared cookie is theirs now
+      clock.now += 15 * 60_000;
+      await expect(sessions.getToken()).rejects.toBeInstanceOf(SignedOutError);
+      expect(told).toEqual(["switched"]);
+      // The page that starts again is theirs, not one that switches for ever.
+      expect(sessions.account()?.userId).toBe(OTHER);
+      await expect(sessions.getToken()).rejects.toBeInstanceOf(SignedOutError);
+    });
+
+    it("notices from what is stored, before asking the server", async () => {
+      const store = memoryStore();
+      const clock = { now: 1_000_000 };
+      const { sessions, api } = manager(clock, store);
+      await sessions.signInForDevelopment();
+      expect(sessions.changedElsewhere()).toBe(false);
+      const tab = manager(clock, store);
+      tab.api.userId = OTHER;
+      await tab.sessions.signInForDevelopment();
+      expect(sessions.changedElsewhere()).toBe(true);
+      expect(tab.sessions.changedElsewhere()).toBe(false);
+      sessions.invalidate();
+      const before = api.calls.length;
+      await expect(sessions.getToken()).rejects.toBeInstanceOf(SignedOutError);
+      expect(api.calls).toHaveLength(before);
+    });
+  });
+
+  describe("erasing this browser's copy", () => {
+    it("remembers an erase that failed until it has worked", async () => {
+      const clock = { now: 1_000_000 };
+      const store = memoryStore();
+      const { sessions } = manager(clock, store);
+      await sessions.signInForDevelopment();
+      sessions.onAccountDeleted(() => Promise.reject(new Error("the database is busy")));
+      await sessions.accountDeleted();
+      expect(sessions.account()).toBeNull();
+
+      const next = manager(clock, store).sessions; // the next visit
+      expect(next.unerased()).toBe(U);
+      await expect(next.erase(() => Promise.reject(new Error("still busy")), U)).rejects.toThrow();
+      expect(next.unerased()).toBe(U);
+      await next.erase(async () => {}, U);
+      expect(next.unerased()).toBeNull();
+      expect(store.data.size).toBe(0);
+    });
+
+    it("leaves the copy alone when the same person is back", async () => {
+      const { sessions, store } = manager();
+      store.data.set("prism.erase", U);
+      await sessions.signInForDevelopment();
+      expect(sessions.unerased()).toBeNull();
+      expect(store.data.has("prism.erase")).toBe(false);
+    });
+
+    it("tells the server when it is done, which clears the cookie", async () => {
+      const { sessions, api } = manager();
+      await sessions.signInForDevelopment();
+      await sessions.accountDeleted();
+      expect(api.calls.at(-1)?.path).toBe("/v1/auth/sign-out");
+    });
   });
 });

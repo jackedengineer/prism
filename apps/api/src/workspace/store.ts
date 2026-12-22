@@ -570,10 +570,7 @@ export class WorkspaceStore {
     const inputTokens = estimateTokens(words) + INSTRUCTION_TOKENS;
     if (inputTokens > MAX_INPUT_TOKENS) return "too_long";
     const day = new Date(now).toISOString().slice(0, 10);
-    const spent =
-      this.sql.exec<{ micros: number }>("SELECT micros FROM spend WHERE day = ?", day).toArray()[0]
-        ?.micros ?? 0;
-    if (spent >= this.policy.dailyLimitMicros) return "daily_limit";
+    if (this.spentOn(day) >= this.policy.dailyLimitMicros) return "daily_limit";
     const hold = maxCostMicros(modelId, inputTokens);
     this.sql.exec("UPDATE runs SET held_micros = ?, held_day = ? WHERE id = ?", hold, day, runId);
     this.addSpend(day, hold);
@@ -593,6 +590,21 @@ export class WorkspaceStore {
     if (!result.usage && (result.status === "interrupted" || result.costUnknown)) return;
     this.addSpend(held.day, (result.usage?.costMicros ?? 0) - held.micros);
     this.sql.exec("UPDATE runs SET held_micros = 0 WHERE id = ?", runId);
+  }
+
+  /** What answers cost on a UTC day, with what unfinished ones might still cost. */
+  spentOn(day: string): number {
+    const rows = this.sql.exec<{ micros: number }>("SELECT micros FROM spend WHERE day = ?", day);
+    return rows.toArray()[0]?.micros ?? 0;
+  }
+
+  /** Starts a day from `micros` already spent elsewhere. Repeating it changes nothing. */
+  carrySpend(day: string, micros: number): void {
+    this.sql.exec(
+      "INSERT INTO spend (day, micros) VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET micros = MAX(micros, excluded.micros)",
+      day,
+      micros,
+    );
   }
 
   private addSpend(day: string, micros: number): void {

@@ -1,7 +1,7 @@
-import { REPORT_REASONS } from "@prism/client";
+import { REPORT_REASONS, whatToDo } from "@prism/client";
 import { MAX_REPORT_NOTE, type ReportReason, SUPPORT_EMAIL } from "@prism/protocol";
-import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useEffect, useState } from "react";
+import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { uuidv7 } from "uuidv7";
 import { useServices } from "@/app-context";
 import { radius, size, space, useTheme } from "@/theme";
@@ -27,14 +27,24 @@ export function ReportSheet(props: {
   const [state, setState] = useState<"ask" | "sending" | "sent" | "gone" | "failed">("ask");
   // One id for every try, so a report whose reply was lost isn't recorded twice.
   const [id] = useState(uuidv7);
+  const [advice, setAdvice] = useState("");
   const { runId, onClose } = props;
+  const outcome =
+    state === "sent"
+      ? "Thank you. Your report is sent."
+      : state === "gone"
+        ? "That answer is gone"
+        : null;
+  // The button that had the focus is gone, so say it for people who can't see the change.
+  useEffect(() => {
+    if (outcome) AccessibilityInfo.announceForAccessibility(outcome);
+  }, [outcome]);
 
-  if (state === "sent" || state === "gone") {
-    const title = state === "sent" ? "Thank you. Your report is sent." : "That answer is gone";
+  if (outcome) {
     return (
-      <Sheet label={title} onClose={onClose}>
+      <Sheet label={outcome} onClose={onClose}>
         <Text variant="lead" accessibilityRole="header">
-          {title}
+          {outcome}
         </Text>
         <Text variant="ui" color="textSoft">
           {state === "sent"
@@ -88,6 +98,7 @@ export function ReportSheet(props: {
       );
     } catch (err) {
       app.log.warn("report.failed", { runId, err });
+      setAdvice(whatToDo(err));
       setState("failed");
     }
   };
@@ -142,7 +153,7 @@ export function ReportSheet(props: {
       </Text>
       {state === "failed" && (
         <Text variant="ui" color="danger" accessibilityRole="alert">
-          That didn’t send. Check your connection and try again.
+          That didn’t send. {advice}
         </Text>
       )}
       <Button

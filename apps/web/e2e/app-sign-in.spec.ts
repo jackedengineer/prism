@@ -19,7 +19,7 @@ test("signs in, asks, and hands the phone a code that redeems for its own sessio
   await expect(
     page.getByRole("heading", { name: "Sign in to Prism on this phone?" }),
   ).toBeVisible();
-  await expect(page.getByText("Only continue if you just tapped Sign in")).toBeVisible();
+  await expect(page.getByText("Only continue if you just tapped “Continue with Google”")).toBeVisible();
   const violations = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze()

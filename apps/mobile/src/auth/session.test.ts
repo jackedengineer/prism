@@ -225,3 +225,39 @@ test("keeps nothing of an account that was deleted on another device, and says w
   expect(heard).toHaveBeenCalledWith("account_deleted");
   expect(store.data.size).toBe(0);
 });
+
+test("gives up on a request that stalls, and can try again", async () => {
+  const store = secrets();
+  store.data.set("prism.refresh", tok("r1"));
+  store.data.set("prism.account", JSON.stringify(ids));
+  let stalled = true;
+  let signal: AbortSignal | null | undefined;
+  const s = new PhoneSession({
+    apiUrl: API,
+    webUrl: WEB,
+    redirect: REDIRECT,
+    platform: "android",
+    secrets: store,
+    timeoutMs: 20,
+    browser: async () => ({ type: "cancel" }),
+    now: () => 1_000_000,
+    fetchImpl: ((_url: string, init: RequestInit) => {
+      signal = init.signal;
+      return stalled ? new Promise(() => {}) : Response.json(session("r2", 2_000_000));
+    }) as unknown as typeof fetch,
+  });
+  await expect(s.getToken()).rejects.toThrow("too long");
+  expect(signal?.aborted).toBe(true);
+  expect(await s.account()).toEqual(ids); // still signed in
+  stalled = false;
+  await expect(s.getToken()).resolves.toBe("access-r2");
+});
+
+test("remembers an erase that failed until it has worked", async () => {
+  const { s, store } = make({ routes: {} });
+  await expect(s.erase(ids.userId, () => Promise.reject(new Error("busy")))).rejects.toThrow();
+  expect(await s.unerased()).toBe(ids.userId);
+  await s.erase(ids.userId, async () => {});
+  expect(await s.unerased()).toBeNull();
+  expect(store.data.size).toBe(0);
+});

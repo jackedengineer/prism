@@ -124,6 +124,19 @@ export class Workspace {
     return { messages, other: pending.length - messages };
   }
 
+  /**
+   * Gives changes already on their way a moment to arrive, for example before signing out.
+   * True when nothing is left to send; false at once when they can't be sent now.
+   */
+  async allSent(limitMs = 3_000): Promise<boolean> {
+    const until = Date.now() + limitMs;
+    for (;;) {
+      if ((await this.store.pending()).length === 0) return true;
+      if (this.status !== "live" || Date.now() >= until) return false;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  }
+
   close(): void {
     this.offRole();
     this.client?.stop();

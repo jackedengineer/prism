@@ -1,5 +1,6 @@
 import { ANDROID_PACKAGE, AppCode, AUTH_REQUEST_HEADER } from "@prism/protocol";
 import { API_URL } from "./config";
+import { SignInError } from "./session";
 
 /**
  * The page the phone app opens to sign in (`/app-sign-in`). The app passes a PKCE challenge
@@ -41,7 +42,7 @@ export async function handOff(
   });
   if (res.status === 403) throw new Error("not_allowed");
   if (res.status === 401) throw new Error("signed_out");
-  if (!res.ok) throw new Error("failed");
+  if (!res.ok) throw new SignInError(res.status);
   const { code } = AppCode.parse(await res.json());
   return appAddressWith(h.redirect, { code }, deps.userAgent);
 }

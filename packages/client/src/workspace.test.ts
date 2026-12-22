@@ -123,4 +123,21 @@ describe("workspace across tabs", () => {
     await settle();
     expect(net.snapshot().threads).toHaveLength(1);
   });
+
+  it("waits for what is on its way before signing out, but not for what can't be sent", async () => {
+    const { tab, deviceId, settle } = await setup();
+    const leader = await tab("leader");
+    await settle();
+    await leader.w.mutate(createThread(deviceId));
+    const sent = leader.w.allSent();
+    await settle();
+    expect(await sent).toBe(true);
+    await leader.w.mutate(createThread(deviceId)); // and the reply never comes
+    expect(await leader.w.allSent(60)).toBe(false);
+
+    const offline = await (await setup()).tab("follower");
+    expect(await offline.w.allSent()).toBe(true);
+    await offline.w.mutate(createThread(deviceId));
+    expect(await offline.w.allSent()).toBe(false);
+  });
 });

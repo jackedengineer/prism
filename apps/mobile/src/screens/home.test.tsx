@@ -14,7 +14,7 @@ it("starts with three examples on a new account", async () => {
   );
   expect(
     await screen.findByRole("header", {
-      name: "Ask several AI models once. Keep the best answer.",
+      name: "Ask anything. Your answers stay on every device.",
     }),
   ).toBeTruthy();
   expect(screen.getAllByRole("button", { name: /pricing|local-first|SQL/ })).toHaveLength(3);

@@ -175,4 +175,30 @@ describe("sign-in limits", () => {
     });
     expect(other.status).toBe(401);
   });
+
+  it("never keeps someone from deleting their account: signed-in calls count per account", async () => {
+    // An office or a mobile network, where many people share one address.
+    const shared = { "CF-Connecting-IP": "203.0.113.20" };
+    const signIn = await post("/dev/sign-in", { headers: { Origin: BASE }, body: {} });
+    const { token } = AuthSession.parse(await signIn.json());
+    let last = 0;
+    for (let i = 0; i < 35; i++)
+      last = (await post("/v1/auth/refresh", { headers: shared })).status;
+    expect(last).toBe(429);
+
+    const mine = { ...shared, Authorization: `Bearer ${token}` };
+    const invalid = await post("/v1/reports", { headers: mine, body: {} });
+    expect(invalid.status).toBe(400);
+    for (let i = 0; i < 35; i++)
+      last = (await post("/v1/reports", { headers: mine, body: {} })).status;
+    expect(last).toBe(429); // one account can't flood the owner with reports
+
+    const next = await post("/dev/sign-in", { headers: { Origin: BASE }, body: {} });
+    const other = AuthSession.parse(await next.json());
+    const gone = await exports.default.fetch(`${BASE}/v1/account?user=${other.userId}`, {
+      method: "DELETE",
+      headers: { ...shared, "X-Prism-Request": "1", Authorization: `Bearer ${other.token}` },
+    });
+    expect(gone.status).toBe(200);
+  });
 });

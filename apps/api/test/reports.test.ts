@@ -2,7 +2,7 @@ import { env, exports } from "cloudflare:workers";
 import { AuthSession } from "@prism/protocol";
 import { uuidv7 } from "uuidv7";
 import { describe, expect, it } from "vitest";
-import { connectAccounts } from "../src/accounts";
+import { connectAccounts, REPORTS_A_DAY } from "../src/accounts";
 import { finishDeletions, REPORT_KEEP_MS } from "../src/accounts/deletion";
 import { makeLogger } from "../src/telemetry";
 import { BASE, Device, ops } from "./helpers";
@@ -95,6 +95,30 @@ describe("reporting an answer", () => {
     expect(await stored(body.id)).toHaveLength(1);
   });
 
+  it("keeps one report per answer, and a few answers a day, so nobody can flood the inbox", async () => {
+    const me = await signedIn();
+    const { runId } = await answered(me.session);
+    const first = report(me.session.workspaceId, runId);
+    const again = report(me.session.workspaceId, runId, { reason: "hateful" });
+    expect((await call("POST", "/v1/reports", me.auth, first)).status).toBe(201);
+    expect((await call("POST", "/v1/reports", me.auth, again)).status).toBe(201);
+    expect(await stored(again.id)).toEqual([]);
+
+    const db = await connectAccounts(env.ACCOUNTS.connectionString);
+    for (let i = 1; i < REPORTS_A_DAY; i++) {
+      await db.query(
+        `INSERT INTO content_reports (id, user_id, run_id, model, reason, question, answer)
+         VALUES ($1, $2, $3, 'sim/echo', 'wrong', 'q', 'a')`,
+        [uuidv7(), me.session.userId, uuidv7()],
+      );
+    }
+    await db.end();
+    const more = await answered(me.session);
+    const extra = report(me.session.workspaceId, more.runId);
+    expect((await call("POST", "/v1/reports", me.auth, extra)).status).toBe(429);
+    expect(await stored(extra.id)).toEqual([]);
+  });
+
   it("refuses an answer that isn't theirs, doesn't exist, or has no words", async () => {
     const me = await signedIn();
     const { runId } = await answered(me.session);
@@ -123,7 +147,7 @@ describe("reporting an answer", () => {
 
     const second = report(me.session.workspaceId, runId);
     await call("POST", "/v1/reports", me.auth, second);
-    await call("DELETE", "/v1/account", me.auth);
+    await call("DELETE", `/v1/account?user=${me.session.userId}`, me.auth);
     expect(await stored(second.id)).toEqual([]);
   });
 });

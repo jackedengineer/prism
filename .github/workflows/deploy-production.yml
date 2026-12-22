@@ -21,12 +21,16 @@ jobs:
           if [ "$GITHUB_REF" != "refs/heads/main" ]; then
             echo "::error::Production deploys from main only"; exit 1
           fi
-          passed() { # <workflow file> <what it means>
-            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$1/runs?head_sha=$GITHUB_SHA&status=success" --jq .total_count)
-            if [ "$n" -gt 0 ]; then echo "ok: $2"; else echo "::error::Not yet: $2. Wait for it, then run this again."; return 1; fi
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows"
+          passed() { # <how many successful runs> <what it means>
+            if [ "$1" -gt 0 ]; then echo "ok: $2"; else echo "::error::Not yet: $2. Wait for it, then run this again."; return 1; fi
           }
-          passed ci.yml "CI passed for this commit"
-          passed deploy-staging.yml "this commit deployed to staging"
+          passed "$(gh api "$runs/ci.yml/runs?head_sha=$GITHUB_SHA&status=success" --jq .total_count)" \
+            "CI passed for this commit"
+          # By name, because GitHub can list a staging run under a newer commit than it deployed.
+          passed "$(gh api "$runs/deploy-staging.yml/runs?status=success&per_page=50" \
+            --jq "[.workflow_runs[] | select(.display_title == \"Deploy staging $GITHUB_SHA\")] | length")" \
+            "this commit deployed to staging"
 
   production:
     needs: ready

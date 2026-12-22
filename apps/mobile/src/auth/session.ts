@@ -59,13 +59,22 @@ export interface PhoneSessionOptions {
   crypto?: PkceCrypto;
   fetchImpl?: typeof fetch;
   now?: () => number;
+  timeoutMs?: number;
 }
 
 const REFRESH_KEY = "prism.refresh";
 const ACCOUNT_KEY = "prism.account";
 /** Kept across sign-outs, so signing in again on this phone keeps its device. */
 const DEVICE_KEY = "prism.device";
+/** An account whose copy on this phone still has to be erased: see `erase`. */
+const ERASE_KEY = "prism.erase";
 const REFRESH_MARGIN_MS = 60_000;
+/**
+ * React Native on Android waits forever on a connection that has gone quiet, and everything
+ * that needs a token would wait with it. Well inside the time the server still accepts the
+ * token this request used (APP_SESSION_GRACE_MS), so trying again is safe.
+ */
+const TIMEOUT_MS = 30_000;
 
 export class PhoneSession {
   private token: { value: string; expiresAt: number } | null = null;
@@ -123,6 +132,10 @@ export class PhoneSession {
     const account = { userId: s.userId, deviceId: s.deviceId, workspaceId: s.workspaceId };
     await this.opts.secrets.set(ACCOUNT_KEY, JSON.stringify(account));
     await this.opts.secrets.set(DEVICE_KEY, s.deviceId);
+    // Back before the old copy was erased: it is theirs, and in use again.
+    if ((await this.opts.secrets.get(ERASE_KEY)) === s.userId) {
+      await this.opts.secrets.remove(ERASE_KEY);
+    }
     await this.keep(s);
     return account;
   }
@@ -160,6 +173,19 @@ export class PhoneSession {
     await this.forget("account_deleted");
   }
 
+  /** Erases this account's copy with `wipe`, and remembers that it must until it has worked. */
+  async erase(userId: string, wipe: () => Promise<void>): Promise<void> {
+    await this.opts.secrets.set(ERASE_KEY, userId);
+    await wipe();
+    await this.opts.secrets.remove(ERASE_KEY);
+  }
+
+  /** An account that left this phone while its copy couldn't be erased, or null. */
+  async unerased(): Promise<string | null> {
+    const userId = await this.opts.secrets.get(ERASE_KEY);
+    return userId && userId !== (await this.account())?.userId ? userId : null;
+  }
+
   onSignedOut(fn: (why: SignedOutReason) => void): () => void {
     this.signedOut.add(fn);
     return () => this.signedOut.delete(fn);
@@ -179,12 +205,26 @@ export class PhoneSession {
     return this.keep(AppSession.parse(await res.json()));
   }
 
-  private post(path: string, body: Record<string, unknown>): Promise<Response> {
-    return this.fetchImpl(`${this.opts.apiUrl}${path}`, {
+  private async post(path: string, body: Record<string, unknown>): Promise<Response> {
+    const stop = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error("The server took too long to answer."));
+        stop.abort();
+      }, this.opts.timeoutMs ?? TIMEOUT_MS);
+    });
+    const sent = this.fetchImpl(`${this.opts.apiUrl}${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", [AUTH_REQUEST_HEADER]: "1" },
       body: JSON.stringify(body),
+      signal: stop.signal,
     });
+    try {
+      return await Promise.race([sent, late]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private async keep(s: AppSession): Promise<string> {

@@ -1,3 +1,4 @@
+import { whatToDo } from "@prism/client";
 import { PAGES } from "@prism/protocol";
 import * as WebBrowser from "expo-web-browser";
 import { useState } from "react";
@@ -26,8 +27,8 @@ export function SignIn(props: {
     setError(null);
     try {
       await props.onSignIn();
-    } catch {
-      setError("That didn't work. Check your connection and try again.");
+    } catch (err) {
+      setError(`That didn’t work. ${whatToDo(err)}`);
     } finally {
       setBusy(false);
     }
@@ -44,7 +45,7 @@ export function SignIn(props: {
             Your account is deleted. If you sign in again, you start with a new, empty one.
           </Text>
         )}
-        <Text variant="lead">Ask several AI models at once and see where they differ.</Text>
+        <Text variant="lead">Ask Claude. Keep every answer, on your phone and the web.</Text>
         <Text color="textSoft">
           Sign in or create an account. Prism opens a secure page to do it.
         </Text>

@@ -2,6 +2,7 @@ import type { SqlDb } from "@prism/sync";
 import { type NativeSqlite, nativeDb } from "./native-db";
 
 export interface AccountDb extends SqlDb {
+  close(): Promise<void>;
   /** Closes and deletes this account's database: sign-out. */
   wipe(): Promise<void>;
 }
@@ -14,6 +15,19 @@ export interface DbFiles {
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+const nameFor = (userId: string) => {
+  if (!ID.test(userId)) throw new Error("bad account id");
+  return `prism-${userId}.db`;
+};
+
+/** Deletes the database of an account that has left this phone, whether it exists or not. */
+export async function removeAccountDb(userId: string, files: DbFiles): Promise<void> {
+  const name = nameFor(userId);
+  // Deleting a file that isn't there fails, and opening makes one.
+  await (await files.open(name)).closeAsync();
+  await files.remove(name);
+}
+
 /**
  * This account's database on this phone, one file per account. The file records the device
  * it was made for. A copy restored onto another phone, or kept after the app's secure storage
@@ -24,8 +38,8 @@ export async function openAccountDb(
   who: { userId: string; deviceId: string },
   files: DbFiles,
 ): Promise<AccountDb> {
-  if (!ID.test(who.userId) || !ID.test(who.deviceId)) throw new Error("bad account or device id");
-  const name = `prism-${who.userId}.db`;
+  if (!ID.test(who.deviceId)) throw new Error("bad device id");
+  const name = nameFor(who.userId);
 
   let raw = await files.open(name);
   let db = await nativeDb(raw);
@@ -44,6 +58,7 @@ export async function openAccountDb(
 
   return {
     ...db,
+    close: () => raw.closeAsync(),
     wipe: async () => {
       await raw.closeAsync();
       await files.remove(name);

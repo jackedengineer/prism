@@ -5,7 +5,9 @@ import { AppState, Platform } from "react-native";
 import type { Services } from "@/app-context";
 import type { PhoneSession, SignedOutReason } from "@/auth/session";
 import { PRISM_URL } from "@/config";
+import { removeAccountDb } from "@/data/account-db";
 import { type App, boot } from "@/data/boot";
+import { expoFiles } from "@/data/expo-files";
 import { reporter } from "@/observability";
 
 let startRecorded = false;
@@ -25,10 +27,27 @@ export function useBoot(session: PhoneSession): BootState {
   const current = useRef<App | null>(null);
   const telemetry = useRef<Telemetry | null>(null);
 
+  /** Closes a workspace and deletes its data. A failure is tried again at the next start. */
+  const leave = useCallback(
+    async (app: App) => {
+      app.workspace.close();
+      await session
+        .erase(app.account.userId, () => app.db.wipe())
+        .catch((err: unknown) => reporter.capture(err, { event: "mobile.wipe_failed" }));
+    },
+    [session],
+  );
+
   const open = useCallback(
     async (why?: SignedOutReason) => {
       setState({ status: "loading" });
       try {
+        const left = await session.unerased();
+        if (left) {
+          await session
+            .erase(left, () => removeAccountDb(left, expoFiles))
+            .catch((err: unknown) => reporter.capture(err, { event: "mobile.wipe_failed" }));
+        }
         const account = await session.account();
         if (!account) {
           setState({
@@ -45,8 +64,7 @@ export function useBoot(session: PhoneSession): BootState {
         const app = await boot(session, account, reporter);
         // Signed out, or deleted elsewhere, while the database was opening.
         if (!(await session.account())) {
-          app.workspace.close();
-          await app.db.wipe();
+          await leave(app);
           await open(why);
           return;
         }
@@ -81,7 +99,7 @@ export function useBoot(session: PhoneSession): BootState {
             account: accountApi,
             signOut: () => session.signOut(),
             deleteAccount: async () => {
-              await accountApi.deleteAccount();
+              await accountApi.deleteAccount(account.userId);
               await session.accountDeleted();
             },
           },
@@ -91,7 +109,7 @@ export function useBoot(session: PhoneSession): BootState {
         reporter.capture(err, { event: "mobile.boot_failed" });
       }
     },
-    [session],
+    [session, leave],
   );
 
   // Leaving the app sends what is waiting; telemetry never retries (see Telemetry).
@@ -107,15 +125,14 @@ export function useBoot(session: PhoneSession): BootState {
     return session.onSignedOut((why) => {
       const app = current.current;
       current.current = null;
+      telemetry.current?.stop();
+      telemetry.current = null;
       void (async () => {
-        if (app) {
-          app.workspace.close();
-          await app.db.wipe();
-        }
+        if (app) await leave(app);
         await open(why);
       })();
     });
-  }, [session, open]);
+  }, [session, open, leave]);
 
   return state;
 }

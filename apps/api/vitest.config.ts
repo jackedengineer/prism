@@ -19,6 +19,10 @@ export default defineConfig({
       wrangler: { configPath: "./wrangler.jsonc" },
       miniflare: {
         hyperdrives: { ACCOUNTS: TEST_DATABASE_URL },
+        // As deployed; local development allows more.
+        ratelimits: {
+          AUTH_RATE_LIMIT: { namespace_id: "1001", simple: { limit: 30, period: 60 } },
+        },
         // Deployed, RUN points at the runner Worker; here it is a class in this one.
         durableObjects: {
           WORKSPACE: { className: "WorkspaceObject", useSQLite: true },

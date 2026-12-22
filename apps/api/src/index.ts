@@ -22,12 +22,10 @@ import { appCode, appRedeem, appRefresh, appSignOut } from "./accounts/app";
 import { deleteAccount, finishDeletions } from "./accounts/deletion";
 import {
   authNonce,
-  clearCookie,
   devSignIn,
   googleSignIn,
   refreshSession,
-  requireAuthRequest,
-  SESSION_COOKIE,
+  requireAccountRequest,
   signOut,
 } from "./accounts/http";
 import { withAccounts } from "./accounts/index";
@@ -119,7 +117,10 @@ route("GET", "/v1/workspaces/:id/sync", async (ctx, { id }) => {
   headers.set("x-prism-exp", String(caller.expiresAt));
   headers.set("x-prism-blocked", caller.blocked ? "1" : "0");
   headers.set("traceparent", formatTraceparent(ctx.trace));
-  return env.WORKSPACE.getByName(caller.workspaceId).fetch(new Request(request, { headers }));
+  const workspace = env.WORKSPACE.getByName(caller.workspaceId);
+  const res = await workspace.fetch(new Request(request, { headers }));
+  if (res.status === 401) throw await erased(ctx, caller);
+  return res;
 });
 
 const PushBody = z.object({ ops: z.array(ClientOp).min(1).max(MAX_OPS_PER_PUSH) });
@@ -127,14 +128,14 @@ route("POST", "/v1/workspaces/:id/changes", async (ctx, { id }) => {
   const caller = await callerFor(ctx, workspaceParam(id));
   const body = PushBody.parse(await readJson(ctx.request));
   const result = await ctx.env.WORKSPACE.getByName(caller.workspaceId).push(caller, body.ops);
-  if (!result) throw workspaceGone();
+  if (!result) throw await erased(ctx, caller);
   return Response.json(result);
 });
 
 route("GET", "/v1/workspaces/:id/snapshot", async (ctx, { id }) => {
   const caller = await callerFor(ctx, workspaceParam(id));
   const snap = await ctx.env.WORKSPACE.getByName(caller.workspaceId).snapshot(caller);
-  if (!snap) throw workspaceGone();
+  if (!snap) throw await erased(ctx, caller);
   return Response.json(snap, { headers: { "Cache-Control": "no-store" } });
 });
 
@@ -146,20 +147,25 @@ route("GET", "/v1/account", async ({ request, env }) => {
 });
 
 /** From the app and from the public page (Google Play and the App Store require both). */
-route("DELETE", "/v1/account", async ({ request, env, log }) => {
-  await requireAuthRequest(request, env);
-  const p = await authenticate(request, env.AUTH_SECRET);
-  const done = await deleteAccount(env, p.userId, log);
+route("DELETE", "/v1/account", async ({ request, env, url, log }) => {
+  const p = await requireAccountRequest(request, env);
+  // The app says whose account it showed. If another tab has since signed in as someone else,
+  // the token is theirs, and it must not be their account that goes.
+  const shown = Id.safeParse(url.searchParams.get("user"));
+  if (!shown.success) throw fail("bad_request", "Say which account to delete.");
+  if (shown.data !== p.userId) {
+    throw fail("conflict", "You're signed in to a different account now. Reload and try again.", {
+      action: "reload",
+    });
+  }
+  const done = await deleteAccount(env, p, log);
   const body: AccountDeletion = { status: done ? "deleted" : "deleting" };
-  return Response.json(body, {
-    headers: { "Set-Cookie": clearCookie(SESSION_COOKIE), "Cache-Control": "no-store" },
-  });
+  return Response.json(body, { headers: { "Cache-Control": "no-store" } });
 });
 
 /** Someone reports an answer. The app names it; the words come from our own copy. */
 route("POST", "/v1/reports", async ({ request, env, log }) => {
-  await requireAuthRequest(request, env);
-  const p = await authenticate(request, env.AUTH_SECRET);
+  const p = await requireAccountRequest(request, env);
   const report = ContentReport.parse(await readJson(request));
   const missing = () => fail("not_found", "That answer doesn't exist any more.");
   if (!p.workspaceIds.includes(report.workspaceId)) throw missing();
@@ -285,6 +291,17 @@ async function callerFor(ctx: Ctx, workspaceId: string): Promise<Caller> {
     expiresAt: p.expiresAt ?? Number.POSITIVE_INFINITY,
     blocked: p.blocked ?? false,
   };
+}
+
+/**
+ * The workspace was erased, so its account was deleted. A database restored from an older
+ * backup may not know: deleting it again is quick when there is nothing left to do, and the
+ * device then hears `account_deleted` when it asks for a new token.
+ */
+async function erased(ctx: Ctx, caller: Caller): Promise<HttpError> {
+  const who = { userId: caller.userId, workspaceIds: [caller.workspaceId] };
+  await deleteAccount(ctx.env, who, ctx.log);
+  return workspaceGone();
 }
 
 function workspaceParam(id: string | undefined): string {

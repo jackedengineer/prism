@@ -1,7 +1,10 @@
 import { env } from "cloudflare:workers";
 import { uuidv7 } from "uuidv7";
 import { describe, expect, it } from "vitest";
-import { Accounts, connectAccounts, SESSION_GRACE_MS } from "../src/accounts";
+import { Accounts, APP_SESSION_GRACE_MS, connectAccounts, SESSION_GRACE_MS } from "../src/accounts";
+import { identityKey } from "../src/accounts/former";
+
+const key = identityKey("a-test-secret-of-at-least-32-characters");
 
 /** A clock the test moves by hand. */
 function clock(start = Date.parse("2026-12-21T10:00:00Z")) {
@@ -25,7 +28,7 @@ const google = (subject = uuidv7()) => ({
 describe("accounts", () => {
   it("creates a user, device, personal workspace and session on first sign-in", async () => {
     const { accounts: a, db } = await accounts();
-    const s = await a.signIn(google());
+    const s = await a.signIn(google(), key);
     expect(s.isNewUser).toBe(true);
     expect(s.workspaceIds).toHaveLength(1);
     const { rows } = await db.query(
@@ -39,8 +42,8 @@ describe("accounts", () => {
   it("signs the same person into the same account and keeps their device", async () => {
     const { accounts: a, db } = await accounts();
     const who = google();
-    const first = await a.signIn(who);
-    const again = await a.signIn({ ...who, deviceId: first.deviceId });
+    const first = await a.signIn(who, key);
+    const again = await a.signIn({ ...who, deviceId: first.deviceId }, key);
     expect(again).toMatchObject({
       isNewUser: false,
       userId: first.userId,
@@ -53,15 +56,15 @@ describe("accounts", () => {
 
   it("never reuses another account's device", async () => {
     const { accounts: a, db } = await accounts();
-    const mine = await a.signIn(google());
-    const theirs = await a.signIn({ ...google(), deviceId: mine.deviceId });
+    const mine = await a.signIn(google(), key);
+    const theirs = await a.signIn({ ...google(), deviceId: mine.deviceId }, key);
     expect(theirs.deviceId).not.toBe(mine.deviceId);
     await db.end();
   });
 
   it("stores only a hash of each refresh token", async () => {
     const { accounts: a, db } = await accounts();
-    const s = await a.signIn(google());
+    const s = await a.signIn(google(), key);
     const { rows } = await db.query<{ hex: string }>(
       "SELECT encode(token_hash, 'hex') AS hex FROM sessions WHERE id = $1",
       [s.sessionId],
@@ -73,7 +76,7 @@ describe("accounts", () => {
 
   it("rotates the refresh token on each use", async () => {
     const { accounts: a, db } = await accounts();
-    const s = await a.signIn(google());
+    const s = await a.signIn(google(), key);
     const r = await a.refresh(s.refreshToken);
     expect(r).toMatchObject({
       userId: s.userId,
@@ -90,7 +93,7 @@ describe("accounts", () => {
   it("lets a second tab use the previous token for a few seconds without rotating again", async () => {
     const c = clock();
     const { accounts: a, db } = await accounts(c);
-    const s = await a.signIn(google());
+    const s = await a.signIn(google(), key);
     const first = await a.refresh(s.refreshToken);
     c.advance(SESSION_GRACE_MS - 1000);
     const racing = await a.refresh(s.refreshToken);
@@ -103,7 +106,7 @@ describe("accounts", () => {
   it("revokes the session when an old token comes back after the grace period", async () => {
     const c = clock();
     const { accounts: a, db } = await accounts(c);
-    const s = await a.signIn(google());
+    const s = await a.signIn(google(), key);
     const newer = await a.refresh(s.refreshToken);
     c.advance(SESSION_GRACE_MS + 1000);
     await expect(a.refresh(s.refreshToken)).rejects.toMatchObject({
@@ -124,13 +127,13 @@ describe("accounts", () => {
   it("refuses a token after sign-out, after expiry, and one it never issued", async () => {
     const c = clock();
     const { accounts: a, db } = await accounts(c);
-    const out = await a.signIn(google());
+    const out = await a.signIn(google(), key);
     await a.signOut(out.refreshToken);
     await expect(a.refresh(out.refreshToken)).rejects.toMatchObject({
       body: { code: "unauthorized" },
     });
 
-    const old = await a.signIn(google());
+    const old = await a.signIn(google(), key);
     c.advance(31 * 24 * 3600 * 1000);
     await expect(a.refresh(old.refreshToken)).rejects.toMatchObject({
       body: { code: "unauthorized" },
@@ -152,7 +155,7 @@ describe("accounts", () => {
 describe("phone sign-in codes", () => {
   it("needs a web sign-in from the last five minutes on a device that is still signed in", async () => {
     const { accounts: a, db, c } = await accounts();
-    const web = await a.signIn(google());
+    const web = await a.signIn(google(), key);
     const ask = () =>
       a.createAppCode({
         userId: web.userId,
@@ -163,13 +166,13 @@ describe("phone sign-in codes", () => {
     await expect(ask()).resolves.toMatchObject({ code: expect.any(String) });
     c.advance(5 * 60_000 + 1);
     await expect(ask()).rejects.toMatchObject({ body: { code: "unauthorized" } });
-    await a.signIn({ ...google(), subject: "unused" }); // someone else signing in changes nothing
+    await a.signIn({ ...google(), subject: "unused" }, key); // someone else signing in changes nothing
     await db.end();
   });
 
   it("won't make a code for a device that was signed out", async () => {
     const { accounts: a, db } = await accounts();
-    const web = await a.signIn(google());
+    const web = await a.signIn(google(), key);
     await a.signOut(web.refreshToken);
     await expect(
       a.createAppCode({
@@ -193,7 +196,7 @@ describe("phone sign-in codes", () => {
 
   it("expires a code after 60 seconds", async () => {
     const { accounts: a, db, c } = await accounts();
-    const web = await a.signIn(google());
+    const web = await a.signIn(google(), key);
     const { code } = await a.createAppCode({
       userId: web.userId,
       deviceId: web.deviceId,
@@ -209,7 +212,7 @@ describe("phone sign-in codes", () => {
 
   it("records the handoff in the audit log, ids only", async () => {
     const { accounts: a, db } = await accounts();
-    const web = await a.signIn(google());
+    const web = await a.signIn(google(), key);
     const { code } = await a.createAppCode({
       userId: web.userId,
       deviceId: web.deviceId,
@@ -237,12 +240,12 @@ describe("phone sign-in codes", () => {
 describe("app refresh", () => {
   it("reissues inside the grace period, so a lost answer doesn't sign the phone out", async () => {
     const { accounts: a, db, c } = await accounts();
-    const s = await a.signIn({ ...google(), platform: "android" });
+    const s = await a.signIn({ ...google(), platform: "android" }, key);
     await a.refresh(s.refreshToken, { reissue: true }); // the answer never arrived
-    c.advance(2_000);
+    c.advance(45_000); // the app gave up after 30 s and tried again
     const retry = await a.refresh(s.refreshToken, { reissue: true });
     expect(retry.refreshToken).toEqual(expect.any(String));
-    c.advance(SESSION_GRACE_MS * 3);
+    c.advance(APP_SESSION_GRACE_MS * 3);
     await expect(a.refresh(retry.refreshToken as string, { reissue: true })).resolves.toMatchObject(
       {
         sessionId: s.sessionId,
@@ -253,9 +256,9 @@ describe("app refresh", () => {
 
   it("still treats an old token after the grace period as stolen", async () => {
     const { accounts: a, db, c } = await accounts();
-    const s = await a.signIn({ ...google(), platform: "android" });
+    const s = await a.signIn({ ...google(), platform: "android" }, key);
     await a.refresh(s.refreshToken, { reissue: true });
-    c.advance(SESSION_GRACE_MS + 1);
+    c.advance(APP_SESSION_GRACE_MS + 1);
     await expect(a.refresh(s.refreshToken, { reissue: true })).rejects.toMatchObject({
       body: { code: "unauthorized" },
     });

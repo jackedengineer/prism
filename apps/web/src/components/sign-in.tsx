@@ -1,3 +1,4 @@
+import { whatToDo } from "@prism/client";
 import { PAGES } from "@prism/protocol";
 import { useEffect, useRef, useState } from "react";
 import type { Account, SessionManager } from "../data/session";
@@ -15,7 +16,7 @@ export function SignIn(props: { sessions: SessionManager; onSignedIn: (a: Accoun
     <main className="sign-in" aria-labelledby="sign-in-title">
       <p className="brand">Prism</p>
       <div className="sign-in-card">
-        <h1 className="sign-in-lede">Ask several AI models at once and see where they differ.</h1>
+        <h1 className="sign-in-lede">Ask Claude. Keep every answer, on your phone and the web.</h1>
         <h2 id="sign-in-title">Sign in or create an account</h2>
         <SignInWays {...props} />
         <p className="terms">
@@ -50,8 +51,8 @@ export function SignInWays(props: { sessions: SessionManager; onSignedIn: (a: Ac
     setError(null);
     try {
       onSignedIn(await signIn());
-    } catch {
-      setError("That didn't work. Check your connection and try again.");
+    } catch (err) {
+      setError(`That didn’t work. ${whatToDo(err)}`);
       setBusy(false);
     }
   };

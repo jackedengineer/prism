@@ -1,8 +1,9 @@
 import { AUTH_REQUEST_HEADER, type AuthSession, DevSignIn, GoogleSignIn } from "@prism/protocol";
 import { createLocalJWKSet, type JSONWebKeySet } from "jose";
-import { issueToken, TOKEN_TTL_SECONDS } from "../auth";
+import { authenticate, issueToken, type Principal, TOKEN_TTL_SECONDS } from "../auth";
 import type { AppEnv } from "../env";
 import { errorResponse, fail, HttpError } from "../http";
+import { identityKey, utcDay } from "./former";
 import { verifyGoogleIdToken } from "./google";
 import { SESSION_IDLE_MS, type SessionPrincipal, type SignInInput, withAccounts } from "./index";
 
@@ -20,7 +21,24 @@ const NONCE_MAX_AGE_S = 600;
  * browser names an origin, come from our own or an allowed one.
  */
 export async function requireAuthRequest(request: Request, env: AppEnv): Promise<void> {
-  await limit(request, env);
+  // Cloudflare always sets this in front of a deployed Worker; without it (local tools) there
+  // is no one to count.
+  await limit(env, request.headers.get("CF-Connecting-IP"));
+  requireOurApp(request, env);
+}
+
+/**
+ * The same check for a call from someone signed in. It counts per account, not per address: a
+ * valid token leaves nothing to guess, and many people can share one office or mobile address.
+ */
+export async function requireAccountRequest(request: Request, env: AppEnv): Promise<Principal> {
+  requireOurApp(request, env);
+  const p = await authenticate(request, env.AUTH_SECRET);
+  await limit(env, `user:${p.userId}`);
+  return p;
+}
+
+function requireOurApp(request: Request, env: AppEnv): void {
   const forbidden = () => fail("forbidden", "That request wasn't allowed.");
   if (request.headers.get(AUTH_REQUEST_HEADER) !== "1") throw forbidden();
   const origin = request.headers.get("Origin");
@@ -74,7 +92,7 @@ export async function devSignIn(request: Request, env: AppEnv, body: unknown) {
 
 /** A nonce for Google to put in its ID token, tied to this browser by a cookie. */
 export async function authNonce(request: Request, env: AppEnv): Promise<Response> {
-  await limit(request, env);
+  await limit(env, request.headers.get("CF-Connecting-IP"));
   const value = randomToken();
   return Response.json(
     { nonce: await sha256Hex(value) },
@@ -105,6 +123,9 @@ export async function refreshSession(request: Request, env: AppEnv): Promise<Res
   } catch (err) {
     if (!(err instanceof HttpError) || err.status !== 401) throw err;
     const res = errorResponse(err);
+    // A deleted account keeps its (dead) cookie until the browser says it has erased its copy
+    // by signing out. Without it, an erase cut off halfway could never be asked for again.
+    if (err.body.code === "account_deleted") return res;
     const headers = new Headers(res.headers);
     headers.append("Set-Cookie", clearCookie(SESSION_COOKIE));
     return new Response(res.body, { status: res.status, headers });
@@ -122,7 +143,12 @@ export async function signOut(request: Request, env: AppEnv): Promise<Response> 
 }
 
 async function signIn(env: AppEnv, input: SignInInput): Promise<Response> {
-  const s = await withAccounts(env.ACCOUNTS.connectionString, (a) => a.signIn(input));
+  const key = identityKey(env.AUTH_SECRET);
+  const s = await withAccounts(env.ACCOUNTS.connectionString, (a) => a.signIn(input, key));
+  const [workspaceId] = s.workspaceIds;
+  if (s.spentBefore > 0 && workspaceId) {
+    await env.WORKSPACE.getByName(workspaceId).carrySpend(utcDay(Date.now()), s.spentBefore);
+  }
   const res = await sessionResponse(env, s);
   res.headers.append(
     "Set-Cookie",
@@ -156,16 +182,11 @@ async function sessionResponse(env: AppEnv, p: SessionPrincipal): Promise<Respon
   return Response.json(body, { headers: { "Cache-Control": "no-store" } });
 }
 
-/**
- * Per client address. Cloudflare always sets CF-Connecting-IP in front of a deployed Worker;
- * without it (local tools) there is no one to count.
- */
-async function limit(request: Request, env: AppEnv): Promise<void> {
-  const ip = request.headers.get("CF-Connecting-IP");
-  if (!ip) return;
-  const { success } = await env.AUTH_RATE_LIMIT.limit({ key: ip });
+async function limit(env: AppEnv, key: string | null): Promise<void> {
+  if (!key) return;
+  const { success } = await env.AUTH_RATE_LIMIT.limit({ key });
   if (!success) {
-    throw fail("rate_limited", "Too many sign-in attempts. Please wait a minute and try again.");
+    throw fail("rate_limited", "Too many tries. Please wait a minute and try again.");
   }
 }
 

@@ -1,5 +1,5 @@
 import { LocalStore } from "@prism/sync";
-import { openAccountDb } from "./account-db";
+import { openAccountDb, removeAccountDb } from "./account-db";
 import { fakeSqlite } from "./fake-sqlite";
 import type { NativeSqlite } from "./native-db";
 
@@ -63,4 +63,24 @@ it("removes the account's database on sign-out", async () => {
   const db = await openAccountDb({ userId: user, deviceId: device }, fs);
   await db.wipe();
   expect(fs.removed).toEqual([`prism-${user}.db`]);
+});
+
+it("deletes what an account left behind, even when the file is already gone", async () => {
+  const fs = files();
+  const exists = new Set<string>();
+  const phone = {
+    // As expo-sqlite: an open file or a missing one can't be deleted.
+    open: async (name: string) => {
+      exists.add(name);
+      return fs.open(name);
+    },
+    remove: async (name: string) => {
+      if (!exists.delete(name)) throw new Error("Database not found");
+      if (!(await fs.open(name)).closed) await fs.remove(name);
+    },
+  };
+  await removeAccountDb(user, phone);
+  await removeAccountDb(user, phone);
+  expect(exists.size).toBe(0);
+  await expect(removeAccountDb("../x", phone)).rejects.toThrow();
 });

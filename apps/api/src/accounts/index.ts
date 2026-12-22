@@ -1,7 +1,8 @@
-import type { AccountInfo, ReportReason } from "@prism/protocol";
+import { type AccountInfo, type ReportReason, SUPPORT_EMAIL } from "@prism/protocol";
 import pg from "pg";
 import { uuidv7 } from "uuidv7";
 import { fail } from "../http";
+import { type IdentityKey, utcDay } from "./former";
 
 /**
  * Accounts and sessions in Postgres (architecture D5). Who someone is lives here; their
@@ -16,12 +17,20 @@ export type Platform = "web" | "ios" | "android";
 
 /** How long the token before the current one is still accepted. */
 export const SESSION_GRACE_MS = 10_000;
+/**
+ * The same for a phone app, which gives up on a request after 30 seconds and tries again with
+ * the token it has. It gets the same new token back, so a longer time gives a thief little.
+ */
+export const APP_SESSION_GRACE_MS = 2 * 60_000;
 /** A session ends after this long without a refresh. */
 export const SESSION_IDLE_MS = 30 * 24 * 3600 * 1000;
 /** How long a phone sign-in code works. */
 export const APP_CODE_TTL_MS = 60_000;
 /** A phone sign-in needs a web sign-in this recent, so a stolen or old web session can't. */
 export const APP_CODE_FRESH_SIGN_IN_MS = 5 * 60_000;
+
+/** Answers one person can report in a day. Each one reaches the owner. */
+export const REPORTS_A_DAY = 20;
 
 export interface SignInInput {
   provider: IdentityProvider;
@@ -49,6 +58,11 @@ export interface SessionPrincipal {
 export interface SignedIn extends SessionPrincipal {
   refreshToken: string;
   isNewUser: boolean;
+  /**
+   * What the answers of an account this person deleted today had cost. The workspace starts
+   * from it, so deleting doesn't give another day's allowance.
+   */
+  spentBefore: number;
 }
 
 export interface Refreshed extends SessionPrincipal {
@@ -101,10 +115,19 @@ export class Accounts {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  async signIn(input: SignInInput): Promise<SignedIn> {
+  async signIn(input: SignInInput, identityKey: IdentityKey): Promise<SignedIn> {
     const now = this.now();
+    const idHash = await identityKey(input.provider, input.subject);
     return this.transaction(async () => {
       let isNewUser = false;
+      const [former] = (
+        await this.db.query<{ deleted_at: Date; blocked_at: Date | null; spent_micros: string }>(
+          "SELECT deleted_at, blocked_at, spent_micros FROM former_identities WHERE id_hash = $1",
+          [idHash],
+        )
+      ).rows;
+      const spentBefore =
+        former && utcDay(former.deleted_at) === utcDay(now) ? Number(former.spent_micros) : 0;
       const found = await this.db.query<{ user_id: string }>(
         `UPDATE auth_identities SET last_used_at = $3,
            email = COALESCE($4, email), email_verified = $5 OR email_verified
@@ -117,7 +140,11 @@ export class Accounts {
         isNewUser = true;
         userId = uuidv7();
         const workspaceId = uuidv7();
-        await this.db.query("INSERT INTO users (id, created_at) VALUES ($1, $2)", [userId, now]);
+        await this.db.query("INSERT INTO users (id, created_at, blocked_at) VALUES ($1, $2, $3)", [
+          userId,
+          now,
+          former?.blocked_at ?? null,
+        ]);
         await this.db.query(
           `INSERT INTO auth_identities (provider, subject, user_id, email, email_verified, created_at, last_used_at)
            VALUES ($1, $2, $3, $4, $5, $6, $6)`,
@@ -139,7 +166,8 @@ export class Accounts {
           [workspaceId, userId, now],
         );
       }
-      return { ...(await this.startSession(userId, input, now, "sign_in")), isNewUser };
+      const session = await this.startSession(userId, input, now, "sign_in");
+      return { ...session, isNewUser, spentBefore };
     });
   }
 
@@ -224,6 +252,7 @@ export class Accounts {
       return {
         ...(await this.startSession(row.user_id, device, now, "app_sign_in")),
         isNewUser: false,
+        spentBefore: 0,
       };
     });
   }
@@ -233,7 +262,7 @@ export class Accounts {
     input: DeviceInput,
     now: Date,
     kind: "sign_in" | "app_sign_in",
-  ): Promise<Omit<SignedIn, "isNewUser">> {
+  ): Promise<Omit<SignedIn, "isNewUser" | "spentBefore">> {
     const deviceId = await this.device(userId, input, now);
     const refreshToken = randomToken();
     const sessionId = uuidv7();
@@ -287,7 +316,8 @@ export class Accounts {
     );
     const old = earlier.rows[0];
     if (!old || old.revoked_at || old.expires_at <= now) throw signedOut();
-    if (now.getTime() - old.rotated_at.getTime() <= SESSION_GRACE_MS) {
+    const grace = options.reissue ? APP_SESSION_GRACE_MS : SESSION_GRACE_MS;
+    if (now.getTime() - old.rotated_at.getTime() <= grace) {
       if (!options.reissue) return { ...(await this.principal(old)), refreshToken: null };
       // The same new token as before, so a replay can't swap out the one the app holds.
       const again = old.next_token_enc ? await openWith(token, old.next_token_enc) : null;
@@ -362,18 +392,32 @@ export class Accounts {
   /**
    * Records that the account is deleted and ends it here: sign-in details and reports go, and
    * every device is signed out. Its threads live elsewhere and are erased next; until
-   * `markPurged` says so, `awaitingPurge` keeps returning it.
+   * `markPurged` says so, `awaitingPurge` keeps returning it. A block and today's spending
+   * (`spentToday`) stay behind for a while under a scrambled id: see `former_identities`.
    */
-  async deleteAccount(userId: string): Promise<void> {
+  async deleteAccount(userId: string, identityKey: IdentityKey, spentToday: number): Promise<void> {
     const now = this.now();
     await this.transaction(async () => {
-      const marked = await this.db.query(
-        "UPDATE users SET deleted_at = $2 WHERE id = $1 AND deleted_at IS NULL",
+      const marked = await this.db.query<{ blocked_at: Date | null }>(
+        "UPDATE users SET deleted_at = $2 WHERE id = $1 AND deleted_at IS NULL RETURNING blocked_at",
         [userId, now],
       );
-      if (marked.rowCount === 0) return; // deleted before, or never existed
+      const user = marked.rows[0];
+      if (!user) return; // deleted before, or never existed
       // Before the sessions: this waits for a sign-in under way, so its session is seen below.
-      await this.db.query("DELETE FROM auth_identities WHERE user_id = $1", [userId]);
+      const identities = await this.db.query<{ provider: IdentityProvider; subject: string }>(
+        "DELETE FROM auth_identities WHERE user_id = $1 RETURNING provider, subject",
+        [userId],
+      );
+      for (const { provider, subject } of identities.rows) {
+        await this.db.query(
+          `INSERT INTO former_identities (id_hash, deleted_at, blocked_at, spent_micros)
+           VALUES ($1, $2, $3, $4)
+           ON CONFLICT (id_hash) DO UPDATE SET deleted_at = EXCLUDED.deleted_at,
+             blocked_at = EXCLUDED.blocked_at, spent_micros = EXCLUDED.spent_micros`,
+          [await identityKey(provider, subject), now, user.blocked_at, spentToday],
+        );
+      }
       await this.db.query("DELETE FROM app_codes WHERE user_id = $1", [userId]);
       await this.db.query("DELETE FROM content_reports WHERE user_id = $1", [userId]);
       await this.db.query(
@@ -436,15 +480,38 @@ export class Accounts {
     });
   }
 
+  /** Forgets scrambled sign-in ids that have done their job. */
+  async removeFormerIdentities(before: Date, blockedBefore: Date): Promise<number> {
+    const removed = await this.db.query(
+      `DELETE FROM former_identities
+       WHERE (blocked_at IS NULL AND deleted_at < $1) OR deleted_at < $2`,
+      [before, blockedBefore],
+    );
+    return removed.rowCount ?? 0;
+  }
+
   // ---- Reports ----
 
-  /** Saves a report once. False when it was already saved. */
+  /** Saves a report. False when this person had already reported the answer. */
   async saveReport(r: ReportInput): Promise<boolean> {
+    const today = await this.db.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM content_reports
+       WHERE user_id = $1 AND created_at > $2 AND run_id <> $3`,
+      [r.userId, new Date(this.now().getTime() - 24 * 3600 * 1000), r.runId],
+    );
+    if ((today.rows[0]?.n ?? 0) >= REPORTS_A_DAY) {
+      throw fail(
+        "rate_limited",
+        `You've reported many answers today. Please write to ${SUPPORT_EMAIL} about the rest.`,
+      );
+    }
+    // FOR SHARE: a deletion under way finishes first, so no report is left behind by it.
     const saved = await this.db.query(
       `INSERT INTO content_reports
          (id, user_id, run_id, model, served_by, reason, note, question, answer, created_at)
        SELECT $1, id, $3, $4, $5, $6, $7, $8, $9, $10 FROM users WHERE id = $2 AND deleted_at IS NULL
-       ON CONFLICT (id) DO NOTHING`,
+       FOR SHARE
+       ON CONFLICT DO NOTHING`,
       [
         r.id,
         r.userId,

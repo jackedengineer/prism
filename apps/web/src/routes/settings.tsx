@@ -1,5 +1,5 @@
-import { companiesOf, isAllowed } from "@prism/client";
-import { useAnswering, useLiveQuery } from "@prism/client/react";
+import { companiesOf, isAllowed, whatToDo } from "@prism/client";
+import { useAnswering, useWorkspace } from "@prism/client/react";
 import { type AccountInfo, PAGES, SUPPORT_EMAIL } from "@prism/protocol";
 import { useEffect, useState } from "react";
 import { useApp } from "../app-context";
@@ -43,7 +43,7 @@ function Account() {
   const [failed, setFailed] = useState(false);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const waiting = useLiveQuery(async (store) => (await store.pending()).length, []);
+  const workspace = useWorkspace();
 
   useEffect(() => {
     let alive = true;
@@ -60,6 +60,13 @@ function Account() {
     setBusy(true);
     void signOut();
   };
+  const ask = async () => {
+    setBusy(true);
+    // A failed check counts as something unsent: asking is safer than losing it.
+    if (await workspace.allSent().catch(() => false)) return leave();
+    setBusy(false);
+    setAsking(true);
+  };
 
   return (
     <section aria-labelledby="set-account">
@@ -71,12 +78,7 @@ function Account() {
             ? "You’re signed in. Connect to see which account this is."
             : "Checking which account this is"}
       </p>
-      <button
-        type="button"
-        className="btn"
-        disabled={busy}
-        onClick={() => (waiting ? setAsking(true) : leave())}
-      >
+      <button type="button" className="btn" disabled={busy} onClick={() => void ask()}>
         Sign out
       </button>
       {asking && (
@@ -146,12 +148,14 @@ function Companies() {
 function DeleteAccount() {
   const { deleteAccount, log } = useApp();
   const [state, setState] = useState<"idle" | "asking" | "deleting" | "failed">("idle");
+  const [advice, setAdvice] = useState("");
   const remove = async () => {
     setState("deleting");
     try {
       await deleteAccount();
     } catch (err) {
       log.warn("account.delete_failed", { err });
+      setAdvice(whatToDo(err));
       setState("failed");
     }
   };
@@ -176,7 +180,7 @@ function DeleteAccount() {
           </p>
           {state === "failed" && (
             <p className="inline-error" role="alert">
-              Your account wasn’t deleted. Check your connection and try again.
+              Your account wasn’t deleted. {advice}
             </p>
           )}
           <div className="ask-yes">

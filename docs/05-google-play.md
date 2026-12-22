@@ -27,7 +27,7 @@ What to enter in Play Console for the app as it is now, and in what order. The a
 
 **Reviewer account.** Make a new Google account just for this, with 2-Step Verification off, sign in to Prism with it once, allow Anthropic and ask a question. Enter its address and password in App access with this note:
 
-> Tap "Sign in", then sign in with this Google account in the browser page that opens, and tap Continue. The first message asks for permission to send it to Anthropic: tap "Allow Anthropic". To report an answer, tap Report under it. To delete the account: Settings, Delete account.
+> Tap "Continue with Google", then sign in with this Google account in the browser page that opens, and tap Continue. The first message asks for permission to send it to Anthropic: tap "Allow Anthropic". To report an answer, tap Report under it. To delete the account: Settings, Delete account.
 
 ## Data safety
 

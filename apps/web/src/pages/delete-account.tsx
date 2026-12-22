@@ -1,10 +1,11 @@
-import { AccountApi } from "@prism/client";
+import { AccountApi, whatToDo } from "@prism/client";
 import { openBrowserDb } from "@prism/db-web";
 import type { AccountInfo } from "@prism/protocol";
-import { StrictMode, useEffect, useState } from "react";
+import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { SignInWays } from "../components/sign-in";
 import { API_URL } from "../data/config";
+import { eraseLeftovers } from "../data/leftovers";
 import { type Account, SessionManager, SignedOutError } from "../data/session";
 
 /**
@@ -21,6 +22,15 @@ sessions.onAccountDeleted(async () => {
   await opened.wipe();
 });
 
+// Another tab signed out or signed in as someone else: this page must not go on showing, or
+// deleting, the account it opened with.
+sessions.onSignedOut((why) => {
+  if (why === "switched") location.reload();
+});
+window.addEventListener("storage", () => {
+  if (sessions.changedElsewhere()) location.reload();
+});
+
 function DeleteAccount() {
   const [account, setAccount] = useState<Account | null>(() => sessions.account());
   const [info, setInfo] = useState<AccountInfo | null>(null);
@@ -28,15 +38,24 @@ function DeleteAccount() {
     new URLSearchParams(location.search).has("done") ? "done" : "ready",
   );
 
-  useEffect(() => {
-    if (!account || state === "done") return;
+  const [advice, setAdvice] = useState("");
+  const [unknown, setUnknown] = useState(false);
+
+  const look = useCallback(() => {
+    setUnknown(false);
     api.info().then(setInfo, (err: unknown) => {
       // Signed out elsewhere: ask for the sign-in instead.
-      if (err instanceof SignedOutError) setAccount(null);
+      if (err instanceof SignedOutError) return setAccount(null);
+      setAdvice(whatToDo(err));
+      setUnknown(true);
     });
-  }, [account, state]);
+  }, []);
+  const done = state === "done";
+  useEffect(() => {
+    if (account && !done) look();
+  }, [account, done, look]);
 
-  if (state === "done") {
+  if (done) {
     return (
       <section className="page-panel" role="status">
         <h2>Your account is deleted</h2>
@@ -58,10 +77,12 @@ function DeleteAccount() {
   const remove = async () => {
     setState("deleting");
     try {
-      await api.deleteAccount();
+      await api.deleteAccount(account.userId);
       await sessions.accountDeleted();
       setState("done");
-    } catch {
+    } catch (err) {
+      if (err instanceof SignedOutError) return setAccount(null);
+      setAdvice(whatToDo(err));
       setState("failed");
     }
   };
@@ -72,12 +93,19 @@ function DeleteAccount() {
       <p aria-live="polite">
         {info
           ? `You’re signed in as ${info.email ?? "a development account"}.`
-          : "You’re signed in. Checking which account this is."}
+          : unknown
+            ? `You’re signed in, but we couldn’t see which account this is. ${advice}`
+            : "You’re signed in. Checking which account this is."}
       </p>
+      {unknown && !info && (
+        <button type="button" className="btn" onClick={look}>
+          Try again
+        </button>
+      )}
       <p>This deletes the account and everything in it for good. It can’t be undone.</p>
       {state === "failed" && (
         <p className="inline-error" role="alert">
-          Your account wasn’t deleted. Check your connection and try again.
+          Your account wasn’t deleted. {advice}
         </p>
       )}
       <div className="ways">
@@ -109,6 +137,7 @@ function DeleteAccount() {
 
 const el = document.getElementById("delete-here");
 if (el) {
+  void eraseLeftovers(sessions);
   createRoot(el).render(
     <StrictMode>
       <DeleteAccount />

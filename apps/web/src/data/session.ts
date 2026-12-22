@@ -12,7 +12,8 @@ export interface Account {
   workspaceId: string;
 }
 
-export type SignedOutReason = "signed_out" | "account_deleted";
+/** `switched`: this browser is signed in as someone else now. This page must start again. */
+export type SignedOutReason = "signed_out" | "account_deleted" | "switched";
 
 /** The session ended on the server (signed out elsewhere, expired, or revoked). */
 export class SignedOutError extends Error {
@@ -31,6 +32,8 @@ export interface SessionStore {
 const ACCOUNT_KEY = "prism.account";
 /** Kept across sign-outs, so the same person signing in again gets the same device. */
 const DEVICE_KEY = "prism.device";
+/** An account whose copy on this browser still has to be erased: see `erase`. */
+const ERASE_KEY = "prism.erase";
 /** Fetch a new token when the current one has less than this left. */
 const REFRESH_MARGIN_MS = 60_000;
 const ERASE_LIMIT_MS = 5_000;
@@ -47,6 +50,8 @@ export interface SessionOptions {
 export class SessionManager {
   private token: { value: string; expiresAt: number } | null = null;
   private inflight: Promise<string> | null = null;
+  /** Who this page is for. Another tab can sign in as someone else at any time. */
+  private userId: string | null;
   private readonly signedOut = new Set<(why: SignedOutReason) => void>();
   private readonly deleted = new Set<() => Promise<void>>();
   private readonly storage: SessionStore;
@@ -59,6 +64,7 @@ export class SessionManager {
     this.fetchImpl = opts.fetchImpl ?? ((...a) => fetch(...a));
     this.now = opts.now ?? Date.now;
     this.withLock = opts.withLock ?? ((fn) => navigator.locks.request(REFRESH_LOCK, () => fn()));
+    this.userId = this.account()?.userId ?? null;
   }
 
   /** The signed-in account, or null. Known without the network. */
@@ -97,6 +103,7 @@ export class SessionManager {
     if (this.token && this.token.expiresAt - this.now() > REFRESH_MARGIN_MS)
       return this.token.value;
     if (!this.account()) throw new SignedOutError();
+    if (this.changedElsewhere()) throw this.switched();
     this.inflight ??= this.withLock(async () => {
       const res = await this.post("/v1/auth/refresh", {});
       if (res.status === 401) {
@@ -106,7 +113,13 @@ export class SessionManager {
         throw new SignedOutError();
       }
       if (!res.ok) throw new Error(`refresh failed: ${res.status}`);
-      return this.keep(AuthSession.parse(await res.json()));
+      const s = AuthSession.parse(await res.json());
+      if (s.userId !== this.userId) {
+        // The cookie is what counts: this browser is theirs now, whatever was stored.
+        this.remember(s);
+        throw this.switched();
+      }
+      return this.keep(s);
     }).finally(() => {
       this.inflight = null;
     });
@@ -129,11 +142,39 @@ export class SessionManager {
 
   /** The account is gone, deleted here or on another device: erase what this browser holds. */
   async accountDeleted(): Promise<void> {
+    const erasing = this.erase(async () => {
+      await Promise.all([...this.deleted].map((erase) => erase()));
+    });
     // A database that won't answer must not keep someone in an account that no longer exists.
+    // What is left is erased at the next start (`unerased`).
     const late = new Promise((r) => setTimeout(r, ERASE_LIMIT_MS));
-    await Promise.race([Promise.allSettled([...this.deleted].map((erase) => erase())), late]);
+    await Promise.race([erasing.catch(() => {}), late]);
     this.storage.removeItem(DEVICE_KEY);
+    // The server keeps the dead cookie until now, so that an erase cut off before this point
+    // is asked for again. This clears it.
+    void this.post("/v1/auth/sign-out", {}).catch(() => {});
     this.forget("account_deleted");
+  }
+
+  /**
+   * Erases this account's copy on this browser with `wipe`, and remembers that it must until
+   * it has worked.
+   */
+  async erase(wipe: () => Promise<void>, userId = this.userId): Promise<void> {
+    if (userId) this.storage.setItem(ERASE_KEY, userId);
+    await wipe();
+    this.storage.removeItem(ERASE_KEY);
+  }
+
+  /** An account that left this browser while its copy couldn't be erased, or null. */
+  unerased(): string | null {
+    const userId = this.storage.getItem(ERASE_KEY);
+    return userId && userId !== this.account()?.userId ? userId : null;
+  }
+
+  /** Another tab signed out, or signed in as someone else. */
+  changedElsewhere(): boolean {
+    return this.userId !== null && this.account()?.userId !== this.userId;
   }
 
   /** `erase` runs before the account is forgotten, so a closing tab can't cut it short. */
@@ -150,11 +191,24 @@ export class SessionManager {
     const res = await this.post(path, body);
     if (!res.ok) throw new SignInError(res.status);
     const s = AuthSession.parse(await res.json());
+    this.userId = s.userId;
+    // Back before the old copy was erased: it is theirs, and in use again.
+    if (this.storage.getItem(ERASE_KEY) === s.userId) this.storage.removeItem(ERASE_KEY);
+    this.keep(s);
+    return this.remember(s);
+  }
+
+  private remember(s: AuthSession): Account {
     const account = { userId: s.userId, deviceId: s.deviceId, workspaceId: s.workspaceId };
     this.storage.setItem(ACCOUNT_KEY, JSON.stringify(account));
     this.storage.setItem(DEVICE_KEY, s.deviceId);
-    this.keep(s);
     return account;
+  }
+
+  private switched(): SignedOutError {
+    this.token = null;
+    for (const fn of this.signedOut) fn("switched");
+    return new SignedOutError();
   }
 
   private device(): { deviceId?: string } {
@@ -179,6 +233,7 @@ export class SessionManager {
   private forget(why: SignedOutReason): void {
     const had = this.account() !== null;
     this.token = null;
+    this.userId = null;
     this.storage.removeItem(ACCOUNT_KEY);
     if (had) for (const fn of this.signedOut) fn(why);
   }

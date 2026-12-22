@@ -32,7 +32,7 @@ export async function boot(
     ...(reporter ? { reporter } : {}),
   });
   const db = await openAccountDb(account, expoFiles);
-  const workspace = await Workspace.open({
+  const workspace = await openWorkspace({
     db,
     roles: alwaysLeader,
     bus: noTabs,
@@ -56,4 +56,16 @@ export async function boot(
       }),
   });
   return { workspace, account, session, db, log };
+}
+
+/** A database left open by a failed start can't be deleted later, so it is closed first. */
+async function openWorkspace(
+  deps: Parameters<typeof Workspace.open>[0] & { db: AccountDb },
+): Promise<Workspace> {
+  try {
+    return await Workspace.open(deps);
+  } catch (err) {
+    await deps.db.close().catch(() => {});
+    throw err;
+  }
 }

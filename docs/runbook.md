@@ -128,7 +128,9 @@ UPDATE sessions SET revoked_at = COALESCE(revoked_at, now()), revoked_reason = '
 COMMIT;
 ```
 
-**Restore.** After restoring the accounts database from a backup, repeat every deletion made since that backup, using the ids in the `account.deleted` log lines. Their threads are already erased.
+A deletion made this way doesn't carry over a block or the day's spending (`former_identities`), so someone blocked could come back. Ask a blocked person to use the page instead, if they can sign in.
+
+**Restore.** The restored database doesn't know about deletions made since the backup. Repeat them the same day, with the block above, using the ids in the `account.deleted` log lines. Their threads are already erased: that marker is in the workspace, not in this database. Anyone who opens the app before you get to them is deleted again on their first request, by the app itself. Log lines last 7 days, so don't restore a backup older than that without finding the ids another way.
 
 ## Alerts
 

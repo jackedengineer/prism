@@ -11,6 +11,7 @@ import { SignIn } from "./components/sign-in";
 import { boot } from "./data/boot";
 import { API_URL } from "./data/config";
 import { BufferedReporter, startSentry } from "./data/error-reporting";
+import { eraseLeftovers } from "./data/leftovers";
 import { type Account, SessionManager } from "./data/session";
 import { router } from "./router";
 import "./styles/fonts.css";
@@ -27,13 +28,15 @@ window.addEventListener("error", early);
 window.addEventListener("unhandledrejection", early);
 
 const sessions = new SessionManager();
-// Signed out here or in another tab, or the server ended the session: start again at sign-in.
+// Signed out here or in another tab, signed in as someone else, or the server ended the
+// session: start again.
 sessions.onSignedOut((why) =>
   location.replace(why === "account_deleted" ? `${PAGES.deleteAccount}?done` : "/"),
 );
-window.addEventListener("storage", (e) => {
-  if (e.key === "prism.account" && e.newValue === null) location.replace("/");
+window.addEventListener("storage", () => {
+  if (sessions.changedElsewhere()) location.replace("/");
 });
+await eraseLeftovers(sessions);
 // The phone app's sign-in page. It always asks for a fresh sign-in, even when this browser is
 // signed in, so a link from someone else can't quietly hand them the account; the server
 // also refuses a web session older than five minutes.
@@ -85,14 +88,14 @@ const services = {
   /** Removes this account's data from the browser, then ends the session. */
   signOut: async () => {
     try {
-      await app.db.wipe();
+      await sessions.erase(() => app.db.wipe());
     } catch (err) {
       app.log.warn("auth.wipe_failed", { err });
     }
     await sessions.signOut().catch(() => location.replace("/"));
   },
   deleteAccount: async () => {
-    await accountApi.deleteAccount();
+    await accountApi.deleteAccount(app.session.userId);
     await sessions.accountDeleted();
   },
 };
