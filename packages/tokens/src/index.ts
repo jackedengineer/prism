@@ -1,12 +1,13 @@
 /**
  * Design tokens shared by the web and phone apps (architecture D7).
  *
- * The source is `strands.json`, a copy of the designer's `prism-design/tokens.json` (a test
- * keeps the two equal). Everything here is derived from it; components read only these names.
+ * The source is `tray.json` (ADR 0005). A test keeps its colours equal to the prototype in
+ * `prism-design/directions/tray.css`. Everything here is derived from it; components read only
+ * these names.
  */
-import strands from "./strands.json" with { type: "json" };
+import source from "./tray.json" with { type: "json" };
 
-export { strands };
+export { source };
 
 export type Theme = "light" | "dark";
 
@@ -16,6 +17,10 @@ export const colorRoles = [
   "surface",
   "surfaceStrong",
   "raised",
+  /** Behind a selected answer. */
+  "wash",
+  /** Behind code. */
+  "codeFill",
   "line",
   "lineStrong",
   "text",
@@ -38,14 +43,21 @@ export const colorRoles = [
   "done",
   "focus",
   "scrim",
+  /** The tray is the opposite of the page: dark on a light page, light on a dark one. */
+  "tray",
+  "onTray",
+  "traySoft",
+  "trayRaised",
+  "trayRaisedStrong",
+  "trayGrab",
 ] as const;
 
 export type ColorRole = (typeof colorRoles)[number];
 export type Palette = Record<ColorRole, string>;
 
 export const palettes: Record<Theme, Palette> = {
-  light: strands.theme.light.color,
-  dark: strands.theme.dark.color,
+  light: source.theme.light.color,
+  dark: source.theme.dark.color,
 };
 
 export interface Shadow {
@@ -58,21 +70,25 @@ export interface Shadow {
 
 /** The one shadow: things that truly float (menus, popovers, the Latest button). */
 export const shadows: Record<Theme, { raised: readonly Shadow[] }> = {
-  light: strands.theme.light.shadow,
-  dark: strands.theme.dark.shadow,
+  light: source.theme.light.shadow,
+  dark: source.theme.dark.shadow,
 };
 
 export const fonts = {
-  text: [...strands.font.text.families, "system-ui", "sans-serif"],
-  code: [...strands.font.code.families, "ui-monospace", "monospace"],
+  text: [...source.font.text.families, "system-ui", "sans-serif"],
+  /** The greeting only. */
+  display: [...source.font.display.families, "system-ui", "sans-serif"],
+  code: [...source.font.code.families, "ui-monospace", "monospace"],
 } as const;
 
-export const weight: Record<keyof typeof strands.weight, number> = strands.weight;
+export type FontFamily = keyof typeof fonts;
 
-export type TypeRole = keyof typeof strands.type;
+export const weight: Record<keyof typeof source.weight, number> = source.weight;
+
+export type TypeRole = keyof typeof source.type;
 
 export interface TypeStyle {
-  family: "text" | "code";
+  family: FontFamily;
   /** px at default browser text size. */
   size: number;
   lineHeight: number;
@@ -85,44 +101,64 @@ export interface TypeStyle {
 function typeStyle(role: string, t: Record<string, unknown>): TypeStyle {
   const { family, scales, size, lineHeight, weight: w, use } = t;
   if (
-    (family !== "text" && family !== "code") ||
+    (family !== "text" && family !== "display" && family !== "code") ||
     (scales !== "full" && scales !== "half") ||
     typeof size !== "number" ||
     typeof lineHeight !== "number" ||
     typeof w !== "number" ||
     typeof use !== "string"
   ) {
-    throw new Error(`strands.json: type.${role} is malformed`);
+    throw new Error(`tray.json: type.${role} is malformed`);
   }
   return { family, scales, size, lineHeight, weight: w, use };
 }
 
 export const type = Object.fromEntries(
-  Object.entries(strands.type).map(([role, t]) => [role, typeStyle(role, t)]),
+  Object.entries(source.type).map(([role, t]) => [role, typeStyle(role, t)]),
 ) as Record<TypeRole, TypeStyle>;
 
 /** Spacing in px. It stays put when text grows, so large text gets the room. */
-export const space: Record<keyof typeof strands.space, number> = strands.space;
+export const space: Record<keyof typeof source.space, number> = source.space;
 
 export const radius: {
   mark: number;
   control: number;
   field: number;
+  bubble: number;
+  chip: number;
+  pill: number;
+  tray: number;
   sheet: number;
   round: string;
-} = strands.radius;
+} = source.radius;
 
-export const size = strands.size;
-export const strand = strands.strand;
-export const breakpoint = strands.breakpoint;
+export const size = source.size;
+export const strand = source.strand;
+export const breakpoint = source.breakpoint;
+
+/** A spring by how long it feels and how much it overshoots (0 = none). */
+export interface Spring {
+  /** Seconds. */
+  duration: number;
+  bounce: number;
+  /** The same spring for Reanimated's withSpring. */
+  reanimated: { mass: number; stiffness: number; damping: number };
+  use: string;
+}
 
 export const motion: {
-  duration: Record<keyof typeof strands.motion.duration, number>;
-  easing: Record<keyof typeof strands.motion.easing, readonly number[]>;
-  spring: typeof strands.motion.spring;
-  gesture: typeof strands.motion.gesture;
+  duration: Record<keyof typeof source.motion.duration, number>;
+  easing: Record<keyof typeof source.motion.easing, readonly number[]>;
+  spring: Record<keyof typeof source.motion.spring, Spring>;
+  gesture: typeof source.motion.gesture;
+  /** The page behind the open threads sheet. */
+  sheet: typeof source.motion.sheet;
+  press: typeof source.motion.press;
   reducedMotion: string;
-} = strands.motion;
+} = source.motion;
+
+/** Sizes of the tray itself. */
+export const tray = source.size.tray;
 
 /** Minimum touch target on iPhone, in CSS px (brief §13). */
 export const touchTarget = size.tap.ios;
@@ -150,6 +186,7 @@ const bezier = (b: readonly number[]) => `cubic-bezier(${b.join(", ")})`;
 function layoutVars(): [string, string][] {
   const v: [string, string][] = [
     ["font-text", familyList(fonts.text)],
+    ["font-display", familyList(fonts.display)],
     ["font-code", familyList(fonts.code)],
   ];
   for (const [k, w] of Object.entries(weight)) v.push([`weight-${k}`, String(w)]);
@@ -183,8 +220,15 @@ function layoutVars(): [string, string][] {
     ["strand-pitch", px(strand.pitch)],
     ["strand-bend", px(strand.bend)],
     ["strand-inset", half(strand.inset)],
+    ["tray-edge", px(tray.edge)],
+    ["tray-row", px(tray.row)],
+    ["tray-pill", px(tray.pill)],
+    ["tray-peek", px(tray.peek)],
+    ["tray-max-width", px(tray.maxWidth)],
+    ["press-scale", String(motion.press.scale)],
     ["ease-out", bezier(motion.easing.out)],
     ["ease-in-out", bezier(motion.easing.inOut)],
+    ["ease-grow", bezier(motion.easing.grow)],
   );
   for (const [k, ms] of Object.entries(motion.duration)) v.push([`time-${k}`, `${ms}ms`]);
   return v;
@@ -228,7 +272,7 @@ export function toCss(): string {
     "  --font-mono: var(--font-code);",
   ].join("\n");
   return [
-    "/* Generated from @prism/tokens (strands.json) by the web app's Vite plugin. Do not edit. */",
+    "/* Generated from @prism/tokens (tray.json) by the web app's Vite plugin. Do not edit. */",
     `:root {\n${block(layoutVars(), "  ")}\n}`,
     `@media (min-width: ${WIDE}) and (pointer: fine) {\n  :root {\n${block(pointerVars(), "    ")}\n  }\n}`,
     `:root {\n  color-scheme: light;\n${block(colorVars("light"), "  ")}\n}`,

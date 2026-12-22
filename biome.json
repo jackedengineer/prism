@@ -11,7 +11,7 @@
       "!prism-design",
       "!**/test-results",
       "!**/playwright-report",
-      "!packages/tokens/src/strands.json",
+      "!packages/tokens/src/tray.json",
       "!apps/mobile/assets",
       "!apps/mobile/.expo",
       "!apps/mobile/dist"

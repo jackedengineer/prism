@@ -1,28 +1,31 @@
-# Step 5: ready to launch
+# Step 6: Tray
 
-Goal: a production Prism the owner can install on their own Android phone, that meets Google Play's rules, so the closed test (12 people, 14 days) can start.
+Goal: replace the app's first design with **Tray**, on the web and on the phone, without changing what the app does or how it syncs.
 
-Decided by the owner on 22 December 2026: the name is Prism. Production uses the same Neon project as staging. Apple sign-in waits for a paid Apple account. Android is tested on a real phone, iPhone in Expo Go. The support contact is the owner's Gmail address.
+Decided by the owner on 22 December 2026: of the three prototypes in `prism-design/directions/`, build Tray only. Folio's reading page and Spectrum's compare are not part of this step.
+
+## What Tray is
+
+The page above is only for reading. One tray at the thumb does everything else and changes shape instead of sending you to another screen: composer, thinking pill, answer actions, models, threads. `prism-design/directions/tray.js` and `tray.css` are the reference for layout, wording and motion; `docs/adr/0005-tray.md` has the reasons.
 
 ## Decisions
 
-1. **One Neon project, two databases.** Production's tables live in their own database, `prism_production`, inside the owner's existing Neon project, reached with the same login. Sharing the very same tables would let a staging deploy change production, and deleting an account on one side would strand its threads on the other.
-2. **Deleting is a request that can't be lost.** Postgres records it and signs every device out in one transaction; the workspace and its answers are then erased. If that part fails, an hourly job finishes it. The empty record (random ids, no email) is removed 31 days later, after backups have expired.
-3. **A deleted workspace refuses everyone**, including devices whose 15-minute token is still valid, and never recreates itself.
-4. **Reports are read by the server from the thread**, not taken from the app, so nobody can report words an answer never said. Each one raises its own Sentry issue (ids only), which emails the owner.
-5. **Our own safety check waits.** Every model today is Claude, which declines restricted requests itself, and declined answers keep no text. We add plain rules to the instructions, reports, and blocking. A separate check on every question returns when a second AI company does (ADR 0004).
-6. **Sign-in codes on Android go to one named app.** The page opens an `intent:` address with our package name, so another app that claims `prism://` never sees the code. This needs no certificate files, unlike verified links. iPhone's sign-in sheet already returns only to the app that opened it.
-7. **Public pages are plain HTML**, readable without JavaScript, on the same host as the app.
+1. **Tokens first.** `packages/tokens/src/tray.json` becomes the one source of colour, type, corners and motion for both apps. A test keeps it equal to the prototype's values.
+2. **One state machine for both apps.** Which shape the tray has, and what each event does to it, lives in `packages/client` as a pure reducer with tests. Each app only draws it.
+3. **The tray has four shapes and one sheet**: composer, status pill, answer actions, models, and the threads sheet. Reporting an answer and allowing an AI company stay as they are (a dialog on the web, a sheet on the phone), because the stores' rules depend on their wording and steps.
+4. **Wide screens keep the sidebar.** The tray sits at the foot of the reading column and morphs the same way. The threads sheet is for narrow screens and for a hidden sidebar.
+5. **Keyboard actions never animate**, and every animation can be interrupted. Reduced motion keeps fades and drops movement.
+6. **Nothing server-side changes.** No change to sync, runs, storage or the protocol.
 
 ## Order
 
-Server (deletion, reports, blocking) → shared client → web (settings, public pages, report) → phone → icon and app settings → production deploy → documents for the Play Console → review → ship.
+Tokens and fonts → shared tray logic → web and phone in parallel (each in its own worktree) → review, interruption and worst-case checks → staging → production → phone update.
 
 ## Risks
 
 | Risk | What we do |
 |---|---|
-| Something of a deleted account survives | A test lists every table and object and checks each one |
-| Privacy page says something the code doesn't do | Tests tie its facts to the code; each data type is listed with where it is stored |
-| Production deploy breaks staging | Same workflow file for both, with the environment as its only difference |
-| Strangers run up the AI bill | Daily limit per person already there; the owner sets a monthly limit in the Claude Console |
+| A redesign quietly drops a feature (drafts, Stop, retry, report, offline notices, shortcuts) | The existing browser and phone tests stay; they change only where the screen itself changed |
+| The tray fights the on-screen keyboard | Web: the tray follows the visual viewport. Phone: it follows the keyboard's own animation. Both need a check on a real phone |
+| The phone version can't be seen from here | Built from the same tokens and state machine as the web version, which can; the owner tries it in Expo Go |
+| The first-load budget (250 KB) | No animation library on the web; springs are ~1 KB of our own code. The budget script runs in CI |

@@ -51,7 +51,7 @@ const styles = StyleSheet.create({
     paddingVertical: space.small,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  term: { minWidth: 92, fontFamily: "Commissioner_600SemiBold" },
+  term: { minWidth: 92, fontFamily: "Figtree_600SemiBold" },
   detail: { flex: 1, minWidth: 180 },
   links: { flexDirection: "row", flexWrap: "wrap", columnGap: space.base },
   link: { textDecorationLine: "underline", paddingVertical: space.medium },

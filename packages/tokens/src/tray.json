@@ -1,0 +1,428 @@
+{
+  "$note": "Tray's tokens: the one source of colour, type, corners, sizes and motion for the web and phone apps. Sizes are points on iPhone, dp on Android and px at default size on the web. Text with scales 'full' follows the text size setting exactly; 'half' grows half as fast. A test keeps the colours equal to the prototype in prism-design/directions/tray.css.",
+  "font": {
+    "text": {
+      "families": [
+        "Figtree",
+        "IBM Plex Sans Arabic"
+      ],
+      "licence": "SIL Open Font License 1.1"
+    },
+    "display": {
+      "families": [
+        "Bricolage Grotesque",
+        "Figtree"
+      ],
+      "licence": "SIL Open Font License 1.1"
+    },
+    "code": {
+      "families": [
+        "Geist Mono"
+      ],
+      "licence": "SIL Open Font License 1.1"
+    }
+  },
+  "weight": {
+    "regular": 400,
+    "medium": 500,
+    "strong": 600,
+    "heavy": 700
+  },
+  "type": {
+    "display": {
+      "family": "display",
+      "size": 34,
+      "lineHeight": 36,
+      "weight": 600,
+      "scales": "half",
+      "use": "The greeting on Home"
+    },
+    "title": {
+      "family": "text",
+      "size": 22,
+      "lineHeight": 28,
+      "weight": 600,
+      "scales": "half",
+      "use": "The threads sheet's title, page titles"
+    },
+    "position": {
+      "family": "text",
+      "size": 26,
+      "lineHeight": 30,
+      "weight": 700,
+      "scales": "half",
+      "use": "The large word for a position in Differences (not used by Tray yet)"
+    },
+    "lead": {
+      "family": "text",
+      "size": 20,
+      "lineHeight": 26,
+      "weight": 600,
+      "scales": "half",
+      "use": "Headings of dialogs and sheets"
+    },
+    "heading": {
+      "family": "text",
+      "size": 18,
+      "lineHeight": 24,
+      "weight": 600,
+      "scales": "half",
+      "use": "Headings inside answers"
+    },
+    "body": {
+      "family": "text",
+      "size": 17,
+      "lineHeight": 26,
+      "weight": 400,
+      "scales": "full",
+      "use": "Reading text and the composer"
+    },
+    "ui": {
+      "family": "text",
+      "size": 15,
+      "lineHeight": 20,
+      "weight": 500,
+      "scales": "full",
+      "use": "Buttons, rows, the tray's labels"
+    },
+    "row": {
+      "family": "text",
+      "size": 16,
+      "lineHeight": 22,
+      "weight": 600,
+      "scales": "full",
+      "use": "A row's first line: thread titles, model names"
+    },
+    "meta": {
+      "family": "text",
+      "size": 13,
+      "lineHeight": 18,
+      "weight": 500,
+      "scales": "full",
+      "use": "Receipts, second lines, section labels"
+    },
+    "small": {
+      "family": "text",
+      "size": 13,
+      "lineHeight": 18,
+      "weight": 400,
+      "scales": "full",
+      "use": "Notes under controls"
+    },
+    "code": {
+      "family": "code",
+      "size": 14,
+      "lineHeight": 21,
+      "weight": 400,
+      "scales": "full",
+      "use": "Code and tables of code"
+    }
+  },
+  "space": {
+    "hair": 2,
+    "tight": 4,
+    "small": 8,
+    "medium": 12,
+    "base": 16,
+    "page": 20,
+    "block": 24,
+    "section": 32,
+    "turn": 40
+  },
+  "radius": {
+    "mark": 6,
+    "control": 12,
+    "field": 16,
+    "bubble": 20,
+    "chip": 22,
+    "pill": 24,
+    "tray": 28,
+    "sheet": 30,
+    "round": "50%"
+  },
+  "size": {
+    "tap": {
+      "ios": 44,
+      "android": 48,
+      "pointer": 36
+    },
+    "controlHeight": {
+      "touch": 48,
+      "pointer": 40
+    },
+    "sendWidth": 44,
+    "sendHeight": {
+      "touch": 36,
+      "pointer": 32
+    },
+    "headerHeight": 52,
+    "icon": {
+      "touch": 22,
+      "pointer": 20
+    },
+    "iconSmall": 18,
+    "uiTextPointer": {
+      "size": 14,
+      "lineHeight": 20
+    },
+    "measure": 648,
+    "sidebarWidth": 268,
+    "panelWidth": 380,
+    "panelWidthWide": 544,
+    "pickerWidth": 416,
+    "dialogWidth": 640,
+    "compareColumnMin": 360,
+    "border": 1,
+    "borderStrong": 1.5,
+    "tray": {
+      "edge": 10,
+      "row": 56,
+      "pill": 48,
+      "peek": 56,
+      "maxWidth": 720,
+      "use": "edge: gap from the sides and the foot. row: the resting composer. pill: the status pill. peek: page left showing above the threads sheet. maxWidth: on wide screens"
+    }
+  },
+  "android": {
+    "headerHeight": 64,
+    "radiusSheet": 28,
+    "radiusMenu": 5,
+    "menuWidth": 224,
+    "switch": {
+      "width": 52,
+      "height": 32,
+      "dot": 16,
+      "dotOn": 24
+    },
+    "controlMark": 20
+  },
+  "strand": {
+    "width": 3,
+    "pitch": 7,
+    "bend": 9,
+    "inset": 44
+  },
+  "breakpoint": {
+    "phoneLayoutBelow": 760,
+    "panelCoversBelow": 1100,
+    "outputCoversBelow": 1280
+  },
+  "motion": {
+    "duration": {
+      "press": 140,
+      "exit": 120,
+      "appear": 200,
+      "panel": 240,
+      "word": 240,
+      "strand": 420
+    },
+    "easing": {
+      "out": [
+        0.23,
+        1,
+        0.32,
+        1
+      ],
+      "inOut": [
+        0.77,
+        0,
+        0.175,
+        1
+      ],
+      "grow": [
+        0.2,
+        0.8,
+        0.2,
+        1
+      ]
+    },
+    "spring": {
+      "tray": {
+        "duration": 0.5,
+        "bounce": 0.18,
+        "reanimated": {
+          "mass": 1,
+          "stiffness": 157.9,
+          "damping": 20.6
+        },
+        "use": "The tray changing shape"
+      },
+      "trayResize": {
+        "duration": 0.24,
+        "bounce": 0,
+        "reanimated": {
+          "mass": 1,
+          "stiffness": 685.4,
+          "damping": 52.4
+        },
+        "use": "The tray following its content: a longer message, a wider label"
+      },
+      "send": {
+        "duration": 0.38,
+        "bounce": 0.15,
+        "reanimated": {
+          "mass": 1,
+          "stiffness": 273.4,
+          "damping": 28.1
+        },
+        "use": "Your message travelling from the tray to its place"
+      },
+      "sheetOpen": {
+        "duration": 0.5,
+        "bounce": 0.18,
+        "reanimated": {
+          "mass": 1,
+          "stiffness": 157.9,
+          "damping": 20.6
+        },
+        "use": "The threads sheet opening, from the finger's speed"
+      },
+      "sheetClose": {
+        "duration": 0.5,
+        "bounce": 0.1,
+        "reanimated": {
+          "mass": 1,
+          "stiffness": 157.9,
+          "damping": 22.6
+        },
+        "use": "The threads sheet closing, from the finger's speed"
+      },
+      "scrollTo": {
+        "duration": 0.4,
+        "bounce": 0,
+        "reanimated": {
+          "mass": 1,
+          "stiffness": 246.7,
+          "damping": 31.4
+        },
+        "use": "The Latest button"
+      }
+    },
+    "gesture": {
+      "startDistance": 8,
+      "longPress": 480,
+      "flickVelocity": 0.4,
+      "settleFraction": 0.25,
+      "rubberBand": 0.55,
+      "use": "flickVelocity (px per ms) or settleFraction of the way decides whether a released sheet opens or closes"
+    },
+    "sheet": {
+      "pageScale": 0.95,
+      "pageRadius": 24,
+      "pageShift": 12,
+      "use": "The page behind the open threads sheet"
+    },
+    "press": {
+      "scale": 0.97
+    },
+    "reducedMotion": "Shapes snap and movement is dropped; fades of 'appear' length stay."
+  },
+  "theme": {
+    "light": {
+      "color": {
+        "page": "#f2f3f5",
+        "surface": "#e4e6eb",
+        "surfaceStrong": "#d5d9e0",
+        "raised": "#ffffff",
+        "wash": "#fafafb",
+        "codeFill": "#e7e9ed",
+        "line": "#dfe2e7",
+        "lineStrong": "#7a808b",
+        "text": "#0d0f12",
+        "textSoft": "#33373e",
+        "textMuted": "#5b616b",
+        "accent": "#ffd23f",
+        "accentPressed": "#f2c21f",
+        "onAccent": "#0d0f12",
+        "mark": "#ffe99a",
+        "strand": "#2b5ca8",
+        "strandQuiet": "#a7b8d3",
+        "strandTint": "#e3eaf6",
+        "danger": "#b3261e",
+        "dangerTint": "#fbe9e7",
+        "caution": "#824700",
+        "cautionTint": "#f8eddc",
+        "done": "#1b6539",
+        "focus": "#0d0f12",
+        "scrim": "rgba(13, 15, 18, 0.4)",
+        "tray": "#0d0f12",
+        "onTray": "#ffffff",
+        "traySoft": "#a5abb5",
+        "trayRaised": "#1c1f24",
+        "trayRaisedStrong": "#272b32",
+        "trayGrab": "#3b4049"
+      },
+      "shadow": {
+        "raised": [
+          {
+            "x": 0,
+            "y": 1,
+            "blur": 2,
+            "spread": 0,
+            "color": "rgba(13, 15, 18, 0.08)"
+          },
+          {
+            "x": 0,
+            "y": 8,
+            "blur": 28,
+            "spread": 0,
+            "color": "rgba(13, 15, 18, 0.12)"
+          }
+        ]
+      }
+    },
+    "dark": {
+      "color": {
+        "page": "#0b0c0e",
+        "surface": "#1e2127",
+        "surfaceStrong": "#2a2e36",
+        "raised": "#17191d",
+        "wash": "#121417",
+        "codeFill": "#1b1d22",
+        "line": "#24272d",
+        "lineStrong": "#7e8591",
+        "text": "#f2f3f5",
+        "textSoft": "#cdd1d8",
+        "textMuted": "#a0a6b1",
+        "accent": "#ffd23f",
+        "accentPressed": "#e6bb2e",
+        "onAccent": "#0d0f12",
+        "mark": "#5f4b0c",
+        "strand": "#96baf2",
+        "strandQuiet": "#4c5f7d",
+        "strandTint": "#1b2636",
+        "danger": "#ff9f95",
+        "dangerTint": "#3b211e",
+        "caution": "#f1b673",
+        "cautionTint": "#38290f",
+        "done": "#88d0a1",
+        "focus": "#f2f3f5",
+        "scrim": "rgba(0, 0, 0, 0.4)",
+        "tray": "#f2f3f5",
+        "onTray": "#0d0f12",
+        "traySoft": "#565c66",
+        "trayRaised": "#e1e4e9",
+        "trayRaisedStrong": "#d5d9e0",
+        "trayGrab": "#c0c5cd"
+      },
+      "shadow": {
+        "raised": [
+          {
+            "x": 0,
+            "y": 0,
+            "blur": 0,
+            "spread": 1,
+            "color": "rgba(242, 243, 245, 0.08)"
+          },
+          {
+            "x": 0,
+            "y": 8,
+            "blur": 28,
+            "spread": 0,
+            "color": "rgba(0, 0, 0, 0.5)"
+          }
+        ]
+      }
+    }
+  }
+}

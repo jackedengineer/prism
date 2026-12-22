@@ -186,7 +186,7 @@ const styles = StyleSheet.create({
     gap: space.medium,
     borderRadius: 10,
   },
-  unread: { fontFamily: "Commissioner_700Bold" },
+  unread: { fontFamily: "Figtree_700Bold" },
   empty: { flex: 1, paddingHorizontal: space.page, justifyContent: "center", gap: space.medium },
   example: { borderWidth: StyleSheet.hairlineWidth * 2, borderRadius: 14, padding: space.medium },
   dock: {

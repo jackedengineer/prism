@@ -1,53 +1,48 @@
-# Step 5 todo
+# Step 6 todo
 
-## Task 1: Delete an account (server)
-- [x] `DELETE /v1/account` signs every device out and erases the workspace, its answers, reports and sign-in details
-- [x] A late device with a valid token is refused, and nothing is recreated
-- [x] The hourly job finishes deletions that failed, and removes empty records after 31 days
+## Task 1: Tokens and fonts
+- [x] `tray.json` is the token source: colours for both themes, type, corners, sizes, springs
+- [x] Contrast tests pass, and a test keeps the tokens equal to the prototype's values
+- [x] Web and phone load Figtree, Bricolage Grotesque and Geist Mono; the old faces are gone
 
-## Task 2: Report an answer, block an account (server)
-- [x] `POST /v1/reports` stores the question and answer as the server has them, once
-- [x] A blocked account can read but not ask
+## Task 2: Shared tray logic
+- [ ] A pure reducer in `packages/client` says which shape the tray has after each event
+- [ ] The status pill's words ("Opus is thinking", "Writing · 35 words") come from one function
 
-### Checkpoint A: server done, deletion checked in every place data is stored
+### Checkpoint A: both apps build and pass their tests on the new tokens
 
 ## Task 3: Web
-- [x] Settings: account, AI companies, policies, contact, sign out, delete account
-- [x] Privacy, terms, support and delete-account pages, readable signed out and without JavaScript
-- [x] Report on every finished answer
-- [x] Sign-in links to the terms and privacy policy
+- [ ] Home: greeting, suggestions, the tray
+- [ ] Thread: your message as a bubble, the answer as plain text, a receipt line
+- [ ] Tray shapes: composer, status pill with Stop, answer actions, models
+- [ ] Threads sheet on narrow screens: drag, flick, tap; settings and sync state inside it
+- [ ] Wide screens: sidebar kept, tray at the foot of the column
+- [ ] Every earlier browser test still passes, changed only where the screen changed
 
 ## Task 4: Phone
-- [x] Settings, delete account and Report, as on the web
-- [x] Sign-in codes on Android go only to our app
-- [x] App icon, splash screen, and only the permissions we need
+- [ ] The same screens and tray, drawn with Reanimated and Gesture Handler
+- [ ] Android's back button closes the sheet, then the open shape
+- [ ] The tray rides the keyboard
 
-### Checkpoint B: web and phone tested end to end
+### Checkpoint B: web checked in a browser at phone and desktop sizes, light and dark, reduced motion, every animation interrupted
 
-## Task 5: Production
-- [x] One deploy workflow for staging and production; production in its own database
-- [x] Production app builds: an APK for the owner's phone, a bundle for Google Play
-- [x] Privacy and deletion pages checked by the smoke test
-
-## Task 6: Google Play
-- [x] Data safety, content rating and other declarations written down, matching the code
-- [x] Listing text, icon and banner
-- [ ] Phone screenshots, taken on the phone
-
-### Checkpoint C: production runs, and the owner's phone has the app
+## Task 5: Ship
+- [ ] Staging deploy passes; first-load budget holds
+- [ ] Production deploy
+- [ ] Phone update published; a new Android build only if native code changed
 
 ## With the owner
+- [ ] Tray tried on a real phone: web, Android, iPhone (Expo Go)
 - [ ] Real answers checked on web, Android and iPhone (Expo Go)
-- [x] Production address added to the Google sign-in client
 - [ ] Monthly spend limit in the Claude Console
 - [ ] Play Console: app created, testers added (12 or more, for 14 days in a row)
 - [ ] A Google account for Google's reviewers
+- [ ] Phone screenshots for Google Play, taken on the phone (after Tray)
 
 ## Carried over
 - [ ] Our own safety check on questions and answers, before a second AI company is added (architecture §12)
 - [ ] Verified links on iPhone, with the paid Apple account
 - [ ] Smoke test a signed-in socket on staging (needs a test account)
-- [x] Report sign-in page failures: a missing Google button is reported from the sign-in pages (22 December: found by the owner, not by an alert)
 - [ ] Sentry alert rule for `web.sign_in.google_missing` (runbook, Alerts: "Nobody can sign in"), with the owner
 - [ ] After a restore, send devices' changes newer than the restore point back to the server (review finding 7)
 - [ ] Notifications, search, background sending

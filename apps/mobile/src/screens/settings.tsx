@@ -256,7 +256,7 @@ const styles = StyleSheet.create({
   column: { padding: space.page, paddingBottom: space.turn, gap: space.section },
   section: { gap: space.small },
   start: { alignSelf: "flex-start" },
-  strong: { fontFamily: "Commissioner_600SemiBold" },
+  strong: { fontFamily: "Figtree_600SemiBold" },
   link: { minHeight: size.tap.android, justifyContent: "center", alignSelf: "flex-start" },
   underlined: { textDecorationLine: "underline" },
   company: { gap: space.small, paddingTop: space.medium, borderTopWidth: StyleSheet.hairlineWidth },

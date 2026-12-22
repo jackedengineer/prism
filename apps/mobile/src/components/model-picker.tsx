@@ -158,8 +158,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.tight,
     borderRadius: space.hair,
   },
-  strong: { fontFamily: "Commissioner_600SemiBold" },
-  chosen: { fontFamily: "Commissioner_700Bold" },
+  strong: { fontFamily: "Figtree_600SemiBold" },
+  chosen: { fontFamily: "Figtree_700Bold" },
   foot: {
     gap: space.small,
     paddingTop: space.medium,

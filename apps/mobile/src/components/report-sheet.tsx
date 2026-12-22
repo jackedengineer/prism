@@ -176,7 +176,7 @@ const styles = StyleSheet.create({
   chosen: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.small },
   change: { minHeight: size.tap.android, justifyContent: "center" },
   underlined: { textDecorationLine: "underline" },
-  strong: { fontFamily: "Commissioner_600SemiBold" },
+  strong: { fontFamily: "Figtree_600SemiBold" },
   evidence: { maxHeight: 220, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.control },
   evidenceBody: { padding: space.medium, gap: space.tight },
 });

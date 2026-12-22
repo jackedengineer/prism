@@ -25,7 +25,7 @@
 .d-tray[data-theme="dark"] {
   --t-page: #0B0C0E; --t-ink: #F2F3F5; --t-soft: #A0A6B1; --t-line: #24272D; --t-bubble: #1E2127;
   --t-card: #17191D; --t-code: #1B1D22; --t-wash: #121417;
-  --t-tray: #F2F3F5; --t-tray-ink: #0D0F12; --t-tray-soft: #5B616B; --t-raised: #E1E4E9; --t-raised-2: #D5D9E0; --t-grab: #C0C5CD;
+  --t-tray: #F2F3F5; --t-tray-ink: #0D0F12; --t-tray-soft: #565C66; --t-raised: #E1E4E9; --t-raised-2: #D5D9E0; --t-grab: #C0C5CD;
   color-scheme: dark;
 }
 

@@ -1,27 +1,34 @@
-/* Generated from @prism/tokens (strands.json) by the web app's Vite plugin. Do not edit. */
+/* Generated from @prism/tokens (tray.json) by the web app's Vite plugin. Do not edit. */
 
 :root {
-  --font-text: "Commissioner", "IBM Plex Sans Arabic", system-ui, sans-serif;
-  --font-code: "Spline Sans Mono", ui-monospace, monospace;
+  --font-text: "Figtree", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque", "Figtree", system-ui, sans-serif;
+  --font-code: "Geist Mono", ui-monospace, monospace;
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-strong: 600;
   --weight-heavy: 700;
+  --type-display-size: calc(1.0625rem + 17px);
+  --type-display-line: calc(1.125rem + 18px);
+  --type-title-size: calc(0.6875rem + 11px);
+  --type-title-line: calc(0.875rem + 14px);
   --type-position-size: calc(0.8125rem + 13px);
   --type-position-line: calc(0.9375rem + 15px);
-  --type-lead-size: calc(0.71875rem + 11.5px);
-  --type-lead-line: calc(0.90625rem + 14.5px);
-  --type-heading-size: calc(0.59375rem + 9.5px);
-  --type-heading-line: calc(0.78125rem + 12.5px);
+  --type-lead-size: calc(0.625rem + 10px);
+  --type-lead-line: calc(0.8125rem + 13px);
+  --type-heading-size: calc(0.5625rem + 9px);
+  --type-heading-line: calc(0.75rem + 12px);
   --type-body-size: 1.0625rem;
-  --type-body-line: 1.5625rem;
-  --type-ui-size: 1rem;
-  --type-ui-line: 1.375rem;
-  --type-meta-size: 0.875rem;
-  --type-meta-line: 1.25rem;
+  --type-body-line: 1.625rem;
+  --type-ui-size: 0.9375rem;
+  --type-ui-line: 1.25rem;
+  --type-row-size: 1rem;
+  --type-row-line: 1.375rem;
+  --type-meta-size: 0.8125rem;
+  --type-meta-line: 1.125rem;
   --type-small-size: 0.8125rem;
-  --type-small-line: 1.0625rem;
-  --type-code-size: 0.84375rem;
+  --type-small-line: 1.125rem;
+  --type-code-size: 0.875rem;
   --type-code-line: 1.3125rem;
   --space-hair: 2px;
   --space-tight: 4px;
@@ -32,10 +39,14 @@
   --space-block: 24px;
   --space-section: 32px;
   --space-turn: 40px;
-  --radius-mark: 5px;
-  --radius-control: 10px;
-  --radius-field: 14px;
-  --radius-sheet: 18px;
+  --radius-mark: 6px;
+  --radius-control: 12px;
+  --radius-field: 16px;
+  --radius-bubble: 20px;
+  --radius-chip: 22px;
+  --radius-pill: 24px;
+  --radius-tray: 28px;
+  --radius-sheet: 30px;
   --radius-round: 50%;
   --tap: 44px;
   --control-height: 48px;
@@ -57,12 +68,20 @@
   --strand-pitch: 7px;
   --strand-bend: 9px;
   --strand-inset: calc(1.375rem + 22px);
+  --tray-edge: 10px;
+  --tray-row: 56px;
+  --tray-pill: 48px;
+  --tray-peek: 56px;
+  --tray-max-width: 720px;
+  --press-scale: 0.97;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
-  --time-press: 120ms;
-  --time-exit: 130ms;
-  --time-appear: 180ms;
+  --ease-grow: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --time-press: 140ms;
+  --time-exit: 120ms;
+  --time-appear: 200ms;
   --time-panel: 240ms;
+  --time-word: 240ms;
   --time-strand: 420ms;
 }
 
@@ -71,96 +90,120 @@
     --tap: 36px;
     --control-height: 40px;
     --send-height: 32px;
-    --type-ui-size: 0.9375rem;
-    --type-ui-line: 1.3125rem;
+    --type-ui-size: 0.875rem;
+    --type-ui-line: 1.25rem;
     --icon-size: calc(0.625rem + 10px);
   }
 }
 
 :root {
   color-scheme: light;
-  --page: #fdfdfb;
-  --surface: #f2f2ee;
-  --surface-strong: #e5e5df;
+  --page: #f2f3f5;
+  --surface: #e4e6eb;
+  --surface-strong: #d5d9e0;
   --raised: #ffffff;
-  --line: #dcdcd5;
-  --line-strong: #85857c;
-  --text: #1b1b18;
-  --text-soft: #43433d;
-  --text-muted: #5d5d56;
-  --accent: #ffc629;
-  --accent-pressed: #f0b400;
-  --on-accent: #1b1b18;
-  --mark: #ffe694;
+  --wash: #fafafb;
+  --code-fill: #e7e9ed;
+  --line: #dfe2e7;
+  --line-strong: #7a808b;
+  --text: #0d0f12;
+  --text-soft: #33373e;
+  --text-muted: #5b616b;
+  --accent: #ffd23f;
+  --accent-pressed: #f2c21f;
+  --on-accent: #0d0f12;
+  --mark: #ffe99a;
   --strand: #2b5ca8;
   --strand-quiet: #a7b8d3;
-  --strand-tint: #e9eff8;
+  --strand-tint: #e3eaf6;
   --danger: #b3261e;
-  --danger-tint: #fbebe9;
-  --caution: #874a00;
-  --caution-tint: #faf0e2;
-  --done: #1e6b3f;
-  --focus: #1b1b18;
-  --scrim: rgba(27, 27, 24, 0.38);
-  --shadow-raised: 0px 1px 2px 0px rgba(27, 27, 24, 0.08), 0px 8px 28px 0px rgba(27, 27, 24, 0.16);
+  --danger-tint: #fbe9e7;
+  --caution: #824700;
+  --caution-tint: #f8eddc;
+  --done: #1b6539;
+  --focus: #0d0f12;
+  --scrim: rgba(13, 15, 18, 0.4);
+  --tray: #0d0f12;
+  --on-tray: #ffffff;
+  --tray-soft: #a5abb5;
+  --tray-raised: #1c1f24;
+  --tray-raised-strong: #272b32;
+  --tray-grab: #3b4049;
+  --shadow-raised: 0px 1px 2px 0px rgba(13, 15, 18, 0.08), 0px 8px 28px 0px rgba(13, 15, 18, 0.12);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --page: #171816;
-    --surface: #232420;
-    --surface-strong: #32332e;
-    --raised: #282925;
-    --line: #3a3b35;
-    --line-strong: #84857b;
-    --text: #f0efe9;
-    --text-soft: #d2d1ca;
-    --text-muted: #abaaa2;
-    --accent: #ffc629;
-    --accent-pressed: #e3ab0c;
-    --on-accent: #1b1b18;
+    --page: #0b0c0e;
+    --surface: #1e2127;
+    --surface-strong: #2a2e36;
+    --raised: #17191d;
+    --wash: #121417;
+    --code-fill: #1b1d22;
+    --line: #24272d;
+    --line-strong: #7e8591;
+    --text: #f2f3f5;
+    --text-soft: #cdd1d8;
+    --text-muted: #a0a6b1;
+    --accent: #ffd23f;
+    --accent-pressed: #e6bb2e;
+    --on-accent: #0d0f12;
     --mark: #5f4b0c;
     --strand: #96baf2;
     --strand-quiet: #4c5f7d;
-    --strand-tint: #202b3b;
+    --strand-tint: #1b2636;
     --danger: #ff9f95;
     --danger-tint: #3b211e;
     --caution: #f1b673;
     --caution-tint: #38290f;
     --done: #88d0a1;
-    --focus: #f0efe9;
-    --scrim: rgba(0, 0, 0, 0.56);
-    --shadow-raised: 0px 0px 0px 1px rgba(240, 239, 233, 0.08), 0px 8px 28px 0px rgba(0, 0, 0, 0.5);
+    --focus: #f2f3f5;
+    --scrim: rgba(0, 0, 0, 0.4);
+    --tray: #f2f3f5;
+    --on-tray: #0d0f12;
+    --tray-soft: #565c66;
+    --tray-raised: #e1e4e9;
+    --tray-raised-strong: #d5d9e0;
+    --tray-grab: #c0c5cd;
+    --shadow-raised: 0px 0px 0px 1px rgba(242, 243, 245, 0.08), 0px 8px 28px 0px rgba(0, 0, 0, 0.5);
   }
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --page: #171816;
-  --surface: #232420;
-  --surface-strong: #32332e;
-  --raised: #282925;
-  --line: #3a3b35;
-  --line-strong: #84857b;
-  --text: #f0efe9;
-  --text-soft: #d2d1ca;
-  --text-muted: #abaaa2;
-  --accent: #ffc629;
-  --accent-pressed: #e3ab0c;
-  --on-accent: #1b1b18;
+  --page: #0b0c0e;
+  --surface: #1e2127;
+  --surface-strong: #2a2e36;
+  --raised: #17191d;
+  --wash: #121417;
+  --code-fill: #1b1d22;
+  --line: #24272d;
+  --line-strong: #7e8591;
+  --text: #f2f3f5;
+  --text-soft: #cdd1d8;
+  --text-muted: #a0a6b1;
+  --accent: #ffd23f;
+  --accent-pressed: #e6bb2e;
+  --on-accent: #0d0f12;
   --mark: #5f4b0c;
   --strand: #96baf2;
   --strand-quiet: #4c5f7d;
-  --strand-tint: #202b3b;
+  --strand-tint: #1b2636;
   --danger: #ff9f95;
   --danger-tint: #3b211e;
   --caution: #f1b673;
   --caution-tint: #38290f;
   --done: #88d0a1;
-  --focus: #f0efe9;
-  --scrim: rgba(0, 0, 0, 0.56);
-  --shadow-raised: 0px 0px 0px 1px rgba(240, 239, 233, 0.08), 0px 8px 28px 0px rgba(0, 0, 0, 0.5);
+  --focus: #f2f3f5;
+  --scrim: rgba(0, 0, 0, 0.4);
+  --tray: #f2f3f5;
+  --on-tray: #0d0f12;
+  --tray-soft: #565c66;
+  --tray-raised: #e1e4e9;
+  --tray-raised-strong: #d5d9e0;
+  --tray-grab: #c0c5cd;
+  --shadow-raised: 0px 0px 0px 1px rgba(242, 243, 245, 0.08), 0px 8px 28px 0px rgba(0, 0, 0, 0.5);
 }
 
 @theme inline {
@@ -168,6 +211,8 @@
   --color-surface: var(--surface);
   --color-surface-strong: var(--surface-strong);
   --color-raised: var(--raised);
+  --color-wash: var(--wash);
+  --color-code-fill: var(--code-fill);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
   --color-text: var(--text);
@@ -187,6 +232,12 @@
   --color-done: var(--done);
   --color-focus: var(--focus);
   --color-scrim: var(--scrim);
+  --color-tray: var(--tray);
+  --color-on-tray: var(--on-tray);
+  --color-tray-soft: var(--tray-soft);
+  --color-tray-raised: var(--tray-raised);
+  --color-tray-raised-strong: var(--tray-raised-strong);
+  --color-tray-grab: var(--tray-grab);
   --font-sans: var(--font-text);
   --font-mono: var(--font-code);
 }
