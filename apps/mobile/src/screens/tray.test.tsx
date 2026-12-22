@@ -224,6 +224,10 @@ describe("for a screen reader", () => {
       await fireEvent.press(screen.getByRole("button", { name: "Threads" }));
       await settle();
       expect(focused()).toBe(3);
+      // A different page: it starts at the top of it.
+      await fireEvent.press(screen.getByRole("button", { name: "New thread" }));
+      await settle();
+      expect(focused()).toBe(4);
       services.app.workspace.close();
     } finally {
       jest.useRealTimers();
@@ -276,6 +280,25 @@ describe("a second tap on the same spot", () => {
     // Somewhere else is a choice, however quick.
     await fireEvent.press(screen.getByRole("radio", { name: /^Claude Haiku 5.5/ }), at(200, 600));
     await waitFor(() => expect(choose).toHaveBeenCalledWith("anthropic/claude-haiku-5-5"));
+    services.app.workspace.close();
+  });
+});
+
+describe("a draft", () => {
+  it("stays with its own thread when another is opened straight after typing", async () => {
+    const { services } = await answered();
+    await services.actions.startThread("A second thread", "sim/echo");
+    await answer(services, "Second answer.");
+    await fireEvent.changeText(screen.getByLabelText("Reply"), "half a thought");
+    // Before the draft's one-second save: open the other thread.
+    await fireEvent.press(screen.getByRole("button", { name: "Threads" }));
+    await fireEvent.press(await screen.findByRole("button", { name: /^A second thread/ }));
+    await screen.findByText("Second answer.");
+    expect(screen.getByLabelText("Reply").props.value).toBe("");
+    await fireEvent.press(screen.getByRole("button", { name: "Threads" }));
+    await fireEvent.press(await screen.findByRole("button", { name: /^Which index\?/ }));
+    await screen.findByText("Use the one on lower(email).");
+    await waitFor(() => expect(screen.getByLabelText("Reply").props.value).toBe("half a thought"));
     services.app.workspace.close();
   });
 });

@@ -1,7 +1,7 @@
 import { useAnswering, useDraft } from "@prism/client/react";
 import { modelInfo } from "@prism/models";
 import { tray as trayTokens } from "@prism/tokens";
-import { type Ref, useEffect, useState } from "react";
+import { type Ref, useEffect, useRef, useState } from "react";
 import {
   type GestureResponderEvent,
   type HostInstance,
@@ -62,6 +62,21 @@ export function ComposePanel(props: ComposePanelProps) {
   const open = focused || draft.text.length > 0;
   const canSend = draft.text.trim().length > 0 && !sending;
 
+  // The draft is saved a second after typing stops. If this thread leaves the page sooner than
+  // that, save what was typed on the way out, so it is there when the thread comes back.
+  const unsaved = useRef<string | null>(null);
+  const { threadId } = props;
+  useEffect(
+    () => () => {
+      const text = unsaved.current;
+      if (text === null) return;
+      actions
+        .saveDraft(threadId, text)
+        .catch((err: unknown) => app.log.error("composer.draft_save_failed", { err }));
+    },
+    [actions, app, threadId],
+  );
+
   const { onScrolls } = props;
   useEffect(() => onScrolls(scrolls), [scrolls, onScrolls]);
 
@@ -88,6 +103,11 @@ export function ComposePanel(props: ComposePanelProps) {
     transform: [{ scale: 0.9 + 0.1 * ready.get() }],
   }));
 
+  const typed = (text: string) => {
+    unsaved.current = text;
+    draft.setText(text);
+  };
+
   const send = async () => {
     if (!canSend) return;
     const value = draft.text;
@@ -96,10 +116,11 @@ export function ComposePanel(props: ComposePanelProps) {
       const modelId = await permittedModel();
       if (!modelId) return; // said no: nothing was sent, and the text stays in the box
       draft.clear();
+      unsaved.current = null;
       setContent(line);
       await props.onSend(value, modelId);
     } catch (err) {
-      draft.setText(value); // nothing is lost
+      typed(value); // nothing is lost
       app.log.error("composer.send_failed", { err });
     } finally {
       setSending(false);
@@ -120,7 +141,7 @@ export function ComposePanel(props: ComposePanelProps) {
           selectionColor={color.accent}
           cursorColor={color.accent}
           value={draft.text}
-          onChangeText={draft.setText}
+          onChangeText={typed}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           onContentSizeChange={(e) => setContent(e.nativeEvent.contentSize.height)}

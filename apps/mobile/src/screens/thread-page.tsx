@@ -34,6 +34,8 @@ const TOP_GAP = 12;
 const DIMMED = 0.4;
 /** A new message rises this far into place. */
 const SEND_RISE = 40;
+/** A message drawn this soon after a send from this screen is the one that was sent. */
+const FRESH_MS = 3000;
 
 export interface ThreadPageProps {
   view: ThreadView;
@@ -42,8 +44,8 @@ export interface ThreadPageProps {
   answering: boolean;
   /** The answer whose actions are open in the tray, by run id. */
   selected: string | null;
-  /** The message just sent from this screen: it rises in and is brought to the top. */
-  freshId: string | null;
+  /** When a message was last sent from this screen; 0 for never. It rises in and comes to the top. */
+  sentAt: number;
   /** Room to leave at the foot for the tray. */
   room: number;
   onPick: (pick: AnswerPick) => void;
@@ -56,7 +58,7 @@ export interface ThreadPageProps {
  * the one scroll Prism makes is to bring a message you just sent to the top.
  */
 export function ThreadPage(props: ThreadPageProps) {
-  const { view, unshown, answering, selected, freshId, room } = props;
+  const { view, unshown, answering, selected, sentAt, room } = props;
   const { actions } = useServices();
   const { permittedModel } = useAnswering();
   const { color } = useTheme();
@@ -103,12 +105,11 @@ export function ThreadPage(props: ThreadPageProps) {
     tops.current.set(id, y);
     if (id === freshId) bringUp();
   };
-  // It rises in only the first time it is drawn, not again when the database has it.
+  // The message just sent says so itself, the first time it is drawn (not again when the
+  // database has it). It is then kept tall and brought to the top.
+  const [freshId, setFreshId] = useState<string | null>(null);
   const risen = useRef(new Set<string>());
-  const rises = (id: string) => id === freshId && !risen.current.has(id);
-  useEffect(() => {
-    if (freshId) risen.current.add(freshId);
-  }, [freshId]);
+  const fresh = { sentAt, risen: risen.current, onFresh: setFreshId };
 
   const list = turns(view);
   const lastId = unshown.at(-1)?.messageId ?? list.at(-1)?.message.id;
@@ -147,7 +148,7 @@ export function ThreadPage(props: ThreadPageProps) {
               <UserMessage
                 message={t.message}
                 threadId={threadId}
-                rise={rises(t.message.id)}
+                fresh={t.message.id === lastId ? fresh : null}
                 onThreadGone={props.onThreadGone}
               />
               {t.answer && (
@@ -179,7 +180,11 @@ export function ThreadPage(props: ThreadPageProps) {
             style={tall(m.messageId)}
             onPlace={place(m.messageId)}
           >
-            <Bubble text={m.text} messageId={m.messageId} rise={rises(m.messageId)} />
+            <Bubble
+              text={m.text}
+              messageId={m.messageId}
+              fresh={m.messageId === lastId ? fresh : null}
+            />
           </Turn>
         ))}
         <AiNote />
@@ -221,16 +226,24 @@ function Turn(props: {
   );
 }
 
+/** What the thread's last message needs to tell whether it was sent a moment ago. */
+interface Fresh {
+  sentAt: number;
+  /** Messages that have already risen in. */
+  risen: Set<string>;
+  onFresh: (messageId: string) => void;
+}
+
 function UserMessage(props: {
   message: ThreadMessage;
   threadId: string;
-  rise: boolean;
+  fresh: Fresh | null;
   onThreadGone: () => void;
 }) {
   const m = props.message;
   return (
     <View style={styles.userTurn}>
-      <Bubble text={partsText(m.parts)} messageId={m.id} rise={props.rise} />
+      <Bubble text={partsText(m.parts)} messageId={m.id} fresh={props.fresh} />
       {m.waiting && (
         <Text variant="meta" color="textMuted" style={styles.waiting}>
           Waiting to send
@@ -242,12 +255,26 @@ function UserMessage(props: {
 }
 
 /** A message you wrote. On screen counts as shown for the echo timing. */
-function Bubble(props: { text: string; messageId: string; rise: boolean }) {
+function Bubble(props: { text: string; messageId: string; fresh: Fresh | null }) {
   const { color } = useTheme();
   const { timings } = useServices();
-  useLayoutEffect(() => timings.shown(props.messageId), [timings, props.messageId]);
+  const { fresh, messageId } = props;
+  useLayoutEffect(() => timings.shown(messageId), [timings, messageId]);
+  // Decided once, as it is first drawn: was this sent from here a moment ago?
+  const [rise] = useState(
+    () =>
+      fresh !== null &&
+      fresh.sentAt > 0 &&
+      Date.now() - fresh.sentAt < FRESH_MS &&
+      !fresh.risen.has(messageId),
+  );
+  useEffect(() => {
+    if (!rise || !fresh) return;
+    fresh.risen.add(messageId);
+    fresh.onFresh(messageId);
+  }, [rise, fresh, messageId]);
   return (
-    <Appear on={props.rise} rise={SEND_RISE} style={styles.bubbleRow}>
+    <Appear on={rise} rise={SEND_RISE} style={styles.bubbleRow}>
       <View
         accessibilityLabel={`You: ${props.text}`}
         style={[styles.bubble, { backgroundColor: color.surface }]}

@@ -82,6 +82,8 @@ const STRAY_MS = 300;
 const STRAY_PT = 32;
 
 type Showing = TrayState["panel"] | "status" | "sheet";
+/** Where a screen reader can be put: in what the tray shows, or at the top of the page. */
+type Landing = Showing | "page";
 const showing = (s: TrayState): Showing => (s.sheet ? "sheet" : trayShape(s));
 
 /** Where a press landed, if it landed anywhere: an activation by a screen reader has no place. */
@@ -116,7 +118,8 @@ export function Chat(props: { initialThreadId?: string | null }) {
   /** The answer the tray's actions are for. Kept after they close, while they fade. */
   const [picked, setPicked] = useState<AnswerPick | null>(null);
   const [reporting, setReporting] = useState<AnswerPick | null>(null);
-  const [freshId, setFreshId] = useState<string | null>(null);
+  /** When a message was last sent from this screen, so the page can bring it in. 0 for never. */
+  const [sentAt, setSentAt] = useState(0);
   const [rest, setRest] = useState<number>(trayTokens.row);
   const [boxScrolls, setBoxScrolls] = useState(false);
   const [listAtTop, setListAtTop] = useState(true);
@@ -132,23 +135,26 @@ export function Chat(props: { initialThreadId?: string | null }) {
   const headAnswer = head ? view?.answers.get(head) : undefined;
 
   // Where a screen reader lands in each thing the tray can show.
-  const lands = useRef<Partial<Record<Showing, HostInstance | null>>>({});
-  const landAt = (key: Showing) => (el: HostInstance | null) => {
+  const lands = useRef<Partial<Record<Landing, HostInstance | null>>>({});
+  const landAt = (key: Landing) => (el: HostInstance | null) => {
     lands.current[key] = el;
   };
   const landing = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => void (landing.current && clearTimeout(landing.current)), []);
-  /** A person changed what the tray shows: take the screen reader there, or back where it was. */
-  const land = (was: TrayState, next: TrayState) => {
-    const to = showing(next);
-    if (to === showing(was)) return;
-    const back = to === "compose" && was.panel === "actions" ? picked : null;
+  /** Takes a screen reader somewhere, once what is there has had time to appear. */
+  const landOn = (to: Landing, instead?: () => void) => {
     if (landing.current) clearTimeout(landing.current);
     landing.current = setTimeout(() => {
       const el = lands.current[to];
-      if (back) back.refocus();
+      if (instead) instead();
       else if (el) AccessibilityInfo.sendAccessibilityEvent(el, "focus");
     }, LAND_MS);
+  };
+  /** A person changed what the tray shows: go there, or back to the answer they came from. */
+  const land = (was: TrayState, next: TrayState) => {
+    const to = showing(next);
+    if (to === showing(was)) return;
+    landOn(to, to === "compose" && was.panel === "actions" ? picked?.refocus : undefined);
   };
 
   /** One step of the tray. Says whether anything changed. */
@@ -193,8 +199,10 @@ export function Chat(props: { initialThreadId?: string | null }) {
     if (closed || id !== threadId) tap();
     if (id === threadId) return;
     setPicked(null);
-    setFreshId(null);
+    setSentAt(0);
     setThreadId(id);
+    // The page is a different one now: a screen reader starts at its top.
+    landOn("page");
   };
 
   // Android's back button: the sheet, then the open panel, then Home, then out of the app.
@@ -215,16 +223,10 @@ export function Chat(props: { initialThreadId?: string | null }) {
     tap();
     // The tray is about to become the status pill, which has no use for the keyboard.
     Keyboard.dismiss();
-    if (threadId === null) {
-      const id = await actions.startThread(text, modelId);
-      setThreadId(id);
-      return;
-    }
-    if (!view) throw new Error("The thread is not on screen yet.");
-    await actions.reply(view, text, modelId);
-    // Which message that was, so the page can bring it to the top.
-    const now = await threadView(app.workspace.store, threadId);
-    setFreshId(now?.path.findLast((m) => m.role === "user")?.id ?? null);
+    if (threadId !== null && !view) throw new Error("The thread is not on screen yet.");
+    setSentAt(Date.now());
+    if (threadId === null) setThreadId(await actions.startThread(text, modelId));
+    else if (view) await actions.reply(view, text, modelId);
   };
   const sendExample = async (text: string) => {
     const modelId = await permittedModel();
@@ -287,13 +289,14 @@ export function Chat(props: { initialThreadId?: string | null }) {
           {threadId === null ? (
             <Appear key="brand" style={styles.brand}>
               <Icon name="prism" color={color.text} small />
-              <Text variant="ui" accessibilityRole="header">
+              <Text ref={landAt("page")} variant="ui" accessibilityRole="header">
                 Prism
               </Text>
             </Appear>
           ) : (
             <Appear key={threadId} style={styles.brand}>
               <Text
+                ref={landAt("page")}
                 variant="meta"
                 color="textMuted"
                 numberOfLines={1}
@@ -325,7 +328,7 @@ export function Chat(props: { initialThreadId?: string | null }) {
               unshown={unshown}
               answering={answering}
               selected={tray.selected}
-              freshId={freshId}
+              sentAt={sentAt}
               room={room}
               onPick={pickAnswer}
               onThreadGone={() => go(null)}
@@ -359,7 +362,9 @@ export function Chat(props: { initialThreadId?: string | null }) {
         onEscape={() => act({ type: "back" })}
         panels={{
           compose: (
+            // One per thread: a draft belongs to the thread it was typed in.
             <ComposePanel
+              key={threadId ?? "new"}
               threadId={threadId}
               landRef={landAt("compose")}
               onSend={send}
