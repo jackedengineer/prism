@@ -74,3 +74,66 @@ export function useRejections(): { list: Rejection[]; dismiss: (opId: string) =>
   );
   return { list, dismiss: (opId) => setList((l) => l.filter((r) => r.op.opId !== opId)) };
 }
+
+const DRAFT_SAVE_MS = 1_000;
+
+/**
+ * The message box's text, kept as this device's draft. Loads the saved draft, takes a newer
+ * one (such as a withdrawn message) only while the box is empty and untouched, never replaces
+ * what is being typed (architecture §8), and saves a second after typing stops.
+ */
+export function useDraft(
+  threadId: string | null,
+  deviceId: string,
+  save: (threadId: string | null, text: string) => Promise<void>,
+): { text: string; setText: (t: string) => void; clear: () => void } {
+  const draftKey = threadId ?? "new";
+  const saved = useLiveQuery(
+    (store) =>
+      store.read((tx) =>
+        tx.all<{ text: string }>("SELECT text FROM drafts WHERE thread_key = ? AND device_id = ?", [
+          draftKey,
+          deviceId,
+        ]),
+      ),
+    [draftKey, deviceId],
+  );
+  const [text, setTextState] = useState("");
+  const dirty = useRef(false);
+  const loaded = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (saved === undefined) return;
+    const draft = saved[0]?.text ?? "";
+    if (loaded.current !== draftKey) {
+      loaded.current = draftKey;
+      if (!dirty.current) setTextState(draft);
+    } else if (!dirty.current && text === "" && draft !== "") {
+      setTextState(draft);
+    }
+  }, [saved, draftKey, text]);
+
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  useEffect(() => {
+    if (!dirty.current) return;
+    const t = setTimeout(() => {
+      dirty.current = false;
+      void saveRef.current(threadId, text);
+    }, DRAFT_SAVE_MS);
+    return () => clearTimeout(t);
+  }, [text, threadId]);
+
+  return {
+    text,
+    setText: (t) => {
+      dirty.current = true;
+      setTextState(t);
+    },
+    /** After sending: the send itself deletes the saved draft. */
+    clear: () => {
+      dirty.current = false;
+      setTextState("");
+    },
+  };
+}

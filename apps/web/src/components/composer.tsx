@@ -1,9 +1,7 @@
-import { useLiveQuery } from "@prism/client/react";
-import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useDraft } from "@prism/client/react";
+import { type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
 import { useApp } from "../app-context";
 import { Icon } from "./icon";
-
-const DRAFT_SAVE_MS = 1_000;
 
 export interface ComposerProps {
   /** null for a new thread. */
@@ -23,45 +21,10 @@ export interface ComposerProps {
 export function Composer(props: ComposerProps) {
   const { actions, deviceId, log } = useApp();
   const ref = useRef<HTMLTextAreaElement>(null);
-  const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
-  const dirty = useRef(false);
   const draftKey = props.threadId ?? "new";
-
-  const saved = useLiveQuery(
-    (store) =>
-      store.read((tx) =>
-        tx.all<{ text: string }>("SELECT text FROM drafts WHERE thread_key = ? AND device_id = ?", [
-          draftKey,
-          deviceId,
-        ]),
-      ),
-    [draftKey, deviceId],
-  );
-
-  // Load this device's draft, and take a newer one (such as a withdrawn message) while the box
-  // is empty; never replace what is being typed (architecture §8).
-  const loaded = useRef<string | null>(null);
-  useEffect(() => {
-    if (saved === undefined) return;
-    const draft = saved[0]?.text ?? "";
-    if (loaded.current !== draftKey) {
-      loaded.current = draftKey;
-      if (!dirty.current) setText(draft);
-    } else if (!dirty.current && text === "" && draft !== "") {
-      setText(draft);
-    }
-  }, [saved, draftKey, text]);
-
-  useEffect(() => {
-    if (!dirty.current) return;
-    const t = setTimeout(() => {
-      dirty.current = false;
-      void actions.saveDraft(props.threadId, text);
-    }, DRAFT_SAVE_MS);
-    return () => clearTimeout(t);
-  }, [text, props.threadId, actions]);
-
+  const draft = useDraft(props.threadId, deviceId, (id, t) => actions.saveDraft(id, t));
+  const { text } = draft;
   // biome-ignore lint/correctness/useExhaustiveDependencies: the height must be measured again whenever the text changes.
   useLayoutEffect(() => {
     const el = ref.current;
@@ -76,12 +39,11 @@ export function Composer(props: ComposerProps) {
     if (!canSend) return;
     const value = text;
     setSending(true);
-    dirty.current = false;
-    setText("");
+    draft.clear();
     try {
       await props.onSend(value);
     } catch (err) {
-      setText(value); // nothing is lost
+      draft.setText(value); // nothing is lost
       log.error("composer.send_failed", { err });
     } finally {
       setSending(false);
@@ -116,8 +78,7 @@ export function Composer(props: ComposerProps) {
         autoFocus={props.autoFocus}
         placeholder={props.placeholder ?? (props.threadId ? "Reply" : "Ask anything")}
         onChange={(e) => {
-          dirty.current = true;
-          setText(e.target.value);
+          draft.setText(e.target.value);
         }}
         onKeyDown={onKeyDown}
         enterKeyHint="send"

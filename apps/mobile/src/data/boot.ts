@@ -6,6 +6,7 @@ import type { Account, PhoneSession } from "@/auth/session";
 import { PRISM_URL, socketUrl } from "@/config";
 import { type AccountDb, openAccountDb } from "./account-db";
 import { expoFiles } from "./expo-files";
+import { alwaysLeader, noTabs } from "./single-process";
 
 export interface App {
   workspace: Workspace;
@@ -14,15 +15,6 @@ export interface App {
   db: AccountDb;
   log: Logger;
 }
-
-/** One app process, so it always leads: it holds the connection and there are no other tabs. */
-const alwaysLeader = {
-  onRole(fn: (r: { role: "leader" }) => void) {
-    fn({ role: "leader" });
-    return () => {};
-  },
-};
-const noTabs = { postMessage() {}, onmessage: null, close() {} };
 
 /**
  * Opens this account's database and workspace. Works offline: the account is known from

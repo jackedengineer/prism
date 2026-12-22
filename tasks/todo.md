@@ -20,19 +20,21 @@ Verify: CI green.
 ### Checkpoint A: done. Web unchanged and green; handoff tested end to end and reviewed for security; the app type-checks, tests and bundles in CI.
 
 ## Task 4: Native database
-- [ ] expo-sqlite `SqlDb`, one file per account, wiped on sign-out, out of backups
+- [x] expo-sqlite `SqlDb`, one file per account, wiped on sign-out. Android backups off; an iOS backup restored elsewhere is detected by device and started again
 
 ## Task 5: Phone session
-- [ ] Sign-in through the web page, SecureStore, refresh in the body, sign-out
+- [x] Sign-in through the web page, SecureStore, refresh in the body, sign-out
 
 ## Task 6: Strands on the phone
-- [ ] Tokens from `prism-design/tokens.json`, light and dark, large text
+- [x] Tokens from `prism-design/tokens.json`, light and dark, large text
 
 ## Task 7: Home
-- [ ] Thread list with row states; composer at the bottom starts a thread
+- [x] Thread list with row states; composer at the bottom starts a thread
 
 ## Task 8: Thread
-- [ ] Messages, streaming, Stop, Try again, Continue, waiting messages, report entry point
+- [x] Messages, streaming, Stop, Try again, Continue, waiting messages
+- [ ] Report entry point (with the report screen, a later batch)
+- [ ] Checked on a real Android phone and in Expo Go (needs task 10)
 
 ### Checkpoint B
 
