@@ -64,3 +64,20 @@ jobs:
           name: web-e2e-results
           path: apps/web/test-results/
           retention-days: 7
+
+  # The phone app's own checks. Types, lint and Jest run in `check` above with everything else.
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Expo project health (versions, duplicate native modules, config)
+        run: pnpm -F @prism/mobile doctor
+      - name: Bundle for Android and iPhone with the shared packages
+        run: pnpm -F @prism/mobile bundle

@@ -26,8 +26,8 @@
     "@tanstack/react-router": "1.171.0",
     "@tanstack/react-virtual": "3.15.4",
     "marked": "18.4.2",
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
     "uuidv7": "1.2.1",
     "web-vitals": "^6.2.3"
   },
