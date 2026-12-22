@@ -1,6 +1,8 @@
 // The client core. Platform parts (session storage, the database, error reporting) stay in
 // each app and are passed in.
 export * from "./actions";
+export * from "./blocks";
+export * from "./lead";
 export * from "./live-read";
 export * from "./open-end";
 export * from "./queries";
@@ -10,4 +12,5 @@ export * from "./stream";
 export * from "./telemetry";
 export * from "./timings";
 export * from "./waiting";
+export * from "./wording";
 export * from "./workspace";

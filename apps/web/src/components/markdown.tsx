@@ -1,47 +1,12 @@
-import { Lexer, type Token, type Tokens } from "marked";
+import { BlockCache, safeHref, splitLead } from "@prism/client";
+import type { Token, Tokens } from "marked";
 import { Fragment, memo, type ReactNode, useEffect, useRef, useState } from "react";
 import { CopyButton } from "./copy-button";
-import { splitLead } from "./lead";
 
 /**
  * Answers are Markdown from a model, so they are untrusted. Tokens are turned into React
  * elements: raw HTML is shown as text, never parsed, and links must be http, https or mailto.
  */
-
-const SAFE_LINK = /^(https?:|mailto:)/i;
-
-export function safeHref(href: string): string | null {
-  const h = href.trim();
-  return SAFE_LINK.test(h) ? h : null;
-}
-
-/**
- * Splits text into blocks, reusing blocks already finished. Only the text after the last
- * finished block is lexed again (architecture §15).
- */
-export class BlockCache {
-  private frozen: Token[] = [];
-  /** The text the frozen blocks were made from. */
-  private source = "";
-
-  blocks(text: string): Token[] {
-    if (!text.startsWith(this.source)) {
-      this.frozen = [];
-      this.source = "";
-    }
-    const tail = Lexer.lex(text.slice(this.source.length), { gfm: true });
-    const lastReal = tail.findLastIndex((t) => t.type !== "space");
-    // Every block before the last is finished: more text can only change the last one.
-    let consumed = this.source.length;
-    for (let i = 0; i < lastReal; i++) {
-      const t = tail[i] as Token;
-      consumed += t.raw.length;
-      if (t.type !== "space") this.frozen.push(t);
-    }
-    this.source = text.slice(0, consumed);
-    return lastReal >= 0 ? [...this.frozen, tail[lastReal] as Token] : [...this.frozen];
-  }
-}
 
 export function Markdown(props: { text: string; streaming?: boolean }) {
   const blocks = useBlocks(props.text, props.streaming ?? false);

@@ -1,4 +1,10 @@
-import { isWorking, partsText, type StreamState, type ThreadAnswer } from "@prism/client";
+import {
+  answerNotice,
+  isWorking,
+  partsText,
+  type StreamState,
+  type ThreadAnswer,
+} from "@prism/client";
 import { formatCost, modelInfo } from "@prism/models";
 import type { MessagePart } from "@prism/protocol";
 import { useEffect, useLayoutEffect, useState } from "react";
@@ -102,36 +108,17 @@ export function AnswerNotice(props: {
   onRetry: () => void;
   onContinue: () => void;
 }) {
+  const notice = answerNotice(props.answer, props.hasText, props.isLatest);
+  if (!notice) return null;
   const { status } = props.answer;
-  let message: string | null = null;
-  switch (status) {
-    case "failed":
-      // The server writes this for people and never includes the provider's own words.
-      message = props.answer.error ?? "The model couldn't answer. Try again.";
-      break;
-    case "interrupted":
-      message = props.hasText
-        ? "This answer stopped early."
-        : "This answer stopped before it began.";
-      break;
-    case "stopped":
-      message = props.hasText
-        ? "You stopped this answer."
-        : "You stopped this answer before it began.";
-      break;
-    case "blocked":
-      message = "This answer was blocked.";
-      break;
-    default:
-      return null;
-  }
+  const message = notice.message;
   return (
     <div className="answer-notice" role="status" data-status={status}>
       <Icon name="alert" small />
       <p>{message}</p>
-      {props.isLatest && status !== "blocked" && (
+      {notice.actions.length > 0 && (
         <div className="answer-notice-actions">
-          {status === "interrupted" && props.hasText ? (
+          {notice.actions[0] === "continue" ? (
             <>
               <button type="button" className="btn" onClick={props.onContinue}>
                 Continue
