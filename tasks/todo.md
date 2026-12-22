@@ -25,6 +25,9 @@
 - [ ] The tray rides the keyboard
 
 ### Checkpoint B: web checked in a browser at phone and desktop sizes, light and dark, reduced motion, every animation interrupted
+- [x] Checked in full Chromium at 390, 820 and 1280 px, light and dark; 56 browser tests pass, 16 of them the tray's
+- [x] Reload while an answer is written: the tray comes back as the pill, and what is typed is never lost (found by CI)
+- [ ] Not checked: Safari, Firefox, a real phone's on-screen keyboard
 
 ## Task 5: Ship
 - [ ] Staging deploy passes; first-load budget holds
@@ -33,6 +36,9 @@
 
 ## With the owner
 - [ ] Tray tried on a real phone: web, Android, iPhone (Expo Go)
+  - Threads sheet: drag up from the tray (also starting on the message box), pull down from the top of the list, flick both ways
+  - The tray rides the keyboard, with gesture and 3-button navigation; Android back closes the sheet, then the panel
+  - Smoothness of the tray changing shape on a budget Android phone; Reduce Motion; haptics
 - [ ] Real answers checked on web, Android and iPhone (Expo Go)
 - [ ] Monthly spend limit in the Claude Console
 - [ ] Play Console: app created, testers added (12 or more, for 14 days in a row)
