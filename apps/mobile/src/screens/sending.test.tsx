@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { Services } from "@/app-context";
-import { Signed, testServices } from "@/test/harness";
+import { answer, Signed, testServices } from "@/test/harness";
 import { Chat } from "./chat";
 
 jest.mock("expo-router", () => require("@/test/router-mock").routerMock());
@@ -39,6 +39,31 @@ describe("a message you send", () => {
     release();
     await waitFor(() => expect(screen.queryAllByText("Waiting to send")).not.toHaveLength(0));
     expect(screen.getAllByLabelText("You: Hello there")).toHaveLength(1);
+    services.app.workspace.close();
+  });
+
+  it("stays the same bubble when the thread's read catches up, so its rise is not cut short", async () => {
+    const services = await testServices();
+    const id = await services.actions.startThread("Which index?", "sim/echo");
+    await answer(services, "Use the one on lower(email).");
+    await render(
+      <Signed services={services}>
+        <Chat initialThreadId={id} />
+      </Signed>,
+    );
+    await screen.findByText("Use the one on lower(email).");
+    await fireEvent.changeText(screen.getByLabelText("Reply"), "And if it is unique?");
+    const release = holdReads(services);
+    // A bubble reports itself shown once, when it is first drawn.
+    const drawn = jest.spyOn(services.timings, "shown");
+    await fireEvent.press(screen.getByRole("button", { name: "Send" }));
+    const sent = await screen.findByLabelText("You: And if it is unique?");
+    expect(screen.queryByText("Waiting to send")).toBeNull();
+    expect(drawn).toHaveBeenCalledTimes(1);
+    release();
+    await waitFor(() => expect(screen.queryAllByText("Waiting to send")).not.toHaveLength(0));
+    expect(screen.getByLabelText("You: And if it is unique?")).toBe(sent);
+    expect(drawn).toHaveBeenCalledTimes(1);
     services.app.workspace.close();
   });
 });

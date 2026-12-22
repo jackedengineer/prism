@@ -93,11 +93,9 @@ export function ThreadPage(props: ThreadPageProps) {
     wasAnswering.current = answering;
   }, [answering, headStatus]);
 
-  // The message just sent says so itself, the first time it is drawn (not again when the
-  // database has it). It is then kept tall and brought to the top.
+  // The message just sent says so itself, as it is first drawn. It is then kept tall and
+  // brought to the top.
   const [freshId, setFreshId] = useState<string | null>(null);
-  const risen = useRef(new Set<string>());
-  const fresh = { sentAt, risen: risen.current, onFresh: setFreshId };
 
   // The one scroll: that message comes to the top, once, when it has a place.
   const tops = useRef(new Map<string, number>());
@@ -114,14 +112,13 @@ export function ThreadPage(props: ThreadPageProps) {
     tops.current.set(id, y);
     if (id === freshId) bringUp();
   };
-  const list = view ? turns(view) : [];
-  const lastId = unshown.at(-1)?.messageId ?? list.at(-1)?.message.id;
+  const rows = rowsOf(view, unshown);
+  const lastId = rows.at(-1)?.id;
   // Tall enough that the new message can sit at the top with its answer growing under it.
   const tall = (id: string) =>
     id === freshId && id === lastId && viewport > 0
       ? { minHeight: viewport - room - TOP_GAP }
       : undefined;
-  const dim = (runId: string | undefined) => selected !== null && runId !== selected;
 
   return (
     <View style={styles.grow}>
@@ -138,58 +135,47 @@ export function ThreadPage(props: ThreadPageProps) {
         }}
         scrollEventThrottle={100}
       >
-        {list.map((t) =>
-          t.kind === "message" ? (
-            <Markdown key={t.message.id} text={partsText(t.message.parts)} />
-          ) : (
+        {rows.map((r) => {
+          if (r.turn === undefined) return <Markdown key={r.id} text={r.text} />;
+          const t = r.turn;
+          const a = t?.answer;
+          return (
             <Turn
-              key={t.message.id}
-              dim={dim(t.answer?.runId)}
-              style={tall(t.message.id)}
-              onPlace={place(t.message.id)}
+              key={r.id}
+              // Every turn but the one whose actions are open steps back.
+              dim={selected !== null && a?.runId !== selected}
+              style={tall(r.id)}
+              onPlace={place(r.id)}
             >
               <UserMessage
-                message={t.message}
+                id={r.id}
+                text={r.text}
+                message={t?.message ?? null}
                 threadId={threadId}
-                fresh={t.message.id === lastId ? fresh : null}
+                sentAt={r.id === lastId ? sentAt : 0}
+                onFresh={setFreshId}
                 onThreadGone={props.onThreadGone}
               />
-              {t.answer && (
+              {t && a && (
                 <Answer
-                  answer={t.answer}
+                  answer={a}
                   saved={t.saved}
-                  question={partsText(t.message.parts)}
+                  question={r.text}
                   isLatest={t.isLatest}
-                  selected={selected === t.answer.runId}
+                  selected={selected === a.runId}
                   onPick={props.onPick}
                   onRetry={async () => {
                     const modelId = await permittedModel();
-                    if (modelId) await actions.retry(threadId, t.message.id, modelId);
+                    if (modelId) await actions.retry(threadId, r.id, modelId);
                   }}
                   onContinue={async () => {
-                    const a = t.answer;
-                    if (a && (await permittedModel(a.modelId)))
-                      await actions.continueAnswer(threadId, a);
+                    if (await permittedModel(a.modelId)) await actions.continueAnswer(threadId, a);
                   }}
                 />
               )}
             </Turn>
-          ),
-        )}
-        {unshown.map((m) => (
-          <Turn
-            key={m.messageId}
-            dim={selected !== null}
-            style={tall(m.messageId)}
-            onPlace={place(m.messageId)}
-          >
-            <Bubble
-              text={m.text}
-              messageId={m.messageId}
-              fresh={m.messageId === lastId ? fresh : null}
-            />
-          </Turn>
-        ))}
+          );
+        })}
         <AiNote />
       </ScrollView>
       {!atEnd && (
@@ -205,6 +191,32 @@ export function ThreadPage(props: ThreadPageProps) {
       )}
     </View>
   );
+}
+
+type ShownTurn = Extract<ReturnType<typeof turns>[number], { kind: "turn" }>;
+
+/**
+ * One row of the page, in reading order. A message sent from here is a row from the moment it
+ * is sent, under the id it keeps: when the thread's read catches up the same row carries on
+ * (and what is on screen is not drawn again), now with what the thread knows about it.
+ */
+interface Row {
+  id: string;
+  text: string;
+  /** A question's turn; null while only this screen knows of it. undefined: not a question. */
+  turn: ShownTurn | null | undefined;
+}
+
+function rowsOf(view: ThreadView | undefined, unshown: readonly SentMessage[]): Row[] {
+  const shown = view ? turns(view) : [];
+  return [
+    ...shown.map((t) => ({
+      id: t.message.id,
+      text: partsText(t.message.parts),
+      turn: t.kind === "turn" ? t : undefined,
+    })),
+    ...unshown.map((m) => ({ id: m.messageId, text: m.text, turn: null })),
+  ];
 }
 
 /** A question and its answer. It steps back while another answer's actions are open. */
@@ -229,53 +241,56 @@ function Turn(props: {
   );
 }
 
-/** What the thread's last message needs to tell whether it was sent a moment ago. */
+/** What a message needs to tell whether it was sent from this screen a moment ago. */
 interface Fresh {
+  /** When the last message was sent from here; 0 if this one can't be it. */
   sentAt: number;
-  /** Messages that have already risen in. */
-  risen: Set<string>;
   onFresh: (messageId: string) => void;
 }
 
-function UserMessage(props: {
-  message: ThreadMessage;
-  threadId: string;
-  fresh: Fresh | null;
-  onThreadGone: () => void;
-}) {
+function UserMessage(
+  props: Fresh & {
+    id: string;
+    text: string;
+    /** The thread's own record of it; null until the read has it. */
+    message: ThreadMessage | null;
+    threadId: string;
+    onThreadGone: () => void;
+  },
+) {
   const m = props.message;
   return (
     <View style={styles.userTurn}>
-      <Bubble text={partsText(m.parts)} messageId={m.id} fresh={props.fresh} />
-      {m.waiting && (
+      <Bubble
+        text={props.text}
+        messageId={props.id}
+        sentAt={props.sentAt}
+        onFresh={props.onFresh}
+      />
+      {m?.waiting && (
         <Text variant="meta" color="textMuted" style={styles.waiting}>
           Waiting to send
         </Text>
       )}
-      <StaleWaiting threadId={props.threadId} message={m} onThreadGone={props.onThreadGone} />
+      {m && (
+        <StaleWaiting threadId={props.threadId} message={m} onThreadGone={props.onThreadGone} />
+      )}
     </View>
   );
 }
 
 /** A message you wrote. On screen counts as shown for the echo timing. */
-function Bubble(props: { text: string; messageId: string; fresh: Fresh | null }) {
+function Bubble(props: Fresh & { text: string; messageId: string }) {
   const { color } = useTheme();
   const { timings } = useServices();
-  const { fresh, messageId } = props;
+  const { sentAt, onFresh, messageId } = props;
   useLayoutEffect(() => timings.shown(messageId), [timings, messageId]);
-  // Decided once, as it is first drawn: was this sent from here a moment ago?
-  const [rise] = useState(
-    () =>
-      fresh !== null &&
-      fresh.sentAt > 0 &&
-      Date.now() - fresh.sentAt < FRESH_MS &&
-      !fresh.risen.has(messageId),
-  );
+  // Decided once, as it is first drawn: was this sent from here a moment ago? The bubble is
+  // the same one from then on (the thread's read does not draw it again), so it rises once.
+  const [rise] = useState(() => sentAt > 0 && Date.now() - sentAt < FRESH_MS);
   useEffect(() => {
-    if (!rise || !fresh) return;
-    fresh.risen.add(messageId);
-    fresh.onFresh(messageId);
-  }, [rise, fresh, messageId]);
+    if (rise) onFresh(messageId);
+  }, [rise, onFresh, messageId]);
   return (
     <Appear on={rise} rise={SEND_RISE} style={styles.bubbleRow}>
       <View
