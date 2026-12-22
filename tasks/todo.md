@@ -20,9 +20,11 @@
 - [x] Every earlier browser test still passes, changed only where the screen changed
 
 ## Task 4: Phone
-- [ ] The same screens and tray, drawn with Reanimated and Gesture Handler
-- [ ] Android's back button closes the sheet, then the open shape
-- [ ] The tray rides the keyboard
+- [x] The same screens and tray, drawn with Reanimated and Gesture Handler
+- [x] Android's back button closes the sheet, then the open shape
+- [x] The tray rides the keyboard
+- [x] Independent review: 11 findings, all fixed test-first (a drag from the message box on Android, a deleted thread's live tray, Threads in the pill, Settings under the list, the first message's wait, and smaller ones)
+- [ ] Not run on a device or simulator: every gesture and animation is unproven until it is
 
 ### Checkpoint B: web checked in a browser at phone and desktop sizes, light and dark, reduced motion, every animation interrupted
 - [x] Checked in full Chromium at 390, 820 and 1280 px, light and dark; 56 browser tests pass, 16 of them the tray's
@@ -30,7 +32,7 @@
 - [ ] Not checked: Safari, Firefox, a real phone's on-screen keyboard
 
 ## Task 5: Ship
-- [ ] Staging deploy passes; first-load budget holds
+- [x] Staging deploy passes; first-load budget holds (193 KB of 250)
 - [ ] Production deploy
 - [ ] Phone update published; a new Android build only if native code changed
 
@@ -49,6 +51,9 @@
 - [ ] Our own safety check on questions and answers, before a second AI company is added (architecture §12)
 - [ ] Verified links on iPhone, with the paid Apple account
 - [ ] Smoke test a signed-in socket on staging (needs a test account)
+- [ ] Phone: a new thread's first message waits for the local save; `startThread` should hand back the thread id before it saves
+- [ ] Phone: the tray's edges are animated as layout; measure on a budget Android phone (ADR 0005, consequences)
+- [ ] Web: say "Couldn't copy" when the clipboard refuses, as the phone does
 - [ ] Sentry alert rule for `web.sign_in.google_missing` (runbook, Alerts: "Nobody can sign in"), with the owner
 - [ ] After a restore, send devices' changes newer than the restore point back to the server (review finding 7)
 - [ ] Notifications, search, background sending
