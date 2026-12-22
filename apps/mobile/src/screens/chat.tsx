@@ -321,9 +321,11 @@ export function Chat(props: { initialThreadId?: string | null }) {
             <Text>This thread doesn't exist, or it was deleted.</Text>
             <Button label="Go to Home" onPress={() => go(null)} />
           </View>
-        ) : view ? (
+        ) : (
+          // Before the thread has been read it already shows what was just sent from here.
           <Appear key={threadId} style={styles.grow}>
             <ThreadPage
+              threadId={threadId}
               view={view}
               unshown={unshown}
               answering={answering}
@@ -334,8 +336,6 @@ export function Chat(props: { initialThreadId?: string | null }) {
               onThreadGone={() => go(null)}
             />
           </Appear>
-        ) : (
-          <View key="reading" style={styles.grow} />
         )}
       </Animated.View>
       <Animated.View

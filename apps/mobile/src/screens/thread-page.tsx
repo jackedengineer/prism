@@ -38,7 +38,9 @@ const SEND_RISE = 40;
 const FRESH_MS = 3000;
 
 export interface ThreadPageProps {
-  view: ThreadView;
+  threadId: string;
+  /** undefined until the thread has been read: what was sent from here shows meanwhile. */
+  view: ThreadView | undefined;
   /** Sent from here, not yet read back from the database. */
   unshown: readonly SentMessage[];
   answering: boolean;
@@ -58,25 +60,26 @@ export interface ThreadPageProps {
  * the one scroll Prism makes is to bring a message you just sent to the top.
  */
 export function ThreadPage(props: ThreadPageProps) {
-  const { view, unshown, answering, selected, sentAt, room } = props;
+  const { threadId, view, unshown, answering, selected, sentAt, room } = props;
   const { actions } = useServices();
   const { permittedModel } = useAnswering();
   const { color } = useTheme();
-  const threadId = view.thread.id;
   const scroller = useRef<ScrollViewInstance>(null);
   const still = useReducedMotion();
   const [atEnd, setAtEnd] = useState(true);
   const [viewport, setViewport] = useState(0);
-  const shownIds = useMemo(() => new Set(view.path.map((m) => m.id)), [view]);
-  const headStatus = view.thread.head_message_id
+  const shownIds = useMemo(() => (view ? new Set(view.path.map((m) => m.id)) : null), [view]);
+  const headStatus = view?.thread.head_message_id
     ? view.answers.get(view.thread.head_message_id)?.status
     : undefined;
 
-  useEffect(() => actions.sent.settle(threadId, shownIds), [shownIds, actions, threadId]);
+  useEffect(() => {
+    if (shownIds) actions.sent.settle(threadId, shownIds);
+  }, [shownIds, actions, threadId]);
 
   // Seen it: clear the unread mark here and on the user's other devices (§8).
   useEffect(() => {
-    if (answering) return;
+    if (answering || !view) return;
     if (view.thread.last_activity_at > view.thread.last_read_at) void actions.markRead(threadId);
   }, [view, answering, actions, threadId]);
 
@@ -111,7 +114,7 @@ export function ThreadPage(props: ThreadPageProps) {
     tops.current.set(id, y);
     if (id === freshId) bringUp();
   };
-  const list = turns(view);
+  const list = view ? turns(view) : [];
   const lastId = unshown.at(-1)?.messageId ?? list.at(-1)?.message.id;
   // Tall enough that the new message can sit at the top with its answer growing under it.
   const tall = (id: string) =>
