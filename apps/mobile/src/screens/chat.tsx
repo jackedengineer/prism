@@ -145,11 +145,12 @@ export function Chat(props: { initialThreadId?: string | null }) {
       else if (el) AccessibilityInfo.sendAccessibilityEvent(el, "focus");
     }, LAND_MS);
   };
-  /** A person changed what the tray shows: go there, or back to the answer they came from. */
+  /** What the tray shows changed under a person: go there, or back to the answer they came from. */
   const land = (was: TrayState, next: TrayState) => {
     const to = showing(next);
     if (to === showing(was)) return;
-    landOn(to, to === "compose" && was.panel === "actions" ? picked?.refocus : undefined);
+    const leftActions = was.panel === "actions" && next.panel === "compose" && !next.sheet;
+    landOn(to, leftActions ? picked?.refocus : undefined);
   };
 
   /** One step of the tray. Says whether anything changed. */
@@ -408,6 +409,8 @@ export function Chat(props: { initialThreadId?: string | null }) {
                   const next = trayReducer(s, { type: "close" });
                   trayNow.current = next;
                   setTray(next);
+                  // No tap in the hand: the copy gave one. But what a screen reader was on is gone.
+                  land(s, next);
                 }
               }}
               onRetry={(e) => {

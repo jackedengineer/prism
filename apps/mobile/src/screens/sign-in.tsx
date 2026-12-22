@@ -2,9 +2,10 @@ import { whatToDo } from "@prism/client";
 import { PAGES } from "@prism/protocol";
 import * as WebBrowser from "expo-web-browser";
 import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "@/components/button";
+import { Press } from "@/components/press";
 import { Text } from "@/components/text";
 import { PRISM_URL } from "@/config";
 import { size, space, useTheme } from "@/theme";
@@ -74,7 +75,8 @@ export function SignIn(props: {
 
 function PageLink(props: { label: string; path: string }) {
   return (
-    <Pressable
+    <Press
+      flat
       accessibilityRole="link"
       onPress={() => void WebBrowser.openBrowserAsync(`${PRISM_URL}${props.path}`)}
       style={styles.link}
@@ -82,7 +84,7 @@ function PageLink(props: { label: string; path: string }) {
       <Text variant="small" style={styles.underlined}>
         {props.label}
       </Text>
-    </Pressable>
+    </Press>
   );
 }
 

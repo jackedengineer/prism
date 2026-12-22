@@ -90,7 +90,13 @@ export function ThreadPage(props: ThreadPageProps) {
     wasAnswering.current = answering;
   }, [answering, headStatus]);
 
-  // The one scroll: a message sent from here comes to the top, once, when it has a place.
+  // The message just sent says so itself, the first time it is drawn (not again when the
+  // database has it). It is then kept tall and brought to the top.
+  const [freshId, setFreshId] = useState<string | null>(null);
+  const risen = useRef(new Set<string>());
+  const fresh = { sentAt, risen: risen.current, onFresh: setFreshId };
+
+  // The one scroll: that message comes to the top, once, when it has a place.
   const tops = useRef(new Map<string, number>());
   const broughtUp = useRef<string | null>(null);
   const bringUp = () => {
@@ -105,12 +111,6 @@ export function ThreadPage(props: ThreadPageProps) {
     tops.current.set(id, y);
     if (id === freshId) bringUp();
   };
-  // The message just sent says so itself, the first time it is drawn (not again when the
-  // database has it). It is then kept tall and brought to the top.
-  const [freshId, setFreshId] = useState<string | null>(null);
-  const risen = useRef(new Set<string>());
-  const fresh = { sentAt, risen: risen.current, onFresh: setFreshId };
-
   const list = turns(view);
   const lastId = unshown.at(-1)?.messageId ?? list.at(-1)?.message.id;
   // Tall enough that the new message can sit at the top with its answer growing under it.

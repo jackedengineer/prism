@@ -1,11 +1,12 @@
 import type { ThreadView } from "@prism/client";
 import { useState } from "react";
-import { Pressable, StyleSheet } from "react-native";
+import { StyleSheet } from "react-native";
 import { useServices } from "@/app-context";
 import { size, useTheme } from "@/theme";
 import { Button } from "./button";
 import { Field } from "./field";
 import { Icon } from "./icon";
+import { Press } from "./press";
 import { Sheet } from "./sheet";
 import { Text } from "./text";
 
@@ -24,14 +25,9 @@ export function ThreadOptions(props: Props) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Thread options"
-        onPress={() => setOpen(true)}
-        style={styles.key}
-      >
+      <Press accessibilityLabel="Thread options" onPress={() => setOpen(true)} style={styles.key}>
         <Icon name="more" color={color.textMuted} />
-      </Pressable>
+      </Press>
       {open && <Options {...props} onClose={() => setOpen(false)} />}
     </>
   );

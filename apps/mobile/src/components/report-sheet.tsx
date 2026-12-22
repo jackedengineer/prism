@@ -7,6 +7,7 @@ import { useServices } from "@/app-context";
 import { radius, size, space, useTheme } from "@/theme";
 import { Button } from "./button";
 import { Field } from "./field";
+import { Press } from "./press";
 import { Sheet } from "./sheet";
 import { Text } from "./text";
 
@@ -112,8 +113,8 @@ export function ReportSheet(props: {
         <Text variant="ui" color="textSoft">
           Reason: {REPORT_REASONS.find((r) => r.id === reason)?.label}
         </Text>
-        <Pressable
-          accessibilityRole="button"
+        <Press
+          flat
           accessibilityLabel="Change the reason"
           hitSlop={8}
           onPress={() => setReason(null)}
@@ -122,7 +123,7 @@ export function ReportSheet(props: {
           <Text variant="ui" style={styles.underlined}>
             Change
           </Text>
-        </Pressable>
+        </Press>
       </View>
       <Field
         label="Anything to add? You can skip this."

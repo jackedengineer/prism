@@ -29,7 +29,7 @@ export function Press(
     ref?: Ref<HostInstance> | undefined;
   },
 ) {
-  const { style, flat, onPressIn, onPressOut, disabled, ...rest } = props;
+  const { style, flat, onPressIn, onPressOut, disabled, accessibilityState, ...rest } = props;
   const down = useSharedValue(0);
   const still = useReducedMotion();
   const pressed = useAnimatedStyle(() =>
@@ -40,7 +40,7 @@ export function Press(
   return (
     <AnimatedPressable
       accessibilityRole="button"
-      accessibilityState={{ disabled: !!disabled }}
+      accessibilityState={{ disabled: !!disabled, ...accessibilityState }}
       disabled={disabled}
       {...rest}
       onPressIn={(e) => {

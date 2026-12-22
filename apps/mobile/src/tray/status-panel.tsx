@@ -12,8 +12,9 @@ import { useStream } from "@/utils/use-stream";
 import { MS } from "./motion";
 
 const DOT = 8;
-/** The dot's ring grows to this many times the dot and fades: "still working". */
+/** A new sentence fades in. */
 const appear = { from: { opacity: 0 }, to: { opacity: 1 } };
+/** The dot's ring grows to 2.8 times the dot as it fades: "still working". */
 const pulse = {
   from: { opacity: 0.5, transform: [{ scale: 1 }] },
   to: { opacity: 0, transform: [{ scale: 2.8 }] },

@@ -4,12 +4,13 @@ import { type AccountInfo, PAGES, SUPPORT_EMAIL } from "@prism/protocol";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { type ReactNode, useEffect, useState } from "react";
-import { Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Linking, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useServices } from "@/app-context";
 import { Button } from "@/components/button";
 import { CompanyFacts } from "@/components/company-facts";
 import { Icon } from "@/components/icon";
+import { Press } from "@/components/press";
 import { Sheet } from "@/components/sheet";
 import { Text } from "@/components/text";
 import { PRISM_URL } from "@/config";
@@ -23,15 +24,14 @@ export function Settings() {
   return (
     <SafeAreaView edges={["top", "bottom"]} style={[styles.page, { backgroundColor: color.page }]}>
       <View style={[styles.bar, { borderColor: color.line }]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Home"
+        <Press
+          accessibilityLabel="Back"
           onPress={() => router.back()}
           hitSlop={8}
           style={styles.back}
         >
           <Icon name="back" color={color.text} />
-        </Pressable>
+        </Press>
         <Text variant="heading" accessibilityRole="header">
           Settings
         </Text>
@@ -67,11 +67,11 @@ function Section(props: { title: string; children: ReactNode }) {
 
 function LinkRow(props: { label: string; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="link" onPress={props.onPress} style={styles.link}>
+    <Press flat accessibilityRole="link" onPress={props.onPress} style={styles.link}>
       <Text variant="ui" style={styles.underlined}>
         {props.label}
       </Text>
-    </Pressable>
+    </Press>
   );
 }
 
@@ -168,8 +168,8 @@ function Companies() {
                 }
               />
             )}
-            <Pressable
-              accessibilityRole="button"
+            <Press
+              flat
               accessibilityState={{ expanded: shown }}
               onPress={() => setOpen(shown ? null : c.id)}
               style={styles.link}
@@ -177,7 +177,7 @@ function Companies() {
               <Text variant="ui" style={styles.underlined}>
                 What {c.name} gets
               </Text>
-            </Pressable>
+            </Press>
             {shown && <CompanyFacts company={c} />}
           </View>
         );

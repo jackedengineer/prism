@@ -234,6 +234,25 @@ describe("for a screen reader", () => {
     }
   });
 
+  it("goes back to the answer when its actions close after a copy, since what it was on is gone", async () => {
+    jest.useFakeTimers();
+    try {
+      const { services } = await answered();
+      await fireEvent.press(screen.getByRole("button", { name: "Answer actions" }));
+      await settle();
+      expect(focused()).toBe(1);
+      await fireEvent.press(screen.getByRole("button", { name: "Copy" }));
+      expect(await screen.findByRole("button", { name: "Copied" })).toBeTruthy();
+      await act(async () => jest.advanceTimersByTime(1000));
+      await settle();
+      expect(screen.queryByRole("button", { name: "Copied" })).toBeNull();
+      expect(focused()).toBe(2);
+      services.app.workspace.close();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("is left where it is reading when the app changes the tray by itself", async () => {
     const { services, id } = await answered();
     const view = await threadView(services.app.workspace.store, id);

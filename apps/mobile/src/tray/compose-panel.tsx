@@ -1,7 +1,7 @@
 import { useAnswering, useDraft } from "@prism/client/react";
 import { modelInfo } from "@prism/models";
 import { tray as trayTokens } from "@prism/tokens";
-import { type Ref, useEffect, useRef, useState } from "react";
+import { type Ref, useCallback, useEffect, useRef, useState } from "react";
 import {
   type GestureResponderEvent,
   type HostInstance,
@@ -65,17 +65,24 @@ export function ComposePanel(props: ComposePanelProps) {
   // The draft is saved a second after typing stops. If this thread leaves the page sooner than
   // that, save what was typed on the way out, so it is there when the thread comes back.
   const unsaved = useRef<string | null>(null);
+  const gone = useRef(false);
   const { threadId } = props;
-  useEffect(
-    () => () => {
-      const text = unsaved.current;
-      if (text === null) return;
+  // One composer per thread (the screen keys it), so none of these change while it is mounted.
+  const keep = useCallback(
+    (text: string) => {
       actions
         .saveDraft(threadId, text)
         .catch((err: unknown) => app.log.error("composer.draft_save_failed", { err }));
     },
     [actions, app, threadId],
   );
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      if (unsaved.current !== null) keep(unsaved.current);
+    };
+  }, [keep]);
 
   const { onScrolls } = props;
   useEffect(() => onScrolls(scrolls), [scrolls, onScrolls]);
@@ -120,7 +127,9 @@ export function ComposePanel(props: ComposePanelProps) {
       setContent(line);
       await props.onSend(value, modelId);
     } catch (err) {
-      typed(value); // nothing is lost
+      // Nothing is lost: back in the box, or in this thread's draft if it has left the page.
+      if (gone.current) keep(value);
+      else typed(value);
       app.log.error("composer.send_failed", { err });
     } finally {
       setSending(false);
