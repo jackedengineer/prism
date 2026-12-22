@@ -38,7 +38,7 @@
 
 ## With the owner
 - [ ] Real answers checked on web, Android and iPhone (Expo Go)
-- [ ] Production address added to the Google sign-in client
+- [x] Production address added to the Google sign-in client
 - [ ] Monthly spend limit in the Claude Console
 - [ ] Play Console: app created, testers added (12 or more, for 14 days in a row)
 - [ ] A Google account for Google's reviewers
