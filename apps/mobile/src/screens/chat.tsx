@@ -1,9 +1,6 @@
 import {
-  countWords,
   openEnd,
   type SentMessage,
-  statusLabel,
-  type ThreadAnswer,
   type ThreadView,
   TRAY_AT_REST,
   type TrayEvent,
@@ -14,7 +11,6 @@ import {
   trayShape,
 } from "@prism/client";
 import { useAnswering, useLiveQuery } from "@prism/client/react";
-import { modelInfo } from "@prism/models";
 import { motion, tray as trayTokens } from "@prism/tokens";
 import * as Clipboard from "expo-clipboard";
 import { router, useFocusEffect } from "expo-router";
@@ -56,7 +52,6 @@ import { ModelsPanel } from "@/tray/models-panel";
 import { StatusPanel } from "@/tray/status-panel";
 import { ThreadsHead, ThreadsList } from "@/tray/threads-sheet";
 import { tap } from "@/utils/haptics";
-import { useStream } from "@/utils/use-stream";
 import { HomePage } from "./home-page";
 import { ThreadPage } from "./thread-page";
 
@@ -259,7 +254,6 @@ export function Chat(props: { initialThreadId?: string | null }) {
   };
 
   const shape = trayShape(tray);
-  const label = useStatusLabel(headAnswer, options?.modelId);
   const title = view ? threadTitle(view, unshown) : "";
   // What the page leaves free at its foot: the resting tray and the gap under it.
   const room = rest + EDGE + insets.bottom;
@@ -382,7 +376,9 @@ export function Chat(props: { initialThreadId?: string | null }) {
           ),
           status: (
             <StatusPanel
-              label={label}
+              active={shape === "status"}
+              answer={headAnswer}
+              nextModelId={options?.modelId}
               landRef={landAt("status")}
               onStop={
                 stopRunId
@@ -471,24 +467,6 @@ export function Chat(props: { initialThreadId?: string | null }) {
       )}
     </View>
   );
-}
-
-/** The status pill's words for the answer at the end of the thread. */
-function useStatusLabel(answer: ThreadAnswer | undefined, nextModelId: string | undefined): string {
-  const live = !!answer?.sent && (answer.status === "queued" || answer.status === "running");
-  const stream = useStream(answer?.runId ?? null, live);
-  const words = live && stream ? countWords(stream.text) : 0;
-  const model = modelInfo(answer?.modelId ?? nextModelId ?? "")?.short ?? "The model";
-  const phase = !answer
-    ? "starting"
-    : !answer.sent
-      ? "unsent"
-      : answer.status === "queued"
-        ? "starting"
-        : words > 0
-          ? "writing"
-          : "thinking";
-  return statusLabel({ model, phase, words });
 }
 
 const styles = StyleSheet.create({

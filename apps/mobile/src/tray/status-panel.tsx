@@ -1,3 +1,5 @@
+import { type AnswerPhase, countWords, statusLabel, type ThreadAnswer } from "@prism/client";
+import { modelInfo } from "@prism/models";
 import { tray as trayTokens } from "@prism/tokens";
 import type { Ref } from "react";
 import { type HostInstance, StyleSheet, View } from "react-native";
@@ -6,21 +8,41 @@ import { Icon } from "@/components/icon";
 import { Press } from "@/components/press";
 import { Text } from "@/components/text";
 import { useTheme } from "@/theme";
+import { useStream } from "@/utils/use-stream";
+import { MS } from "./motion";
 
 const DOT = 8;
 /** The dot's ring grows to this many times the dot and fades: "still working". */
+const appear = { from: { opacity: 0 }, to: { opacity: 1 } };
 const pulse = {
   from: { opacity: 0.5, transform: [{ scale: 1 }] },
   to: { opacity: 0, transform: [{ scale: 2.8 }] },
 };
 
+/** Where the answer at the end of the thread has got to, and how many words it has. */
+function useProgress(answer: ThreadAnswer | undefined): { phase: AnswerPhase; words: number } {
+  const live = !!answer?.sent && (answer.status === "queued" || answer.status === "running");
+  const stream = useStream(answer?.runId ?? null, live);
+  const words = live && stream ? countWords(stream.text) : 0;
+  if (!answer) return { phase: "starting", words };
+  if (!answer.sent) return { phase: "unsent", words };
+  if (answer.status === "queued") return { phase: "starting", words };
+  return { phase: words > 0 ? "writing" : "thinking", words };
+}
+
 /**
  * The tray while an answer is being written: what is happening, and Stop. The words change as
  * the answer does, so they are not a live region: the thread announces "Answering" and "Answer
- * ready" once each instead.
+ * ready" once each instead. This is the only part of the screen that follows the answer word
+ * by word, besides the answer itself.
  */
 export function StatusPanel(props: {
-  label: string;
+  /** The tray is this shape now. Hidden, the pill stays mounted but nothing in it moves. */
+  active: boolean;
+  /** The answer being written, once the thread has it. */
+  answer: ThreadAnswer | undefined;
+  /** The model a message just sent will be answered by, until the thread has its answer. */
+  nextModelId: string | undefined;
   onStop: (() => void) | null;
   /** The pill has no threads button: a drag up opens them, and so does this, for a screen reader. */
   onThreads: () => void;
@@ -29,10 +51,15 @@ export function StatusPanel(props: {
 }) {
   const { color } = useTheme();
   const still = useReducedMotion();
+  const { phase, words } = useProgress(props.answer);
+  const model = modelInfo(props.answer?.modelId ?? props.nextModelId ?? "")?.short ?? "The model";
+  const label = statusLabel({ model, phase, words });
+  // "Thinking" and "Writing" are different sentences: the new one fades in. A new count isn't.
+  const sentence = phase === "writing" ? "writing" : label;
   return (
     <View style={styles.pill}>
       <View style={styles.dotBox}>
-        {!still && (
+        {props.active && !still && (
           <Animated.View
             style={[
               styles.dot,
@@ -49,19 +76,31 @@ export function StatusPanel(props: {
         )}
         <View style={[styles.dot, { backgroundColor: color.accent }]} />
       </View>
-      <Text
-        ref={props.landRef}
-        variant="ui"
-        color="onTray"
-        numberOfLines={2}
-        accessibilityActions={[{ name: "threads", label: "Threads" }]}
-        onAccessibilityAction={(e) => {
-          if (e.nativeEvent.actionName === "threads") props.onThreads();
-        }}
-        style={styles.label}
+      <Animated.View
+        key={sentence}
+        style={[
+          styles.words,
+          {
+            animationName: appear,
+            animationDuration: MS.appear,
+            animationTimingFunction: "ease-out",
+          },
+        ]}
       >
-        {props.label}
-      </Text>
+        <Text
+          ref={props.landRef}
+          variant="ui"
+          color="onTray"
+          numberOfLines={2}
+          accessibilityActions={[{ name: "threads", label: "Threads" }]}
+          onAccessibilityAction={(e) => {
+            if (e.nativeEvent.actionName === "threads") props.onThreads();
+          }}
+          style={styles.tabular}
+        >
+          {label}
+        </Text>
+      </Animated.View>
       {props.onStop && (
         <Press
           accessibilityLabel="Stop"
@@ -88,6 +127,7 @@ const styles = StyleSheet.create({
   dotBox: { width: DOT, height: DOT },
   dot: { width: DOT, height: DOT, borderRadius: DOT / 2 },
   ring: { position: "absolute" },
-  label: { flexGrow: 1, flexShrink: 1, fontVariant: ["tabular-nums"] },
+  words: { flexGrow: 1, flexShrink: 1 },
+  tabular: { fontVariant: ["tabular-nums"] },
   stop: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
 });
