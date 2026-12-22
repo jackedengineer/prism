@@ -1,0 +1,95 @@
+# The phone app on EAS. After CI passes on main: publishes an over-the-air update to the
+# "preview" channel, which Expo Go (iPhone) and preview builds (Android) open. Run it by hand
+# (Actions → Phone app (EAS) → Run) with "android build" ticked to build an installable APK;
+# a build is only needed when native modules or app config change. Needs the EXPO_TOKEN secret.
+name: Phone app (EAS)
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      android_build:
+        description: "Also build an Android APK for the test phone"
+        type: boolean
+        default: false
+
+concurrency:
+  group: mobile-eas
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  eas:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: staging
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      # Baked into the update's JavaScript (eas.json sets the same for builds).
+      EXPO_PUBLIC_PRISM_URL: https://${{ vars.STAGING_HOST }}
+      EXPO_PUBLIC_PRISM_ENV: staging
+      EXPO_PUBLIC_SENTRY_DSN: ${{ vars.EXPO_PUBLIC_SENTRY_DSN }}
+    steps:
+      - name: Check the settings are present
+        working-directory: .
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::Add the EXPO_TOKEN secret (expo.dev → Account settings → Access tokens)."
+            exit 1
+          fi
+          if [ -z "${{ vars.STAGING_HOST }}" ]; then
+            echo "::error::STAGING_HOST is not set."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        working-directory: .
+      - name: Sign in to Expo
+        run: npx -y eas-cli@latest whoami
+      - name: Link the EAS project (finds it by slug after the first run)
+        id: project
+        run: |
+          npx -y eas-cli@latest init --non-interactive --force
+          id=$(npx expo config --json | jq -r '.extra.eas.projectId')
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          {
+            echo "### EAS project"
+            echo "Project id: \`$id\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish the update for Expo Go and preview builds
+        run: |
+          npx -y eas-cli@latest update --channel preview --platform all --non-interactive \
+            --message "$(git log -1 --format=%h): $(git log -1 --format=%s | cut -c1-60)" --json > "$RUNNER_TEMP/update.json"
+          id="${{ steps.project.outputs.id }}"
+          {
+            echo "### Open on a phone"
+            echo "Expo Go (iPhone or Android): \`exp://u.expo.dev/$id?channel-name=preview\`"
+            echo "Or scan the update's QR code on expo.dev → Projects → prism → Updates."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Build the Android APK
+        if: ${{ inputs.android_build }}
+        run: |
+          npx -y eas-cli@latest build --platform android --profile preview --non-interactive --no-wait --json > "$RUNNER_TEMP/build.json"
+          url=$(jq -r '.[0].id | "https://expo.dev/accounts/_/projects/prism/builds/" + .' "$RUNNER_TEMP/build.json")
+          echo "### Android build started" >> "$GITHUB_STEP_SUMMARY"
+          echo "When it finishes, open it on the phone from expo.dev → Projects → prism → Builds ($url)." >> "$GITHUB_STEP_SUMMARY"

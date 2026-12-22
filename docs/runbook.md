@@ -139,3 +139,15 @@ Each asks which version (the deploy tags versions with the commit). Then fix for
 
 - The runner and API bind each other's Durable Objects, which Cloudflare refuses while one doesn't exist. On a first deploy the workflow creates the runner without that link, deploys the API, then deploys the full runner (`scripts/runner-bootstrap-config.mjs`).
 - Confirm a forced server error in Sentry shows source lines, not the bundled `index.js`. If it doesn't, the Workers source map upload needs a different `--url-prefix`.
+
+## Phone app (EAS)
+
+**Where it runs.** `.github/workflows/mobile-eas.yml`, after CI passes on main, publishes an over-the-air update to the `preview` channel. Run it by hand with "android build" ticked to build an installable APK; a new build is needed only when native modules, permissions or app config change. Builds and updates point at staging (`EXPO_PUBLIC_PRISM_URL`).
+
+**Settings.** `EXPO_TOKEN` (secret, from expo.dev → Account settings → Access tokens). `EXPO_PUBLIC_SENTRY_DSN` (variable, a Sentry project for React Native); without it the app sends no errors.
+
+**Opening it.** iPhone: Expo Go, with the link in the workflow's summary or the QR code on expo.dev → prism → Updates. Android: install the APK from expo.dev → prism → Builds, which then takes updates from the `preview` channel.
+
+**Sign-in from Expo Go.** The server hands codes only to listed addresses (`APP_REDIRECTS`). Staging lists our Expo project's prefix, `exp://u.expo.dev/<project id>/*`; builds use `prism://auth`. If sign-in says "This link didn't come from the Prism app", the address the app sent isn't listed: compare it with `APP_REDIRECTS` in `apps/api/wrangler.jsonc`.
+
+**Roll back an update.** expo.dev → prism → Updates → the previous group → Republish, or `eas update:republish --group <id>`.

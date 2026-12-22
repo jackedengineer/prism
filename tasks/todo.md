@@ -43,8 +43,9 @@ Verify: CI green.
 - [ ] A Sentry project for the phone app (EXPO_PUBLIC_SENTRY_DSN); until then nothing is sent
 
 ## Task 10: EAS
-- [ ] `eas.json` and app config (API 36, edge to edge, backups off)
-- [ ] Android preview build workflow; EAS Update for Expo Go on push to main
+- [x] `eas.json` and app config (SDK 58 targets API 36, edge to edge, backups off, runtime version for Expo Go)
+- [x] Android preview build workflow; EAS Update for Expo Go on push to main
+- [ ] First run with EXPO_TOKEN: commit the project id, list its Expo Go prefix in staging APP_REDIRECTS
 
 ### Checkpoint C: the owner runs it on both phones against staging.
 

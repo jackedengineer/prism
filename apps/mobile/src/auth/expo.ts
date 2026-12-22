@@ -42,7 +42,9 @@ export function createPhoneSession(): PhoneSession {
     apiUrl: PRISM_URL,
     webUrl: PRISM_URL,
     // prism://auth in a build; exp://<host>/--/auth in Expo Go, which the server must list.
-    redirect: Linking.createURL("auth"),
+    // Expo Go adds the update's channel as a query; the auth session matches on the scheme,
+    // and the server accepts only exact addresses, so the query is left off.
+    redirect: Linking.createURL("auth").split("?")[0] ?? "prism://auth",
     platform: Platform.OS === "ios" ? "ios" : "android",
     secrets: secureStore,
     browser,
