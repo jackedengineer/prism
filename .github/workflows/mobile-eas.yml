@@ -1,7 +1,8 @@
 # The phone app on EAS. After CI passes on main: publishes an over-the-air update to the
-# "preview" channel, which Expo Go (iPhone) and preview builds (Android) open. Run it by hand
-# (Actions → Phone app (EAS) → Run) with "android build" ticked to build an installable APK;
-# a build is only needed when native modules or app config change. Needs the EXPO_TOKEN secret.
+# "preview" channel, which Expo Go (iPhone) and preview builds (Android) open. Those talk to
+# staging. Run it by hand (Actions → Phone app (EAS) → Run) and pick a build to make an Android
+# app; a build is needed when native modules or app config change, and for every production
+# release. Production builds take no over-the-air updates. Needs the EXPO_TOKEN secret.
 name: Phone app (EAS)
 
 on:
@@ -11,10 +12,15 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
-      android_build:
-        description: "Also build an Android APK for the test phone"
-        type: boolean
-        default: false
+      build:
+        description: "Android build"
+        type: choice
+        default: none
+        options:
+          - none
+          - preview (staging, installs on a phone)
+          - production-apk (production, installs on a phone)
+          - production (production, for Google Play)
 
 concurrency:
   group: mobile-eas
@@ -66,6 +72,17 @@ jobs:
         working-directory: .
       - name: Sign in to Expo
         run: npx -y eas-cli@latest whoami
+      - name: Which build
+        id: pick
+        env:
+          CHOICE: ${{ inputs.build }}
+        run: |
+          profile="${CHOICE%% *}"; [ "$profile" = "none" ] && profile=""
+          case "$profile" in ""|preview|production-apk|production) ;; *) echo "::error::Unknown build"; exit 1;; esac
+          if [ "${profile#production}" != "$profile" ] && [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Production builds come from main only"; exit 1
+          fi
+          echo "profile=$profile" >> "$GITHUB_OUTPUT"
       - name: Publish the update for Expo Go and preview builds
         run: |
           npx -y eas-cli@latest update --channel preview --platform all --non-interactive \
@@ -76,15 +93,25 @@ jobs:
             echo "Expo Go (iPhone or Android): \`exp://u.expo.dev/$id?channel-name=preview\`"
             echo "Use this link, not expo.dev's QR code: sign-in returns to exactly this address."
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Build the Android APK
-        if: ${{ inputs.android_build }}
+      - name: Build the Android app
+        if: ${{ steps.pick.outputs.profile != '' }}
+        env:
+          PROFILE: ${{ steps.pick.outputs.profile }}
         run: |
-          npx -y eas-cli@latest build --platform android --profile preview --non-interactive --no-wait --json > "$RUNNER_TEMP/build.json"
-          url=$(jq -r '.[0].id | "https://expo.dev/accounts/_/projects/prism/builds/" + .' "$RUNNER_TEMP/build.json")
-          echo "### Android build started" >> "$GITHUB_STEP_SUMMARY"
-          echo "When it finishes, open it on the phone from expo.dev → Projects → prism → Builds ($url)." >> "$GITHUB_STEP_SUMMARY"
+          # A production app that talks to staging, or the other way round, must never be built.
+          url=$(npx -y eas-cli@latest config --platform android --profile "$PROFILE" --json --non-interactive | jq -r '.buildProfile.env.EXPO_PUBLIC_PRISM_URL')
+          case "$PROFILE" in production*) want=https://prism.jacked.dev;; *) want="https://${{ vars.STAGING_HOST }}";; esac
+          [ "$url" = "$want" ] || { echo "::error::The $PROFILE build would talk to '$url', not $want"; exit 1; }
+          echo "ok: this build talks to $url"
+          npx -y eas-cli@latest build --platform android --profile "$PROFILE" --non-interactive --no-wait --json > "$RUNNER_TEMP/build.json"
+          page=$(jq -r '.[0].id | "https://expo.dev/accounts/jackedengineer/projects/prism/builds/" + .' "$RUNNER_TEMP/build.json")
+          echo "started: $page"
+          {
+            echo "### Android build started ($PROFILE)"
+            echo "When it finishes, open this on the phone, or download it for Google Play: $page"
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Recent Android builds
         if: ${{ !cancelled() }}
         run: |
           npx -y eas-cli@latest build:list --platform android --limit 3 --non-interactive --json > "$RUNNER_TEMP/builds.json"
-          jq -r '.[] | "build \(.id) \(.status) \(.gitCommitHash[0:7]) \(.createdAt)"' "$RUNNER_TEMP/builds.json"
+          jq -r '.[] | "build \(.id) \(.buildProfile) \(.status) \(.gitCommitHash[0:7]) \(.createdAt)"' "$RUNNER_TEMP/builds.json"

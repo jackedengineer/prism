@@ -158,7 +158,23 @@ pnpm -F @prism/testing test:e2e                     # end-to-end against wrangle
 
 Simulated models: `sim/echo` answers normally; `sim/fail-early`, `sim/cutoff` and `sim/stall` fail in the ways the architecture plans for.
 
-## Staging
+## Deploys
+
+Two environments, set up the same way. The text below names staging; production has `-production` where staging has `-staging`.
+
+| | Staging | Production |
+|---|---|---|
+| Address | `STAGING_HOST` | `prism.jacked.dev`, or the variable `PRODUCTION_HOST` |
+| Deployed | after CI passes on `main` | by hand: **Actions → Deploy production → Run workflow**, only a commit that passed CI and is on staging |
+| Accounts database | the one in `STAGING_DATABASE_URL` | `prism_production` on the same Neon server, with the same login. The first deploy creates it |
+| Session secret | `STAGING_AUTH_SECRET` | made on the first deploy and kept only in Cloudflare |
+| Metrics dataset | `prism_metrics_staging` | `prism_metrics` |
+| Phone app | Expo Go and the `preview` build | the `production` and `production-apk` builds |
+| Expo Go can sign in | yes | no: its address isn't in `APP_REDIRECTS` |
+
+The databases are separate because each environment's hourly job finishes the deletions it finds in its own database, against its own workspaces. In one shared database, staging would mark production's deletions as done without erasing anything. They do share one Neon server: resetting its password means deploying both.
+
+The Google sign-in client needs both addresses under "Authorized JavaScript origins".
 
 One hostname (`STAGING_HOST`, for example `staging.example.com`) serves everything: the web app is the `prism-web-staging` Worker on a Custom Domain, and routes send `/v1/*` and `/health` to `prism-api-staging`. Answers run in `prism-runner-staging`, which has no public address. None of the three is on `workers.dev`. Accounts live in the Neon database behind the Hyperdrive config `prism-accounts-staging` (caching off). Logs, traces and metrics are as above, under the `-staging` Worker names and the `prism_metrics_staging` dataset. Errors go to Sentry with environment `staging`, under the releases `prism-api@<commit>`, `prism-runner@<commit>` and `prism-web@<commit>`.
 
@@ -178,7 +194,7 @@ Run **Actions → Verify settings** after changing any of them; it checks each o
 
 ### Deploy
 
-Automatic after CI passes on `main`; by hand with **Actions → Deploy staging → Run workflow** (any branch). Order: Hyperdrive config, database migrations, API, runner, web, smoke test (`scripts/smoke-staging.sh <host>`, which you can also run yourself), then releases, source maps and the deploy go to Sentry. A Sentry failure only warns: the deploy is already live. One deploy runs at a time; a re-run is safe.
+Automatic after CI passes on `main`; by hand with **Actions → Deploy staging → Run workflow** (any branch). Order: Hyperdrive config, database migrations, API, runner, web, smoke test (`scripts/smoke.sh <host>`, which you can also run yourself), then releases, source maps and the deploy go to Sentry. A Sentry failure only warns: the deploy is already live. One deploy runs at a time; a re-run is safe.
 
 Migrations must be additive (add tables and columns; drop them only in a later release, after no deployed version uses them), because the old version keeps serving while the new one deploys, and a rollback does not undo a migration.
 
@@ -197,6 +213,7 @@ Each asks which version (the deploy tags versions with the commit). Then fix for
 ### Rotate a secret
 
 - **`STAGING_AUTH_SECRET`:** set the new value in GitHub and run the deploy. Every access token becomes invalid; apps refresh with their session cookie, so nobody is signed out. To sign everyone out as well, revoke sessions: `UPDATE sessions SET revoked_at = now(), revoked_reason = 'sign_out' WHERE revoked_at IS NULL;`
+- **Production's session secret:** `cd apps/api && openssl rand -base64 32 | npx wrangler secret put AUTH_SECRET --env production`. Same effect as above.
 - **Database password:** reset it in Neon, update `STAGING_DATABASE_URL`, run the deploy (it updates the Hyperdrive config before anything else).
 - **`ANTHROPIC_API_KEY`:** create the new key, update GitHub, run Verify settings, run the deploy, then delete the old key. If a key has leaked, delete it first: answers fail with "couldn't answer" until the deploy.
 - **Cloudflare or Sentry token:** create the new one, update GitHub, run Verify settings, then delete the old one.
@@ -208,7 +225,15 @@ Each asks which version (the deploy tags versions with the commit). Then fix for
 
 ## Phone app (EAS)
 
-**Where it runs.** `.github/workflows/mobile-eas.yml`, after CI passes on main, publishes an over-the-air update to the `preview` channel. Run it by hand with "android build" ticked to build an installable APK; a new build is needed only when native modules, permissions or app config change. Builds and updates point at staging (`EXPO_PUBLIC_PRISM_URL`).
+**Where it runs.** `.github/workflows/mobile-eas.yml`, after CI passes on main, publishes an over-the-air update to the `preview` channel. Those updates and the `preview` build point at staging. Run it by hand and pick a build to make an Android app; a new build is needed when native modules, permissions or app config change, and for every production release.
+
+| Build | Talks to | For |
+|---|---|---|
+| `preview` | staging | An APK for testing the next version |
+| `production-apk` | production | An APK to install straight on a phone |
+| `production` | production | The bundle to upload to Google Play |
+
+Production builds take no over-the-air updates: nothing is published to their channel, because an update made for newer native code could stop an installed app from starting. All three use the same app ID, so installing one replaces another; the app then signs out, because its sign-in belongs to the other server. Google signs the Play version with its own key, so remove an APK before installing from Play.
 
 **Settings.** `EXPO_TOKEN` (secret, from expo.dev → Account settings → Access tokens). `EXPO_PUBLIC_SENTRY_DSN` (variable, a Sentry project for React Native); without it the app sends no errors.
 

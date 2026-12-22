@@ -36,7 +36,7 @@
     }
   ],
   "vars": {
-    // Safe defaults for a deploy. Local development overrides these in .dev.vars.
+    // Safe defaults; only env.staging and env.production are ever deployed. Local development overrides these in .dev.vars.
     "ENVIRONMENT": "production",
     "LOG_LEVEL": "info",
     "SIM_TOKEN_DELAY_MS": "30",
@@ -80,6 +80,36 @@
         // Staging adds our own Expo project's preview channel in Expo Go: this exact address,
         // which the app sends (apps/mobile/src/auth/redirect.ts).
         "APP_REDIRECTS": "prism://auth,exp://u.expo.dev/ce9eb44d-e911-4bac-adc7-b4ca66fd7099/--/auth?channel-name=preview"
+      }
+    },
+    "production": {
+      "name": "prism-api-production",
+      "workers_dev": false,
+      "preview_urls": false,
+      "durable_objects": {
+        "bindings": [
+          { "name": "WORKSPACE", "class_name": "WorkspaceObject" },
+          { "name": "RUN", "class_name": "RunObject", "script_name": "prism-runner-production" }
+        ]
+      },
+      "analytics_engine_datasets": [{ "binding": "METRICS", "dataset": "prism_metrics" }],
+      "ratelimits": [
+        {
+          "name": "AUTH_RATE_LIMIT",
+          "namespace_id": "1003",
+          "simple": { "limit": 30, "period": 60 }
+        }
+      ],
+      // Replaced by the deploy workflow with the production Hyperdrive config's id.
+      "hyperdrive": [{ "binding": "ACCOUNTS", "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee" }],
+      "vars": {
+        "ENVIRONMENT": "production",
+        "LOG_LEVEL": "info",
+        "SIM_TOKEN_DELAY_MS": "30",
+        "RUN_STALL_MS": "60000",
+        "RUN_MAX_MS": "600000",
+        "ALLOWED_ORIGINS": "",
+        "APP_REDIRECTS": "prism://auth"
       }
     }
   }

@@ -11,7 +11,8 @@
     "typecheck": "pnpm -r --parallel run typecheck",
     "lint": "biome check .",
     "format": "biome check --write .",
-    "test": "pnpm -r run test",
+    "test": "pnpm run test:scripts && pnpm -r run test",
+    "test:scripts": "node --test scripts/*.test.mjs",
     "db:migrate": "DATABASE_URL=${DATABASE_URL:-postgres://prism:prism@localhost:5432/prism_dev} node apps/api/scripts/migrate.mjs"
   },
   "devDependencies": {

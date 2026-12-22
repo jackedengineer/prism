@@ -2,11 +2,13 @@
 /**
  * Applies apps/api/migrations/*.sql to the accounts database, each once, in name order, each
  * in its own transaction. Usage: DATABASE_URL=postgres://... node scripts/migrate.mjs
+ * DATABASE_NAME, when set, picks another database on the same server.
  * Prints names and counts only, never the connection string.
  */
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import pg from "pg";
+import { databaseUrl } from "../../../scripts/database-url.mjs";
 
 const DIR = join(import.meta.dirname, "..", "migrations");
 // Two deploys at once must not both migrate: an advisory lock serialises them.
@@ -49,12 +51,8 @@ export async function migrate(connectionString, log = console.log) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const url = process.env.DATABASE_URL;
-  if (!url) {
-    console.error("DATABASE_URL is not set");
-    process.exit(1);
-  }
-  migrate(url).catch((err) => {
+  const run = async () => migrate(databaseUrl());
+  run().catch((err) => {
     console.error(err instanceof Error ? err.message : err);
     process.exit(1);
   });

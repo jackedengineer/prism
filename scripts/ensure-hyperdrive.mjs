@@ -3,8 +3,11 @@
 // connection details in step with DATABASE_URL, and prints only its id. Caching stays off:
 // sessions and sign-ins must never read a stale row.
 //
-// Env: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, DATABASE_URL, HYPERDRIVE_NAME.
+// Env: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, DATABASE_URL, HYPERDRIVE_NAME, and
+// DATABASE_NAME for another database on the same server.
 // The password is never printed; errors show Cloudflare's error codes only.
+
+import { databaseUrl } from "./database-url.mjs";
 
 const {
   CLOUDFLARE_API_TOKEN: token,
@@ -53,7 +56,7 @@ function fail(message) {
   process.exit(1);
 }
 
-const body = { name, origin: originFrom(DATABASE_URL), caching: { disabled: true } };
+const body = { name, origin: originFrom(databaseUrl()), caching: { disabled: true } };
 const existing = (await call("GET", base)).find((c) => c.name === name);
 const config = existing
   ? await call("PUT", `${base}/${existing.id}`, body)

@@ -1,6 +1,5 @@
-# Deploys staging: the answer runner, the API and the web app, in that order, on one hostname.
-# Runs after CI passes on main, or by hand from any branch (Actions → Deploy staging → Run).
-# Every step is safe to re-run. How to roll back and rotate secrets: docs/runbook.md, "Staging".
+# Deploys staging after CI passes on main, or by hand from any branch (Actions → Deploy staging).
+# What it does: deploy.yml.
 name: Deploy staging
 
 on:
@@ -10,16 +9,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# One deploy at a time, and never cancel one half-way through.
-concurrency:
-  group: deploy-staging
-  cancel-in-progress: false
-
 permissions:
   contents: read
 
 jobs:
-  deploy:
+  staging:
     # Only after a push to main in this repository passed CI, never for a pull request (a fork's
     # branch can also be called main).
     if: >-
@@ -27,186 +21,10 @@ jobs:
       (github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.event == 'push' &&
        github.event.workflow_run.head_repository.full_name == github.repository)
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    environment:
-      name: staging
-      url: https://${{ vars.STAGING_HOST }}
-    env:
-      WRANGLER_HIDE_BANNER: "true"
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
-      STAGING_HOST: ${{ vars.STAGING_HOST }}
-      GOOGLE_CLIENT_ID_WEB: ${{ vars.GOOGLE_CLIENT_ID_WEB }}
-      SENTRY_DSN_API: ${{ secrets.SENTRY_DSN_API }}
-      VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN || secrets.VITE_SENTRY_DSN }}
-      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-      SENTRY_ORG: ${{ vars.SENTRY_ORG || secrets.SENTRY_ORG }}
-      # Real answers. Without the key staging still deploys, and answers with the simulated model.
-      AI_COMPANIES: ${{ secrets.ANTHROPIC_API_KEY != '' && 'anthropic' || '' }}
-      SENTRY_CLI: npx -y -p @sentry/cli@4.9.0 sentry
-    steps:
-      - name: Every setting is present
-        env:
-          STAGING_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
-          STAGING_AUTH_SECRET: ${{ secrets.STAGING_AUTH_SECRET }}
-        run: |
-          missing=0
-          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID STAGING_HOST GOOGLE_CLIENT_ID_WEB \
-              STAGING_DATABASE_URL STAGING_AUTH_SECRET SENTRY_DSN_API VITE_SENTRY_DSN SENTRY_AUTH_TOKEN SENTRY_ORG; do
-            if [ -z "${!name}" ]; then echo "::error::$name is not set (see docs/runbook.md, Staging)"; missing=1; fi
-          done
-          if [ -n "$STAGING_AUTH_SECRET" ] && [ "${#STAGING_AUTH_SECRET}" -lt 43 ]; then
-            echo "::error::STAGING_AUTH_SECRET must be at least 32 random bytes (openssl rand -base64 32)"; missing=1
-          fi
-          if [[ "$STAGING_HOST" == *"://"* || "$STAGING_HOST" == */* ]]; then
-            echo "::error::STAGING_HOST is a hostname only, like staging.example.com"; missing=1
-          fi
-          if [ -z "$AI_COMPANIES" ]; then
-            echo "::warning::ANTHROPIC_API_KEY is not set, so staging will only give simulated answers"
-          fi
-          exit $missing
-
-      - uses: actions/checkout@v7
-        with:
-          # After CI, deploy exactly the commit CI passed.
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-
-      - name: Name this release
-        run: |
-          sha=$(git rev-parse --short=12 HEAD)
-          {
-            echo "SHA=$sha"
-            echo "RELEASE_SERVER=prism-api@$sha"
-            echo "RELEASE_RUNNER=prism-runner@$sha"
-            echo "RELEASE_WEB=prism-web@$sha"
-          } >> "$GITHUB_ENV"
-
-      - name: Accounts database connection (Hyperdrive)
-        env:
-          DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
-          HYPERDRIVE_NAME: prism-accounts-staging
-        run: |
-          id=$(node scripts/ensure-hyperdrive.mjs)
-          [[ "$id" =~ ^[0-9a-f]{32}$ ]] || { echo "::error::unexpected Hyperdrive id"; exit 1; }
-          sed -i "s/ffffffffffffffffffffffffffffffff/$id/" apps/api/wrangler.jsonc
-          grep -q "$id" apps/api/wrangler.jsonc
-
-      # Additive migrations only (architecture: expand, then contract in a later release), so
-      # the running version keeps working while the new one deploys.
-      - name: Migrate the accounts database
-        env:
-          DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
-        run: node apps/api/scripts/migrate.mjs
-
-      - name: Secrets file for the Workers
-        env:
-          STAGING_AUTH_SECRET: ${{ secrets.STAGING_AUTH_SECRET }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: |
-          umask 077
-          # The AI key goes to the runner only: the API never talks to an AI company.
-          jq -n --arg a "$STAGING_AUTH_SECRET" --arg s "$SENTRY_DSN_API" '{AUTH_SECRET: $a, SENTRY_DSN: $s}' > "$RUNNER_TEMP/api-secrets.json"
-          jq -n --arg s "$SENTRY_DSN_API" --arg k "$ANTHROPIC_API_KEY" \
-            '{SENTRY_DSN: $s} + (if $k == "" then {} else {ANTHROPIC_API_KEY: $k} end)' > "$RUNNER_TEMP/runner-secrets.json"
-
-      # The API and the runner bind each other's Durable Objects, and Cloudflare refuses a
-      # binding to a Worker that doesn't exist. On an environment's first deploy only, create
-      # the runner without its link to the API; the full runner is deployed two steps later.
-      - name: First deploy only, create the runner without its API link
-        run: |
-          code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/prism-api-staging/settings")
-          if [ "$code" = "200" ]; then echo "API exists; nothing to do"; exit 0; fi
-          [ "$code" = "404" ] || { echo "::error::Unexpected HTTP $code checking for prism-api-staging"; exit 1; }
-          node scripts/runner-bootstrap-config.mjs staging
-          (cd apps/runner && npx wrangler deploy -c wrangler.bootstrap.json --env staging \
-            --secrets-file "$RUNNER_TEMP/runner-secrets.json" --message "staging bootstrap $SHA")
-          rm apps/runner/wrangler.bootstrap.json
-
-      - name: Deploy the API on https://${{ vars.STAGING_HOST }}/v1/*
-        working-directory: apps/api
-        run: |
-          npx wrangler deploy --env staging --outdir "$RUNNER_TEMP/api-bundle" \
-            --secrets-file "$RUNNER_TEMP/api-secrets.json" \
-            --route "$STAGING_HOST/v1/*" --route "$STAGING_HOST/health" \
-            --var "SENTRY_RELEASE:$RELEASE_SERVER" \
-            --var "ALLOWED_ORIGINS:https://$STAGING_HOST" \
-            --var "GOOGLE_CLIENT_IDS:$GOOGLE_CLIENT_ID_WEB" \
-            --var "AI_COMPANIES:$AI_COMPANIES" \
-            --tag "$SHA" --message "staging $SHA"
-
-      # Durable Object code updates immediately; an answer in progress is resumed by its
-      # alarm (architecture D3).
-      - name: Deploy the runner
-        working-directory: apps/runner
-        run: |
-          npx wrangler deploy --env staging --outdir "$RUNNER_TEMP/runner-bundle" \
-            --secrets-file "$RUNNER_TEMP/runner-secrets.json" \
-            --var "SENTRY_RELEASE:$RELEASE_RUNNER" --tag "$SHA" --message "staging $SHA"
-
-      - name: Remove secrets files
-        if: always()
-        run: rm -f "$RUNNER_TEMP"/*-secrets.json
-
-      - name: Build the web app
-        env:
-          VITE_RELEASE: ${{ env.RELEASE_WEB }}
-          VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID_WEB }}
-        run: |
-          pnpm -F @prism/web exec vite build --mode staging
-          node apps/web/scripts/budget.mjs
-
-      # Source maps never go to the public site. Debug IDs tie each file to its map; the maps
-      # are kept aside and sent to Sentry after the deploy.
-      - name: Keep the web source maps aside
-        run: |
-          $SENTRY_CLI sourcemap inject apps/web/dist
-          cp -R apps/web/dist "$RUNNER_TEMP/web-sentry"
-          find apps/web/dist -name '*.map' -delete
-          if [ -n "$(find apps/web/dist -name "*.map" -print -quit)" ]; then echo "::error::source maps left in dist"; exit 1; fi
-
-      - name: Deploy the web app on https://${{ vars.STAGING_HOST }}
-        working-directory: apps/web
-        run: npx wrangler deploy --env staging --domain "$STAGING_HOST" --tag "$SHA" --message "staging $SHA"
-
-      - name: Smoke test
-        run: scripts/smoke-staging.sh "$STAGING_HOST"
-
-      # Error reports work without this; it adds source lines and the deploy marker. A Sentry
-      # outage or a missing setting warns instead of failing a deploy that already went out.
-      - name: Releases, source maps and the deploy to Sentry
-        continue-on-error: true
-        env:
-          SENTRY_PROJECT_API: ${{ vars.SENTRY_PROJECT_API }}
-          SENTRY_PROJECT_WEB: ${{ vars.SENTRY_PROJECT_WEB }}
-        run: |
-          if [ -z "$SENTRY_PROJECT_API" ] || [ -z "$SENTRY_PROJECT_WEB" ]; then
-            echo "::warning::Set the variables SENTRY_PROJECT_API and SENTRY_PROJECT_WEB (project slugs) to send source maps to Sentry"
-            exit 0
-          fi
-          send() { # <project> <release> <dir> [upload flags]
-            local project=$1 release=$2 dir=$3; shift 3
-            $SENTRY_CLI release create "$SENTRY_ORG/$release" -p "$project" --ref "$SHA"
-            $SENTRY_CLI sourcemap upload "$SENTRY_ORG/$project" "$dir" --release "$release" "$@"
-            $SENTRY_CLI release deploy "$SENTRY_ORG/$release" staging --url "https://$STAGING_HOST"
-            $SENTRY_CLI release finalize "$SENTRY_ORG/$release"
-          }
-          send "$SENTRY_PROJECT_WEB" "$RELEASE_WEB" "$RUNNER_TEMP/web-sentry" --no-rewrite
-          send "$SENTRY_PROJECT_API" "$RELEASE_SERVER" "$RUNNER_TEMP/api-bundle" --no-rewrite
-          send "$SENTRY_PROJECT_API" "$RELEASE_RUNNER" "$RUNNER_TEMP/runner-bundle" --no-rewrite
-
-      - name: Summary
-        if: always()
-        run: |
-          {
-            echo "### Staging: ${{ job.status }}"
-            echo "Commit \`$SHA\` on https://$STAGING_HOST"
-            echo "Roll back: docs/runbook.md, Staging."
-          } >> "$GITHUB_STEP_SUMMARY"
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: staging
+      host: ${{ vars.STAGING_HOST }}
+      # After CI, deploy exactly the commit CI passed.
+      ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+    secrets: inherit

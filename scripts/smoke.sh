@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Checks a deployed environment from outside, as a browser would.
-#   scripts/smoke-staging.sh staging.example.com
+#   scripts/smoke.sh staging.example.com
 # SMOKE_BASE overrides the URL (for trying it locally); SMOKE_ENV the expected environment.
 # Waits up to a minute first, since a new Custom Domain or route can take a moment to answer.
 set -uo pipefail
-host="${1:?usage: smoke-staging.sh <host>}"
+host="${1:?usage: smoke.sh <host>}"
 base="${SMOKE_BASE:-https://$host}"
 expected_env="${SMOKE_ENV:-staging}"
 failed=0
@@ -33,6 +33,13 @@ code=$(status "$base/t/does-not-exist")
 if [ "$code" = "200" ]; then pass "deep links load the app"; else fail "deep link returned HTTP $code"; fi
 if grep -q "<div id=\"root\"" <<<"$(curl -s "$base/.vite/manifest.json")"; then pass "build manifest is not public"
 else fail "build manifest is public"; fi
+
+# Google Play and the App Store open these without the app, and without signing in.
+for page in "privacy:Privacy policy" "terms:Terms" "support:Help" "delete-account:Delete your"; do
+  body=$(curl -sL "$base/${page%%:*}")
+  if grep -q "<h1[^>]*>[^<]*${page#*:}" <<<"$body"; then pass "/${page%%:*} is public"
+  else fail "/${page%%:*} doesn't show its page"; fi
+done
 
 curl -sS -D "$tmp/nonce" -o /dev/null "$base/v1/auth/nonce"
 if grep -qi "^set-cookie: __Host-prism_nonce=.*secure" "$tmp/nonce"; then pass "sign-in nonce comes in a host-only secure cookie"

@@ -1,6 +1,6 @@
 # Store rules: Google Play and App Store
 
-Read from the stores' own pages on 17 December 2026, unless marked otherwise. Policies change, so this is a living document. It is a build plan, not legal advice.
+Read from the stores' own pages on 17 December 2026, and Google's again on 22 December, unless marked otherwise. The answers to give Google Play are in [05-google-play.md](05-google-play.md). Policies change, so this is a living document. It is a build plan, not legal advice.
 
 ## 1. How we avoid a mess at the end
 
@@ -33,8 +33,8 @@ Run the 12-person closed test even if it isn't required. It is a cheap rehearsal
 | Rule | What we build | Phase | Proof |
 |---|---|---|---|
 | People can report an AI answer without leaving the app ([Google](https://support.google.com/googleplay/android-developer/answer/13985936)) | **Report** on every answer, two taps. Extended to Compare and shared threads as those arrive | 1, then 2 and 4 | Automated test on every answer type |
-| Prevent restricted content, especially anything harming children (Google), and filter it (Apple 1.2) | Safety check on questions and answers, for every provider and for users' own keys | 1 | Fixed test set, run on each model change |
-| Reports lead to action (both) | Review queue, reply target of 24 hours, ability to block an account | 1 | Monthly drill |
+| Prevent restricted content, especially anything harming children (Google), and filter it (Apple 1.2) | At launch: only Claude models, which decline it, and the limits in our instructions ([ADR 0004](adr/0004-safety-at-launch.md)). Google calls filters a best practice, not a requirement. Our own check on questions and answers comes before a second AI company | 1 | Fixed test set, run on each model change |
+| Reports lead to action (both) | Every report raises an alert, and an account can be blocked (runbook, "Reports"). The app promises no reply time | 1 | Monthly drill |
 | Shared public threads need terms accepted first, reporting of the thread and its author, and blocking ([Google](https://support.google.com/googleplay/android-developer/answer/9876937), Apple 1.2) | Terms at sign-up. Report and block on every shared page. We can take a page down | 4 | Tested signed out, in the app and on the web |
 | Published contact details (Apple 1.2) | Support address in Settings and on the listing | 1 | Visible in the app |
 
@@ -45,7 +45,7 @@ Run the 12-person closed test even if it isn't required. It is a cheap rehearsal
 | Delete the account **in the app** and from **a web page that works without the app** ([Google](https://support.google.com/googleplay/android-developer/answer/13327111), Apple 5.1.1(v)) | Settings → Account → Delete, and a public page naming the app. Freezing an account doesn't count. [Sign in with Apple access is revoked](https://developer.apple.com/support/offering-account-deletion-in-your-app/) too | 1 | Deletion test checks every place data is stored |
 | Clear permission before personal data goes to outside AI companies (Apple 5.1.2(i), and Google's [user data policy](https://support.google.com/googleplay/android-developer/answer/10144311)) | One screen before the first message, naming the companies. A clear yes, recorded for each company. No pre-ticked boxes. Closing it isn't a yes. A switch for each company in Settings | 1 | Server refuses a run to any company without consent |
 | Privacy policy in the app and on the listing, as a public page, not a PDF (Google) | Linked from sign-in and Settings | 1 | Link check in every build |
-| Another private sign-in option if Google sign-in is offered (Apple 4.8) | Sign in with Apple, Google, and email code | 1 | Present on both phones |
+| Another private sign-in option if Google sign-in is offered (Apple 4.8) | Sign in with Apple, added with the paid Apple account and before the App Store. Google Play doesn't ask for it | Before the App Store | Present on iPhone |
 | Data safety form is accurate ([Google](https://support.google.com/googleplay/android-developer/answer/10787469)) | Draft in section 4 | 1 | Reviewed with each release |
 
 ### Payments
@@ -99,6 +99,8 @@ Ask only at the moment of use, with a plain reason, and keep working if the answ
 Launch for **18 and over**. Google doesn't require that for AI chat on the pages I read. It is the simpler choice while provider terms and US state laws are checked. Two effects to plan for: Apple [blocks 18+ apps in Australia, Brazil and Singapore](https://developer.apple.com/news/?id=f5zj08ey) until it has confirmed the person is an adult, and the sign-in screen must state the age. Google's [age signals page](https://support.google.com/googleplay/android-developer/answer/16569691) and news reports disagree about which state laws are in force, so get legal advice before launch.
 
 ## 4. Draft data safety answers
+
+This is the plan for the finished product. **What to answer for the app as it is now is in [05-google-play.md](05-google-play.md).**
 
 | Data | Collected | Why | Notes |
 |---|---|---|---|

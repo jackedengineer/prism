@@ -79,5 +79,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Expo project health (versions, duplicate native modules, config)
         run: pnpm -F @prism/mobile run doctor
+      - name: Only the permissions we tell Google Play about
+        run: node apps/mobile/scripts/check-permissions.mjs
       - name: Bundle for Android and iPhone with the shared packages
         run: pnpm -F @prism/mobile run bundle

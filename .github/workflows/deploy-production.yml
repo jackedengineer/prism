@@ -1,0 +1,38 @@
+# Deploys production, only by hand and only from main (Actions → Deploy production → Run), and
+# only a commit that passed CI and is what staging runs. What it does: deploy.yml.
+name: Deploy production
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  ready:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: This commit passed CI and runs on staging
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Production deploys from main only"; exit 1
+          fi
+          passed() { # <workflow file> <what it means>
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$1/runs?head_sha=$GITHUB_SHA&status=success" --jq .total_count)
+            if [ "$n" -gt 0 ]; then echo "ok: $2"; else echo "::error::Not yet: $2. Wait for it, then run this again."; return 1; fi
+          }
+          passed ci.yml "CI passed for this commit"
+          passed deploy-staging.yml "this commit deployed to staging"
+
+  production:
+    needs: ready
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: production
+      host: ${{ vars.PRODUCTION_HOST || 'prism.jacked.dev' }}
+      ref: ${{ github.sha }}
+    secrets: inherit
