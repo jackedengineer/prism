@@ -6,7 +6,7 @@ jest.mock("expo-router", () => ({ router: { push: jest.fn(), back: jest.fn() } }
 
 it("shows your message at once, and its answer waiting for the message to send", async () => {
   const services = await testServices();
-  const id = await services.actions.startThread("Is the index on lower(email) used?");
+  const id = await services.actions.startThread("Is the index on lower(email) used?", "sim/echo");
   await render(
     <Signed services={services}>
       <Thread threadId={id} />
@@ -21,7 +21,7 @@ it("shows your message at once, and its answer waiting for the message to send",
 
 it("offers Stop instead of Send while an answer is coming", async () => {
   const services = await testServices();
-  const id = await services.actions.startThread("Stop me");
+  const id = await services.actions.startThread("Stop me", "sim/echo");
   const stop = jest.spyOn(services.actions, "stop");
   await render(
     <Signed services={services}>

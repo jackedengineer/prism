@@ -1,5 +1,17 @@
+import type { Company, CompanyId } from "@prism/models";
 import type { LocalStore } from "@prism/sync";
-import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import type { Actions } from "./actions";
+import { type AnswerOptions, answerOptions, mustAllow } from "./answer-options";
 import { liveRead } from "./live-read";
 import type { Rejection, TabSyncStatus, Workspace } from "./workspace";
 
@@ -73,6 +85,129 @@ export function useRejections(): { list: Rejection[]; dismiss: (opId: string) =>
     [ws],
   );
   return { list, dismiss: (opId) => setList((l) => l.filter((r) => r.op.opId !== opId)) };
+}
+
+/** What the permission screen needs, drawn by each app in its own way. */
+export interface PermissionRequest {
+  company: Company;
+  /** The model that was about to answer. */
+  modelId: string;
+  /** Called once with the person's choice. Closing the screen in any way means no. */
+  answer: (yes: boolean) => void;
+}
+
+export interface Answering {
+  /** Undefined only until the first read from this device. */
+  options: AnswerOptions | undefined;
+  /**
+   * The model a message may go to now, after asking for permission if its company needs it, or
+   * null if the person said no. Every action that starts an answer goes through here, so
+   * nothing can be sent to a company they haven't allowed (brief A7). Without an argument it
+   * is the chosen model.
+   */
+  permittedModel: (modelId?: string) => Promise<string | null>;
+  /** Chooses the model for the next messages, on every device. */
+  chooseModel: (modelId: string) => Promise<void>;
+  /** Takes permission back: nothing goes to the company until the person says yes again. */
+  disallowCompany: (id: CompanyId) => Promise<void>;
+}
+
+/** How long a first message waits for the server's list of models. */
+const MODEL_LIST_WAIT_MS = 3_000;
+
+const AnsweringContext = createContext<Answering | null>(null);
+
+export function AnsweringProvider(props: {
+  actions: Actions;
+  renderRequest: (r: PermissionRequest) => ReactNode;
+  children: ReactNode;
+}) {
+  const ws = useWorkspace();
+  const { actions } = props;
+  const options = useLiveQuery(answerOptions, []);
+  // What is on screen, so sending doesn't wait for a read. A choice made here counts at once,
+  // before the screen has caught up with it. The server checks again.
+  const current = useRef<AnswerOptions | undefined>(undefined);
+  const changing = useRef<Promise<void>>(Promise.resolve());
+  const awaitingList = useRef<(() => void)[]>([]);
+  useEffect(() => {
+    if (!options) return;
+    current.current = options;
+    if (options.models) for (const go of awaitingList.current.splice(0)) go();
+  }, [options]);
+  const [request, setRequest] = useState<PermissionRequest | null>(null);
+  const open = useRef<PermissionRequest | null>(null);
+
+  const change = useCallback(
+    (work: Promise<void>) => {
+      const saved = work.then(async () => {
+        current.current = await answerOptions(ws.store);
+      });
+      changing.current = saved.catch(() => {}); // whoever made the change reports the failure
+      return saved;
+    },
+    [ws],
+  );
+
+  const permittedModel = useCallback(
+    async (modelId?: string) => {
+      await changing.current;
+      let now = current.current ?? (await answerOptions(ws.store));
+      if (!now.models) {
+        // Just signed in: the server says what it can answer with as soon as it connects. Without
+        // that we'd ask about a company it may not even use. Offline, we go on without it.
+        await new Promise<void>((go) => {
+          awaitingList.current.push(go);
+          setTimeout(go, MODEL_LIST_WAIT_MS);
+        });
+        now = current.current ?? now;
+      }
+      const wanted = modelId ?? now.modelId;
+      const company = mustAllow(now, wanted);
+      if (!company) return wanted;
+      open.current?.answer(false); // one question at a time
+      const yes = await new Promise<boolean>((resolve) => {
+        const r: PermissionRequest = {
+          company,
+          modelId: wanted,
+          answer: (y) => {
+            if (open.current !== r) return;
+            open.current = null;
+            setRequest(null);
+            resolve(y);
+          },
+        };
+        open.current = r;
+        setRequest(r);
+      });
+      if (!yes) return null;
+      await change(actions.allowCompany(company.id));
+      return wanted;
+    },
+    [ws, actions, change],
+  );
+
+  const value = useMemo(
+    () => ({
+      options,
+      permittedModel,
+      chooseModel: (id: string) => change(actions.chooseModel(id)),
+      disallowCompany: (id: CompanyId) => change(actions.disallowCompany(id)),
+    }),
+    [options, permittedModel, change, actions],
+  );
+  return (
+    <AnsweringContext.Provider value={value}>
+      {props.children}
+      {request && props.renderRequest(request)}
+    </AnsweringContext.Provider>
+  );
+}
+
+export function useAnswering(): Answering {
+  const a = useContext(AnsweringContext);
+  if (!a) throw new Error("useAnswering outside AnsweringProvider");
+  return a;
 }
 
 const DRAFT_SAVE_MS = 1_000;

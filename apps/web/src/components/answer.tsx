@@ -5,7 +5,7 @@ import {
   type StreamState,
   type ThreadAnswer,
 } from "@prism/client";
-import { formatCost, modelInfo } from "@prism/models";
+import { apiModelLabel, formatCost, modelInfo } from "@prism/models";
 import type { MessagePart } from "@prism/protocol";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { useApp } from "../app-context";
@@ -45,13 +45,16 @@ export function Answer(props: {
   const working = isWorking(answer.status);
   // Until the server has the request there is nothing to stream (and asking would 404).
   const stream = useStream(answer.runId, answer.sent && (working || saved === null));
-  const text = saved ? textOf(saved) : (stream?.text ?? "");
+  // A declined answer shows nothing of itself, whatever had already arrived.
+  const text = saved ? textOf(saved) : answer.status === "blocked" ? "" : (stream?.text ?? "");
   const { timings } = useApp();
   const hasText = text !== "";
   useLayoutEffect(() => {
     if (hasText) timings.firstText(answer.runId);
   }, [hasText, answer.runId, timings]);
-  const model = modelInfo(answer.modelId)?.label ?? answer.modelId;
+  const asked = modelInfo(answer.modelId)?.label ?? answer.modelId;
+  const servedBy = answer.usage?.servedBy;
+  const model = servedBy ? apiModelLabel(servedBy) : asked;
 
   return (
     <article
@@ -69,7 +72,7 @@ export function Answer(props: {
             ? "Starts when your message is sent"
             : answer.status === "queued"
               ? "Starting"
-              : "Writing"}
+              : "Thinking"}
         </p>
       ) : null}
       <AnswerNotice
@@ -83,7 +86,7 @@ export function Answer(props: {
         <footer className="answer-footer">
           <p className="receipt">
             <span>{model}</span>
-            <span>You chose it</span>
+            {servedBy && <span>Answered because {asked} declined</span>}
             {answer.usage && (
               <span className="receipt-cost">
                 {formatCost(answer.usage.costMicros, { estimated: answer.usage.estimated })}

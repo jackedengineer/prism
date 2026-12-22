@@ -51,6 +51,22 @@ export class LocalStore {
     return { lastSeq: get("last_seq", 0), epoch: get("epoch", 1) };
   }
 
+  /** Models the server can answer with, as it last said. Null if it never has. */
+  async models(): Promise<string[] | null> {
+    const [r] = await this.db.all<{ value: string }>(
+      "SELECT value FROM sync_meta WHERE key = 'models'",
+    );
+    return r ? (JSON.parse(r.value) as string[]) : null;
+  }
+
+  /** Keeps the server's list for when this device is offline. True if it changed. */
+  async setModels(ids: readonly string[]): Promise<boolean> {
+    const next = JSON.stringify(ids);
+    if (JSON.stringify(await this.models()) === next) return false;
+    await this.db.transaction((tx) => setMeta(tx, "models", next));
+    return true;
+  }
+
   // ---- outbox ----
 
   /** Saves a change the user just made. The screen can show it as soon as this resolves. */
@@ -71,9 +87,8 @@ export class LocalStore {
     });
   }
 
-  async pending(): Promise<ClientOp[]> {
-    const rows = await this.db.all<{ op: string }>("SELECT op FROM outbox ORDER BY position");
-    return rows.map((r) => JSON.parse(r.op) as ClientOp);
+  pending(): Promise<ClientOp[]> {
+    return pendingIn(this.db);
   }
 
   /**
@@ -145,9 +160,9 @@ export class LocalStore {
 
   // ---- reading ----
 
-  /** Reads the workspace as the user should see it: confirmed state plus unsent changes. */
   /**
-   * Reads the state the user should see: confirmed data with unsent changes on top. Reads asked
+   * Reads the state the user should see: confirmed data with unsent changes on top, all from one
+   * moment, so an answer's status and its text always agree. Reads asked
    * for in the same tick share one transaction and one replay of the unsent changes, because
    * replaying is the expensive part and one change wakes every open screen at once.
    */
@@ -182,15 +197,12 @@ export class LocalStore {
       return outcomes;
     };
     try {
-      const pending = await this.pending();
-      const outcomes =
-        pending.length === 0
-          ? await runAll(this.db, pending)
-          : await this.db.scratch(async (tx) => {
-              for (const op of pending)
-                await applyOp(tx, op, { deviceId: op.deviceId, at: op.at, seq: PENDING_SEQ });
-              return runAll(tx, pending);
-            });
+      const outcomes = await this.db.scratch(async (tx) => {
+        const pending = await pendingIn(tx);
+        for (const op of pending)
+          await applyOp(tx, op, { deviceId: op.deviceId, at: op.at, seq: PENDING_SEQ });
+        return runAll(tx, pending);
+      });
       batch.forEach((r, i) => {
         const o = outcomes[i];
         if (o?.ok) r.resolve(o.value);
@@ -223,12 +235,17 @@ export class LocalStore {
   }
 }
 
+async function pendingIn(tx: SqlTx): Promise<ClientOp[]> {
+  const rows = await tx.all<{ op: string }>("SELECT op FROM outbox ORDER BY position");
+  return rows.map((r) => JSON.parse(r.op) as ClientOp);
+}
+
 async function positionIn(tx: SqlTx): Promise<{ lastSeq: number }> {
   const [r] = await tx.all<{ value: string }>("SELECT value FROM sync_meta WHERE key = 'last_seq'");
   return { lastSeq: Number(r?.value ?? 0) };
 }
 
-async function setMeta(tx: SqlTx, key: string, value: number): Promise<void> {
+async function setMeta(tx: SqlTx, key: string, value: number | string): Promise<void> {
   await tx.run(
     "INSERT INTO sync_meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
     [key, String(value)],

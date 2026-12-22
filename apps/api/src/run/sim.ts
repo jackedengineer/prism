@@ -1,5 +1,11 @@
 import type { Message, Usage } from "@prism/protocol";
-import { type Provider, ProviderError, type ProviderEvent, type ProviderRequest } from "./provider";
+import {
+  type Provider,
+  ProviderError,
+  type ProviderEvent,
+  type ProviderRequest,
+  textOf,
+} from "./provider";
 
 /**
  * A stand-in for real models. Deterministic, free, and able to fail in each way the
@@ -18,21 +24,26 @@ export class SimProvider implements Provider {
     const rest = carried && full.startsWith(carried) ? full.slice(carried.length) : full;
     const words = rest.split(/(?<= )/).filter((w) => w !== "");
     const inputTokens = estimateTokens(req.messages.map(textOf).join(" "));
+    const write = (some: string[]) => this.words(some, inputTokens, req.signal);
+    const exact = (): ProviderEvent => ({
+      type: "usage",
+      usage: price(inputTokens, estimateTokens(words.join(""))),
+    });
     switch (req.modelId) {
       case "sim/fail-early":
         throw new ProviderError("unavailable", { status: 503 });
       case "sim/cutoff": {
         // Cuts off a first attempt only, so continuing it can be tested end to end.
         if (carried) {
-          yield* this.words(words, req.signal);
-          yield { type: "usage", usage: price(inputTokens, estimateTokens(words.join(""))) };
+          yield* write(words);
+          yield exact();
           return;
         }
-        yield* this.words(words.slice(0, Math.ceil(words.length / 2)), req.signal);
+        yield* write(words.slice(0, Math.ceil(words.length / 2)));
         throw new ProviderError("cut_off");
       }
       case "sim/stall": {
-        yield* this.words(words.slice(0, 3), req.signal);
+        yield* write(words.slice(0, 3));
         await new Promise<never>((_, rejectStall) => {
           req.signal.addEventListener("abort", () => rejectStall(req.signal.reason), {
             once: true,
@@ -41,28 +52,27 @@ export class SimProvider implements Provider {
         return;
       }
       default: {
-        yield* this.words(words, req.signal);
-        yield { type: "usage", usage: price(inputTokens, estimateTokens(words.join(""))) };
+        yield* write(words);
+        yield exact();
       }
     }
   }
 
-  estimateUsage(_modelId: string, messages: Message[], outputText: string): Usage {
-    const input = estimateTokens(messages.map(textOf).join(" "));
-    return { ...price(input, estimateTokens(outputText)), estimated: true };
-  }
-
-  private async *words(words: string[], signal: AbortSignal): AsyncIterable<ProviderEvent> {
+  private async *words(
+    words: string[],
+    inputTokens: number,
+    signal: AbortSignal,
+  ): AsyncIterable<ProviderEvent> {
+    let written = "";
     for (const w of words) {
       signal.throwIfAborted();
       if (this.delayMs > 0) await sleep(this.delayMs, signal);
       yield { type: "text", text: w };
+      written += w;
+      const usage = { ...price(inputTokens, estimateTokens(written)), estimated: true };
+      yield { type: "usage", usage };
     }
   }
-}
-
-function textOf(m: Message): string {
-  return m.parts.map((p) => (p.type === "text" && "text" in p ? String(p.text) : "")).join("");
 }
 
 function lastUserText(messages: Message[]): string {

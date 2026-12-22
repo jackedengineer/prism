@@ -7,6 +7,8 @@ const SHAPES = {
   send: () => <Path d="M12 19.5v-15M5.5 11 12 4.5l6.5 6.5" />,
   compose: () => <Path d="M19.5 12.5v7h-15v-15h7M10 14l.8-3.2L18 3.5l2.5 2.5-7.3 7.2z" />,
   copy: () => <Path d="M8.5 8.5h11v11h-11zM15.5 8.5v-4h-11v11h4" />,
+  check: () => <Path d="m4.5 12.5 5 5 10-11" />,
+  down: () => <Path d="m6 9.5 6 6 6-6" />,
   latest: () => <Path d="M12 4v14M6 12.5l6 6 6-6" />,
   alert: (c: string) => (
     <>

@@ -1,4 +1,4 @@
-import { DEFAULT_MODEL } from "@prism/models";
+import { COMPANIES, CONSENT_PREFIX, type CompanyId } from "@prism/models";
 import type { ClientOp } from "@prism/protocol";
 import { uuidv7 } from "uuidv7";
 import type { ThreadAnswer, ThreadView } from "./queries";
@@ -28,14 +28,14 @@ export class Actions {
     await this.ws.mutate(...bodies.map((b) => this.op(b)));
   }
 
+  /** What this tab just sent, shown at once while each thread's read catches up. */
+  readonly sent = new SentMessages();
+
   /**
    * Starts a thread with its first message and asks for an answer. Returns the thread id at
    * once, so the screen can move there while the changes are still being sent.
    */
-  /** What this tab just sent, shown at once while each thread's read catches up. */
-  readonly sent = new SentMessages();
-
-  async startThread(text: string, modelId = DEFAULT_MODEL): Promise<string> {
+  async startThread(text: string, modelId: string): Promise<string> {
     const threadId = uuidv7();
     const messageId = uuidv7();
     const answer = run(threadId, messageId, modelId);
@@ -51,7 +51,7 @@ export class Actions {
   }
 
   /** Replies at the open end of a thread: to the latest answer if it was saved, else the head. */
-  async reply(view: ThreadView, text: string, modelId = DEFAULT_MODEL): Promise<void> {
+  async reply(view: ThreadView, text: string, modelId: string): Promise<void> {
     const { thread } = view;
     const head = thread.head_message_id;
     const answer = head ? view.answers.get(head) : undefined;
@@ -83,7 +83,7 @@ export class Actions {
   }
 
   /** Asks again for an answer to the same message, for example after a failure. */
-  async retry(threadId: string, promptMessageId: string, modelId = DEFAULT_MODEL): Promise<void> {
+  async retry(threadId: string, promptMessageId: string, modelId: string): Promise<void> {
     await this.save(run(threadId, promptMessageId, modelId));
   }
 
@@ -152,6 +152,25 @@ export class Actions {
     });
     await this.saveDraft(key, existing.trim() ? `${text}\n\n${existing}` : text);
     return { threadGone: threadIsNew };
+  }
+
+  /** The model the next messages go to, on all of the person's devices. */
+  async chooseModel(modelId: string): Promise<void> {
+    await this.save({ type: "setting.set", key: "defaultModel", value: modelId });
+  }
+
+  /** Records a yes to the words on the permission screen (brief A7). */
+  async allowCompany(id: CompanyId): Promise<void> {
+    await this.save({
+      type: "setting.set",
+      key: CONSENT_PREFIX + id,
+      value: COMPANIES[id].consentVersion,
+    });
+  }
+
+  /** Takes the yes back: nothing more is sent to the company until it is given again. */
+  async disallowCompany(id: CompanyId): Promise<void> {
+    await this.save({ type: "setting.set", key: CONSENT_PREFIX + id, value: "" });
   }
 
   async stop(runId: string): Promise<void> {

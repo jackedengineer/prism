@@ -119,6 +119,8 @@ test("the page never scrolls by itself while an answer arrives; a button jumps t
   await expect(page.getByRole("button", { name: "Stop" })).toBeVisible(); // still arriving
   await page.waitForTimeout(600);
   expect(await scroller.evaluate((el) => el.scrollTop)).toBe(before);
+  // Once it has ended, so its receipt can't land below the place just jumped to.
+  await expect(finished(page)).toHaveCount(0, { timeout: 15_000 });
   await scroller.evaluate((el) => el.scrollTo({ top: 0 }));
   await page.getByRole("button", { name: "Jump to latest" }).click();
   await expect

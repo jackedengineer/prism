@@ -1,13 +1,17 @@
 import type { Message, Usage } from "@prism/protocol";
 
+/**
+ * `usage` is a running total: sent as often as the provider likes, each one replacing the last.
+ * It is marked `estimated` until the provider has given its own final count, so an answer that is
+ * stopped or cut off is still charged for what was written, silent thinking included.
+ */
 export type ProviderEvent = { type: "text"; text: string } | { type: "usage"; usage: Usage };
 
 export interface ProviderRequest {
   modelId: string;
   /**
    * Oldest first. When the last message is the model's own unfinished answer, the provider
-   * carries on from its last word and streams only the new text (assistant prefill where the
-   * provider supports it, an instruction to continue where it doesn't).
+   * carries on from its last word and streams only the new text.
    */
   messages: Message[];
   signal: AbortSignal;
@@ -16,11 +20,10 @@ export interface ProviderRequest {
 /** One interface for every model source, so runs never depend on a provider's wire format. */
 export interface Provider {
   stream(req: ProviderRequest): AsyncIterable<ProviderEvent>;
-  /**
-   * What an answer cost when the provider couldn't say: it was stopped or cut off after some
-   * words arrived. Uses the model's own prices; marked `estimated`.
-   */
-  estimateUsage(modelId: string, messages: Message[], outputText: string): Usage;
+}
+
+export function textOf(m: Message): string {
+  return m.parts.map((p) => (p.type === "text" ? p.text : "")).join("");
 }
 
 /** What went wrong at the provider, in our words. */
@@ -31,7 +34,10 @@ export type ProviderErrorKind =
   | "timed_out"
   | "cut_off"
   | "bad_request"
+  /** The model or the company's safety system declined. The answer is blocked, not failed. */
   | "refused"
+  /** Our key is missing or refused, or our account is out of credit. Someone must act. */
+  | "not_set_up"
   | "unknown";
 
 const RETRYABLE: ReadonlySet<ProviderErrorKind> = new Set([

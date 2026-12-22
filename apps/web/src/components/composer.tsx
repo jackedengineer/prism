@@ -1,14 +1,16 @@
-import { useDraft } from "@prism/client/react";
+import { useAnswering, useDraft } from "@prism/client/react";
 import { type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
 import { useApp } from "../app-context";
 import { Icon } from "./icon";
+import { ModelPicker } from "./model-picker";
 
 export interface ComposerProps {
   /** null for a new thread. */
   threadId: string | null;
   /** Set while an answer is being written: Stop replaces Send. */
   answering: boolean;
-  onSend: (text: string) => Promise<void>;
+  /** Called with a model the person has allowed. */
+  onSend: (text: string, modelId: string) => Promise<void>;
   onStop?: () => void;
   autoFocus?: boolean;
   placeholder?: string;
@@ -20,6 +22,7 @@ export interface ComposerProps {
  */
 export function Composer(props: ComposerProps) {
   const { actions, deviceId, log } = useApp();
+  const { permittedModel } = useAnswering();
   const ref = useRef<HTMLTextAreaElement>(null);
   const [sending, setSending] = useState(false);
   const draftKey = props.threadId ?? "new";
@@ -39,9 +42,11 @@ export function Composer(props: ComposerProps) {
     if (!canSend) return;
     const value = text;
     setSending(true);
-    draft.clear();
     try {
-      await props.onSend(value);
+      const modelId = await permittedModel();
+      if (!modelId) return; // said no: nothing was sent, and the text stays in the box
+      draft.clear();
+      await props.onSend(value, modelId);
     } catch (err) {
       draft.setText(value); // nothing is lost
       log.error("composer.send_failed", { err });
@@ -84,7 +89,7 @@ export function Composer(props: ComposerProps) {
         enterKeyHint="send"
       />
       <div className="composer-bar">
-        <span className="composer-model">Simulated</span>
+        <ModelPicker />
         {props.answering ? (
           <button type="button" className="send is-stop" title="Stop" onClick={props.onStop}>
             <Icon name="stop" />

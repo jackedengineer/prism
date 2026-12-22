@@ -8,20 +8,19 @@ import {
 } from "@prism/observability";
 import {
   type ClientOp,
-  type MessagePart,
   type PushResult,
   type RunStatus,
   type ServerMessage,
   type Snapshot,
   TERMINAL_RUN_STATUSES,
-  type Usage,
 } from "@prism/protocol";
 import { SOCKET_PROTOCOL } from "../auth";
 import type { AppEnv } from "../env";
 import { makeLogger, makeMetrics } from "../telemetry";
 import { type Peer, SyncHub } from "./hub";
+import { policyFrom } from "./policy";
 import { migrate } from "./schema";
-import { type Effect, WorkspaceStore } from "./store";
+import { type Effect, type RunResult, WorkspaceStore } from "./store";
 
 const DISPATCH_RETRY_MS = 2_000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -61,7 +60,12 @@ export class WorkspaceObject extends DurableObject<AppEnv> {
   constructor(ctx: DurableObjectState, env: AppEnv) {
     super(ctx, env);
     this.log = makeLogger(env, "workspace");
-    this.store = new WorkspaceStore(ctx.storage.sql, (fn) => ctx.storage.transactionSync(fn));
+    this.store = new WorkspaceStore(
+      ctx.storage.sql,
+      (fn) => ctx.storage.transactionSync(fn),
+      Date.now,
+      policyFrom(env),
+    );
     this.hub = new SyncHub({
       store: this.store,
       peers: () =>
@@ -166,10 +170,7 @@ export class WorkspaceObject extends DurableObject<AppEnv> {
     if (change) this.hub.broadcast([change]);
   }
 
-  async completeRun(
-    runId: string,
-    result: { status: RunStatus; parts: MessagePart[]; usage?: Usage; error?: string },
-  ): Promise<void> {
+  async completeRun(runId: string, result: RunResult): Promise<void> {
     const changes = this.store.completeRun(runId, result);
     if (changes.length > 0) {
       this.hub.broadcast(changes);
@@ -278,7 +279,7 @@ export class WorkspaceObject extends DurableObject<AppEnv> {
       this.log.warn("run.purge_failed", { runId, err });
     }
     // A purged Run never reports back, so settle it here. No-op if it already finished.
-    await this.completeRun(runId, { status: "stopped", parts: [] });
+    await this.completeRun(runId, { status: "stopped", parts: [], costUnknown: true });
   }
 
   // ---- helpers ----

@@ -1,10 +1,11 @@
 import { Actions, StreamRegistry, Telemetry, Timings } from "@prism/client";
-import { WorkspaceProvider } from "@prism/client/react";
+import { AnsweringProvider, WorkspaceProvider } from "@prism/client/react";
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { onCLS, onINP, onLCP } from "web-vitals";
 import { AppProvider } from "./app-context";
+import { PermissionDialog } from "./components/permission-dialog";
 import { SignIn } from "./components/sign-in";
 import { boot } from "./data/boot";
 import { API_URL } from "./data/config";
@@ -88,7 +89,12 @@ createRoot(root).render(
   <StrictMode>
     <WorkspaceProvider workspace={app.workspace}>
       <AppProvider services={services}>
-        <RouterProvider router={router} />
+        <AnsweringProvider
+          actions={services.actions}
+          renderRequest={(r) => <PermissionDialog key={r.company.id} request={r} />}
+        >
+          <RouterProvider router={router} />
+        </AnsweringProvider>
       </AppProvider>
     </WorkspaceProvider>
   </StrictMode>,

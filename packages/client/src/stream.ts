@@ -162,6 +162,8 @@ export class RunStream {
         break;
       case "done":
         next.status = e.status;
+        // A declined answer's text is withdrawn, from this screen too (architecture §12).
+        if (e.status === "blocked") next.text = "";
         this.sawDone = true;
         break;
       default:

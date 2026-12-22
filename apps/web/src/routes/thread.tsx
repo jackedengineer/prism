@@ -6,7 +6,7 @@ import {
   threadView,
   turns,
 } from "@prism/client";
-import { useLiveQuery } from "@prism/client/react";
+import { useAnswering, useLiveQuery } from "@prism/client/react";
 import { Link } from "@tanstack/react-router";
 import {
   useCallback,
@@ -18,6 +18,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useApp } from "../app-context";
+import { AiNote } from "../components/ai-note";
 import { Answer } from "../components/answer";
 import { Composer } from "../components/composer";
 import { Icon } from "../components/icon";
@@ -30,6 +31,7 @@ import { threadRoute } from "../router";
 export function ThreadScreen() {
   const { threadId } = threadRoute.useParams();
   const { actions } = useApp();
+  const { permittedModel } = useAnswering();
   const view = useLiveQuery((store) => threadView(store, threadId), [threadId]);
   const scroller = useRef<HTMLDivElement>(null);
   const [atEnd, setAtEnd] = useState(true);
@@ -177,8 +179,14 @@ export function ThreadScreen() {
                       selected={selectedId === answerSelectId(answer.runId)}
                       saved={t.saved}
                       isLatest={t.isLatest}
-                      onRetry={() => void actions.retry(view.thread.id, m.id, answer.modelId)}
-                      onContinue={() => void actions.continueAnswer(view.thread.id, answer)}
+                      onRetry={async () => {
+                        const modelId = await permittedModel();
+                        if (modelId) await actions.retry(view.thread.id, m.id, modelId);
+                      }}
+                      onContinue={async () => {
+                        if (await permittedModel(answer.modelId))
+                          await actions.continueAnswer(view.thread.id, answer);
+                      }}
                     />
                   )}
                 </section>
@@ -211,9 +219,9 @@ export function ThreadScreen() {
           threadId={threadId}
           answering={answering}
           onStop={() => stopRunId && void actions.stop(stopRunId)}
-          onSend={async (text) => {
+          onSend={async (text, modelId) => {
             if (!view) return;
-            await actions.reply(view, text);
+            await actions.reply(view, text, modelId);
             // The one scroll Prism makes: your new message moves near the top (brief A2).
             requestAnimationFrame(() => {
               const el = scroller.current?.querySelector(".turn:last-of-type");
@@ -221,6 +229,7 @@ export function ThreadScreen() {
             });
           }}
         />
+        <AiNote />
       </div>
       {last && (
         <span className="sr-only" aria-live="polite">

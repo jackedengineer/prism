@@ -3,6 +3,7 @@ import pg from "pg";
 import type { TestProject } from "vitest/node";
 // @ts-expect-error: a plain .mjs script shared with CI.
 import { migrate } from "../scripts/migrate.mjs";
+import { startFakeAnthropic } from "./fake-anthropic-server.ts";
 
 /** A real Postgres for the accounts tests, emptied and migrated before each run. */
 export const TEST_DATABASE_URL =
@@ -14,10 +15,15 @@ declare module "vitest" {
     googleTestJwks: string;
     /** Its private half, for tests that sign ID tokens as Google would. */
     googleTestKey: JWK;
+    /** Address of the stand-in for Anthropic's server. */
+    anthropicUrl: string;
   }
 }
 
-export async function setup(project: TestProject): Promise<void> {
+export async function setup(project: TestProject): Promise<() => void> {
+  const anthropic = await startFakeAnthropic();
+  project.provide("anthropicUrl", anthropic.url);
+
   const { publicKey, privateKey } = await generateKeyPair("RS256", { extractable: true });
   const kid = "test-google";
   project.provide(
@@ -37,4 +43,5 @@ export async function setup(project: TestProject): Promise<void> {
   await client.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
   await client.end();
   await migrate(TEST_DATABASE_URL, () => {});
+  return () => void anthropic.server.close();
 }

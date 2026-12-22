@@ -1,16 +1,18 @@
-import { useDraft } from "@prism/client/react";
+import { useAnswering, useDraft } from "@prism/client/react";
 import { useRef, useState } from "react";
 import { Pressable, StyleSheet, TextInput, type TextInputInstance, View } from "react-native";
 import { useServices } from "@/app-context";
 import { radius, size, space, useTheme } from "@/theme";
 import { Icon } from "./icon";
+import { ModelPicker } from "./model-picker";
 
 export interface ComposerProps {
   /** null for a new thread. */
   threadId: string | null;
   /** An answer is being written: Stop takes Send's place. */
   answering: boolean;
-  onSend: (text: string) => Promise<void>;
+  /** Called with a model the person has allowed. */
+  onSend: (text: string, modelId: string) => Promise<void>;
   onStop?: () => void;
   placeholder?: string;
 }
@@ -21,6 +23,7 @@ export interface ComposerProps {
  */
 export function Composer(props: ComposerProps) {
   const { app, actions } = useServices();
+  const { permittedModel } = useAnswering();
   const { color, text: type } = useTheme();
   const draft = useDraft(props.threadId, app.account.deviceId, (id, t) => actions.saveDraft(id, t));
   const [sending, setSending] = useState(false);
@@ -32,9 +35,11 @@ export function Composer(props: ComposerProps) {
     if (!canSend) return;
     const value = draft.text;
     setSending(true);
-    draft.clear();
     try {
-      await props.onSend(value);
+      const modelId = await permittedModel();
+      if (!modelId) return; // said no: nothing was sent, and the text stays in the box
+      draft.clear();
+      await props.onSend(value, modelId);
     } catch (err) {
       draft.setText(value); // nothing is lost
       app.log.error("composer.send_failed", { err });
@@ -62,56 +67,61 @@ export function Composer(props: ComposerProps) {
         ]}
         textAlignVertical="top"
       />
-      {props.answering && props.onStop ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Stop"
-          onPress={props.onStop}
-          style={({ pressed }) => [
-            styles.send,
-            {
-              backgroundColor: pressed ? color.surfaceStrong : color.surface,
-              borderColor: color.lineStrong,
-            },
-          ]}
-        >
-          <Icon name="stop" color={color.text} small />
-        </Pressable>
-      ) : (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Send"
-          accessibilityState={{ disabled: !canSend }}
-          disabled={!canSend}
-          onPress={() => void send()}
-          style={({ pressed }) => [
-            styles.send,
-            {
-              backgroundColor: pressed ? color.accentPressed : color.accent,
-              borderColor: color.accent,
-            },
-            !canSend && styles.off,
-          ]}
-        >
-          <Icon name="send" color={color.onAccent} small />
-        </Pressable>
-      )}
+      <View style={styles.bar}>
+        <View style={styles.model}>
+          <ModelPicker />
+        </View>
+        {props.answering && props.onStop ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Stop"
+            onPress={props.onStop}
+            style={({ pressed }) => [
+              styles.send,
+              {
+                backgroundColor: pressed ? color.surfaceStrong : color.surface,
+                borderColor: color.lineStrong,
+              },
+            ]}
+          >
+            <Icon name="stop" color={color.text} small />
+          </Pressable>
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Send"
+            accessibilityState={{ disabled: !canSend }}
+            disabled={!canSend}
+            onPress={() => void send()}
+            style={({ pressed }) => [
+              styles.send,
+              {
+                backgroundColor: pressed ? color.accentPressed : color.accent,
+                borderColor: color.accent,
+              },
+              !canSend && styles.off,
+            ]}
+          >
+            <Icon name="send" color={color.onAccent} small />
+          </Pressable>
+        )}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   box: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    gap: space.small,
     borderWidth: StyleSheet.hairlineWidth * 2,
     borderRadius: radius.field,
     paddingLeft: space.medium,
     paddingRight: space.tight + space.hair,
-    paddingVertical: space.tight + space.hair,
+    paddingTop: space.tight,
+    paddingBottom: space.tight,
   },
-  input: { flex: 1, paddingVertical: space.small, minHeight: size.tap.android - space.small },
+  input: { paddingVertical: space.small, minHeight: size.tap.android - space.small },
+  bar: { flexDirection: "row", alignItems: "center", gap: space.small },
+  model: { flex: 1, flexDirection: "row" },
   send: {
     width: size.sendWidth,
     height: size.tap.android - space.small,

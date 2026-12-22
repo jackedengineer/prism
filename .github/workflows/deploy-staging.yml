@@ -42,6 +42,8 @@ jobs:
       VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN || secrets.VITE_SENTRY_DSN }}
       SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
       SENTRY_ORG: ${{ vars.SENTRY_ORG || secrets.SENTRY_ORG }}
+      # Real answers. Without the key staging still deploys, and answers with the simulated model.
+      AI_COMPANIES: ${{ secrets.ANTHROPIC_API_KEY != '' && 'anthropic' || '' }}
       SENTRY_CLI: npx -y -p @sentry/cli@4.9.0 sentry
     steps:
       - name: Every setting is present
@@ -59,6 +61,9 @@ jobs:
           fi
           if [[ "$STAGING_HOST" == *"://"* || "$STAGING_HOST" == */* ]]; then
             echo "::error::STAGING_HOST is a hostname only, like staging.example.com"; missing=1
+          fi
+          if [ -z "$AI_COMPANIES" ]; then
+            echo "::warning::ANTHROPIC_API_KEY is not set, so staging will only give simulated answers"
           fi
           exit $missing
 
@@ -103,10 +108,13 @@ jobs:
       - name: Secrets file for the Workers
         env:
           STAGING_AUTH_SECRET: ${{ secrets.STAGING_AUTH_SECRET }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           umask 077
+          # The AI key goes to the runner only: the API never talks to an AI company.
           jq -n --arg a "$STAGING_AUTH_SECRET" --arg s "$SENTRY_DSN_API" '{AUTH_SECRET: $a, SENTRY_DSN: $s}' > "$RUNNER_TEMP/api-secrets.json"
-          jq -n --arg s "$SENTRY_DSN_API" '{SENTRY_DSN: $s}' > "$RUNNER_TEMP/runner-secrets.json"
+          jq -n --arg s "$SENTRY_DSN_API" --arg k "$ANTHROPIC_API_KEY" \
+            '{SENTRY_DSN: $s} + (if $k == "" then {} else {ANTHROPIC_API_KEY: $k} end)' > "$RUNNER_TEMP/runner-secrets.json"
 
       # The API and the runner bind each other's Durable Objects, and Cloudflare refuses a
       # binding to a Worker that doesn't exist. On an environment's first deploy only, create
@@ -131,6 +139,7 @@ jobs:
             --var "SENTRY_RELEASE:$RELEASE_SERVER" \
             --var "ALLOWED_ORIGINS:https://$STAGING_HOST" \
             --var "GOOGLE_CLIENT_IDS:$GOOGLE_CLIENT_ID_WEB" \
+            --var "AI_COMPANIES:$AI_COMPANIES" \
             --tag "$SHA" --message "staging $SHA"
 
       # Durable Object code updates immediately; an answer in progress is resumed by its

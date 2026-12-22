@@ -54,7 +54,7 @@ describe("sync", () => {
   it("welcomes a new device and says it is caught up", async () => {
     const d = await Device.connect(await signIn());
     await d.hello();
-    expect(d.received[0]).toEqual({ type: "welcome", epoch: 1, headSeq: 0 });
+    expect(d.received[0]).toMatchObject({ type: "welcome", epoch: 1, headSeq: 0 });
     expect(d.received[1]).toEqual({ type: "changes", changes: [], caughtUp: true });
     d.close();
   });

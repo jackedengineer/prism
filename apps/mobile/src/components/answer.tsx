@@ -5,7 +5,7 @@ import {
   type StreamState,
   type ThreadAnswer,
 } from "@prism/client";
-import { formatCost, modelInfo } from "@prism/models";
+import { apiModelLabel, formatCost, modelInfo } from "@prism/models";
 import type { MessagePart } from "@prism/protocol";
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useLayoutEffect, useState } from "react";
@@ -44,13 +44,16 @@ export function Answer(props: {
   const working = isWorking(answer.status);
   // Until the server has the request there is nothing to stream (asking would 404).
   const stream = useStream(answer.runId, answer.sent && (working || saved === null));
-  const text = saved ? partsText(saved) : (stream?.text ?? "");
+  // A declined answer shows nothing of itself, whatever had already arrived.
+  const text = saved ? partsText(saved) : answer.status === "blocked" ? "" : (stream?.text ?? "");
   const { timings } = useServices();
   const hasText = text !== "";
   useLayoutEffect(() => {
     if (hasText) timings.firstText(answer.runId);
   }, [hasText, answer.runId, timings]);
-  const model = modelInfo(answer.modelId)?.label ?? answer.modelId;
+  const asked = modelInfo(answer.modelId)?.label ?? answer.modelId;
+  const servedBy = answer.usage?.servedBy;
+  const model = servedBy ? apiModelLabel(servedBy) : asked;
   const notice = answerNotice(answer, text !== "", props.isLatest);
 
   return (
@@ -63,7 +66,7 @@ export function Answer(props: {
             ? "Starts when your message is sent"
             : answer.status === "queued"
               ? "Starting"
-              : "Writing"}
+              : "Thinking"}
         </Text>
       ) : null}
       {notice && (
@@ -99,6 +102,7 @@ export function Answer(props: {
             {answer.usage
               ? ` · ${formatCost(answer.usage.costMicros, { estimated: answer.usage.estimated })}`
               : ""}
+            {servedBy ? ` · Answered because ${asked} declined` : ""}
           </Text>
           {text !== "" && (
             <Button

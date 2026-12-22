@@ -42,7 +42,7 @@ const events: RunEvent[] = [
 function follow(stream: RunStream): Promise<StreamState> {
   return new Promise((resolve) => {
     stream.subscribe((s) => {
-      if (s.status === "done" || s.unreachable) resolve(s);
+      if (s.status === "done" || s.status === "blocked" || s.unreachable) resolve(s);
     });
   });
 }
@@ -76,6 +76,23 @@ describe("answer stream", () => {
     const done = await follow(s);
     expect(refused).toBe(1);
     expect(done).toMatchObject({ text: "Hello, world", status: "done" });
+  });
+
+  it("takes back what was shown when the answer turns out to be declined", async () => {
+    const { fetchImpl } = server(
+      [
+        { offset: 0, type: "text", text: "Some of" },
+        { offset: 1, type: "done", status: "blocked" },
+      ],
+      [],
+    );
+    const s = new RunStream("r1", {
+      url: () => "x",
+      getToken: async () => "t",
+      fetchImpl,
+      delay: () => 0,
+    });
+    expect(await follow(s)).toMatchObject({ text: "", status: "blocked" });
   });
 
   it("resumes after a dropped connection from the last event it saw, without repeating text", async () => {

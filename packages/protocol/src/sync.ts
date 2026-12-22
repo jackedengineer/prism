@@ -26,7 +26,13 @@ export const ClientMessage = z.discriminatedUnion("type", [Hello, Push, Ping]);
 export type ClientMessage = z.infer<typeof ClientMessage>;
 
 export const ServerMessage = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("welcome"), epoch: z.number().int().positive(), headSeq: Seq }),
+  z.object({
+    type: z.literal("welcome"),
+    epoch: z.number().int().positive(),
+    headSeq: Seq,
+    /** Models this server can answer with now, best first. Absent from older servers. */
+    models: z.array(z.string().max(100)).max(200).optional(),
+  }),
   /** Device is too far behind or on another epoch: download a snapshot, then replay the outbox. */
   z.object({ type: z.literal("reset"), epoch: z.number().int().positive(), reason: z.string() }),
   z.object({

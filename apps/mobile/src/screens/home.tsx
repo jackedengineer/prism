@@ -1,11 +1,12 @@
 import { THREAD_STATE_LABEL, type ThreadSummary, threadList } from "@prism/client";
-import { useLiveQuery } from "@prism/client/react";
+import { useAnswering, useLiveQuery } from "@prism/client/react";
 import { FlashList } from "@shopify/flash-list";
 import { router } from "expo-router";
 import { useMemo } from "react";
 import { Alert, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useServices } from "@/app-context";
+import { AiNote } from "@/components/ai-note";
 import { Composer } from "@/components/composer";
 import { SyncLine } from "@/components/sync-line";
 import { Text } from "@/components/text";
@@ -23,6 +24,7 @@ const EXAMPLES = [
 /** Home (brief A1): pinned and recent threads, newest first, and the composer under the thumb. */
 export function Home() {
   const { app, actions, signOut } = useServices();
+  const { permittedModel } = useAnswering();
   const { color } = useTheme();
   const threads = useLiveQuery(
     (store) => threadList(store, app.account.deviceId),
@@ -30,9 +32,13 @@ export function Home() {
   );
   const items = useMemo(() => (threads ? sections(threads) : []), [threads]);
 
-  const start = async (text: string) => {
-    const id = await actions.startThread(text);
+  const start = async (text: string, modelId: string) => {
+    const id = await actions.startThread(text, modelId);
     router.push({ pathname: "/thread/[id]", params: { id } });
+  };
+  const startExample = async (text: string) => {
+    const modelId = await permittedModel();
+    if (modelId) await start(text, modelId);
   };
 
   const account = () =>
@@ -72,7 +78,7 @@ export function Home() {
               <Pressable
                 key={e}
                 accessibilityRole="button"
-                onPress={() => void start(e)}
+                onPress={() => void startExample(e)}
                 style={({ pressed }) => [
                   styles.example,
                   {
@@ -111,6 +117,7 @@ export function Home() {
         <View style={styles.dock}>
           <SyncLine />
           <Composer threadId={null} answering={false} onSend={start} />
+          <AiNote />
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>

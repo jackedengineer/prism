@@ -1,5 +1,5 @@
 import "@/polyfills";
-import { WorkspaceProvider } from "@prism/client/react";
+import { AnsweringProvider, WorkspaceProvider } from "@prism/client/react";
 import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
@@ -10,6 +10,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ServicesProvider } from "@/app-context";
 import { createPhoneSession } from "@/auth/expo";
 import { Button } from "@/components/button";
+import { PermissionSheet } from "@/components/permission-sheet";
 import { Text } from "@/components/text";
 import { reporter, startErrorReporting, withErrorReporting } from "@/observability";
 import { SignIn } from "@/screens/sign-in";
@@ -53,9 +54,17 @@ function RootLayout() {
       ) : (
         <WorkspaceProvider workspace={state.services.app.workspace}>
           <ServicesProvider services={state.services}>
-            <Stack
-              screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.page } }}
-            />
+            <AnsweringProvider
+              actions={state.services.actions}
+              renderRequest={(r) => <PermissionSheet key={r.company.id} request={r} />}
+            >
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  contentStyle: { backgroundColor: color.page },
+                }}
+              />
+            </AnsweringProvider>
           </ServicesProvider>
         </WorkspaceProvider>
       )}

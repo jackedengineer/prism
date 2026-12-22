@@ -49,6 +49,27 @@ How to tell whether Prism is healthy, and what to do when it isn't. Step 1 has n
 - **Errors** go to Sentry only when the build has `VITE_SENTRY_DSN`. Sentry loads after the first screen; earlier errors are held (20 at most) and sent once it has. No request bodies, headers, cookies, query strings or user details; console and click breadcrumbs are dropped, because either could hold what someone wrote.
 - **Settings check:** Actions → Verify settings → Run workflow confirms the Cloudflare token and account, the Sentry token and organisation, and that both Sentry projects accept an event. It sends one info event to each, marked "Prism settings check", safe to resolve.
 
+## Real answers (Claude)
+
+| Question | Signal |
+|---|---|
+| Are answers failing, and why? | Metric `run_provider_error` by `kind`; log `run.provider_error` with `kind`, `status` and `code`. Never the provider's words, which can quote the question |
+| Do we need to act? | The same log at `error` level, which reaches Sentry: the key was refused or is missing, the account is out of credit, or our request was wrong. Overloads, rate limits and refusals are `warn` |
+| Are people being turned away? | Metric `run_refused` and log `run.refused` by reason: `no_permission`, `daily_limit`, `too_long`, `model_unavailable` |
+| What are we spending? | `costMicros` on `run_finished` (millionths of a dollar). Compare with the Claude Console; ours counts stopped answers as estimates |
+
+```sql
+SELECT blob2 AS model, SUM(double1 * _sample_interval) / 1000000 AS dollars, SUM(_sample_interval) AS answers
+FROM prism_metrics_staging
+WHERE blob1 = 'run_finished' AND timestamp > NOW() - INTERVAL '1' DAY
+GROUP BY model ORDER BY dollars DESC
+```
+
+- **Limits.** Each person can spend $1 a day (UTC), `DAILY_LIMIT_MICROS` on the API. The most an answer could cost is held when it starts, so parallel answers can't pass the limit. The Console's workspace limit is the backstop for everyone together.
+- **Turn real answers off.** Remove the `ANTHROPIC_API_KEY` secret and run the deploy: the apps go back to the simulated model within one reconnect. To stop spending at once, disable the key in the Claude Console.
+- **Prices, models and what the permission screen says** live in `packages/models`, with the date they were checked. When Anthropic's terms change what the screen says, change the words and `consentVersion` together: everyone is then asked again before anything more is sent.
+- **Locally.** Answers are simulated unless both `.dev.vars` files say otherwise. `apps/web/e2e/claude.spec.ts` runs the real provider code against a stand-in, free of charge.
+
 ## Follow one answer
 
 1. Get the `traceparent` header from the client's request, or the `runId`.
@@ -107,9 +128,10 @@ One hostname (`STAGING_HOST`, for example `staging.example.com`) serves everythi
 | `STAGING_DATABASE_URL` | Secret | Neon's **direct** connection string (not the `-pooler` host) for the staging role |
 | `STAGING_AUTH_SECRET` | Secret | `openssl rand -base64 32`; signs access tokens |
 | `SENTRY_PROJECT_API`, `SENTRY_PROJECT_WEB` | Variable | The two Sentry projects' slugs (from their URLs); used to upload source maps. Without them deploys still work, with a warning |
+| `ANTHROPIC_API_KEY` | Secret | Claude Console → API keys, in a workspace of its own with a monthly spend limit. Goes to the runner only. Without it staging gives simulated answers |
 | `CLOUDFLARE_API_TOKEN` | Secret | "Edit Cloudflare Workers", plus Account → Hyperdrive → Edit and, for the staging zone, Zone → DNS → Edit |
 
-Run **Actions → Verify settings** after changing any of them; it checks each one without printing it.
+Run **Actions → Verify settings** after changing any of them; it checks each one without printing it. It also asks each Claude model one tiny question through the app's own code, about a cent in all.
 
 ### Deploy
 
@@ -133,6 +155,7 @@ Each asks which version (the deploy tags versions with the commit). Then fix for
 
 - **`STAGING_AUTH_SECRET`:** set the new value in GitHub and run the deploy. Every access token becomes invalid; apps refresh with their session cookie, so nobody is signed out. To sign everyone out as well, revoke sessions: `UPDATE sessions SET revoked_at = now(), revoked_reason = 'sign_out' WHERE revoked_at IS NULL;`
 - **Database password:** reset it in Neon, update `STAGING_DATABASE_URL`, run the deploy (it updates the Hyperdrive config before anything else).
+- **`ANTHROPIC_API_KEY`:** create the new key, update GitHub, run Verify settings, run the deploy, then delete the old key. If a key has leaked, delete it first: answers fail with "couldn't answer" until the deploy.
 - **Cloudflare or Sentry token:** create the new one, update GitHub, run Verify settings, then delete the old one.
 
 ### First deploy, to check by hand

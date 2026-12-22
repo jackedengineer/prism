@@ -1,57 +1,46 @@
-# Step 3 todo
+# Step 4 todo
 
-## Task 1: Shared client core
-- [x] `packages/client` holds the web's portable data layer, with its tests
-- [x] The web imports it; browser-only parts stay in `apps/web`
-Verify: `pnpm check`, `pnpm test`, web browser tests unchanged.
+## Task 1: Models and prices
+- [x] Three Claude models with dated prices; distinct `bestFor` lines, checked by a test
+- [x] Cost in whole micro-dollars, including cache reads and writes and Haiku's higher price over 100K
 
-## Task 2: App sign-in handoff (server and web page)
-- [x] `POST /v1/auth/app-code`: a signed-in web session plus an allowed app address and a PKCE challenge gives a 60 s single-use code
-- [x] `POST /v1/auth/app-redeem`: code plus verifier creates a new device and session; the refresh token comes back in the body
-- [x] `POST /v1/auth/app-refresh` and `app-sign-out` take the token in the body; a retry inside the grace period gets a fresh token
-- [x] `/app-sign-in` page: sign in if needed, confirm, hand the code to the app
-Verify: Worker tests for every refusal (wrong verifier, reuse, expiry, address not allowed); browser test of the page.
+## Task 2: Anthropic provider
+- [x] Streams text; reports usage so far; end, cut-off, refusal, fallback and every error kind mapped
+- [x] No provider text in errors or logs
+- [x] Runner picks the provider by model; stop during thinking is charged; blocked answers keep no text
 
-## Task 3: `apps/mobile` scaffold
-- [x] Expo SDK 58, Router, strict TypeScript, Biome, Jest (jest-expo)
-- [x] In `pnpm check` and `pnpm test`; CI runs expo-doctor and bundles both platforms
-Verify: CI green.
+## Task 3: Server rules
+- [x] `welcome.models`; only listed models accepted (simulated ones outside production)
+- [x] No answer without current consent; history kept
+- [x] Daily limit held and settled; parallel answers can't pass it by more than one answer
+- [x] Threads over the length limit are refused with a way forward
 
-### Checkpoint A: done. Web unchanged and green; handoff tested end to end and reviewed for security; the app type-checks, tests and bundles in CI.
+## Task 4: Client core
+- [x] Answer options from local data; consent and default model actions
 
-## Task 4: Native database
-- [x] expo-sqlite `SqlDb`, one file per account, wiped on sign-out. Android backups off; an iOS backup restored elsewhere is detected by device and started again
+### Checkpoint A: server and shared code tested end to end with a stand-in Anthropic
 
-## Task 5: Phone session
-- [x] Sign-in through the web page, SecureStore, refresh in the body, sign-out
+## Task 5: Web
+- [x] Picker in the message box, by keyboard too; permission screen before the first message; withdraw
 
-## Task 6: Strands on the phone
-- [x] Tokens from `prism-design/tokens.json`, light and dark, large text
+## Task 6: Phone
+- [x] The same on the phone
 
-## Task 7: Home
-- [x] Thread list with row states; composer at the bottom starts a thread
+## Task 7: Ship
+- [ ] Deploy passes the key to the runner; Verify settings checks it; runbook; ADR 0003
+- [x] Browser tests for permission, picker and a real-shaped answer
+- [ ] A live answer on staging (needs the owner's key)
 
-## Task 8: Thread
-- [x] Messages, streaming, Stop, Try again, Continue, waiting messages
-- [ ] Report entry point (with the report screen, a later batch)
-- [ ] Checked on a real Android phone and in Expo Go (needs task 10)
+### Checkpoint B: the owner gets a real answer on web, iPhone and Android
 
-### Checkpoint B
-
-## Task 9: Observability
-- [x] Structured logs, Sentry for React Native (errors only, scrubbed as on the web), echo, first-word and start-up timings labelled ios or android
-- [x] A Sentry project for the phone app (EXPO_PUBLIC_SENTRY_DSN)
-
-## Task 10: EAS
-- [x] `eas.json` and app config (SDK 58 targets API 36 and is always edge to edge; backups off, runtime version for Expo Go)
-- [x] Android preview build workflow; EAS Update for Expo Go on push to main
-- [x] First run with EXPO_TOKEN: project id committed, its Expo Go address listed in staging APP_REDIRECTS
-
-### Checkpoint C: the owner runs it on both phones against staging.
+## Found while building
+- [x] A reply sent the moment an answer finished left that answer out of what the model read: reads on a device now see one moment in time (ADR 0003, decision 10)
 
 ## Carried over
+- [ ] Step 3: checked on a real Android phone and in Expo Go (owner)
+- [ ] Report entry point, with the report screen (a later design batch)
 - [ ] Before launch: phone sign-in returns through verified App Links and Universal Links (https), not the prism:// scheme another app could claim (security review)
-- [ ] Staging: add our Expo project's update prefix to APP_REDIRECTS once the project has an id (task 10)
+- [ ] Before launch: our own safety check on questions and answers (architecture §12)
 - [ ] Smoke test a signed-in socket on staging (needs a test account)
 - [ ] Sign-out with changes not yet sent: say how many and ask first
 - [ ] After a restore, send devices' changes newer than the restore point back to the server (review finding 7)

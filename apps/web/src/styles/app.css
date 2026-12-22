@@ -981,14 +981,231 @@
     min-height: var(--tap);
     padding: 0 var(--space-tight) var(--space-tight) var(--space-medium);
   }
-  .composer-model {
+  .ai-note {
+    padding-top: var(--space-tight);
+    color: var(--text-muted);
+    font-size: var(--type-small-size);
+    line-height: var(--type-small-line);
+    text-align: center;
+  }
+
+  /* ---------- Model picker: opens in place, beside the message box ---------- */
+  .picker {
     flex: 1;
     min-width: 0;
-    color: var(--text-muted);
+  }
+  .picker-button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-tight);
+    max-width: 100%;
+    min-height: var(--tap);
+    margin-inline-start: calc(var(--space-small) * -1);
+    padding: 0 var(--space-small);
+    border-radius: var(--radius-control);
+    color: var(--text-soft);
     font-size: var(--type-meta-size);
     line-height: var(--type-meta-line);
     font-weight: var(--weight-medium);
   }
+  .picker-button:disabled {
+    color: var(--text-muted);
+  }
+  .picker-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .picker-button[aria-expanded="true"] {
+    background: var(--surface-strong);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .picker-button:hover:not(:disabled) {
+      background: var(--surface);
+    }
+  }
+  .pop {
+    position: absolute;
+    z-index: 40;
+    inset-inline-start: 0;
+    width: min(var(--pop-width), 100%);
+    max-height: 60dvh;
+    padding: var(--space-small) var(--space-base);
+    overflow-y: auto;
+    border-radius: var(--radius-field);
+    background: var(--raised);
+    box-shadow: var(--shadow-raised);
+    animation: pop-in var(--time-appear) var(--ease-out);
+  }
+  .pop[data-side="up"] {
+    bottom: calc(100% + var(--space-small));
+  }
+  .pop[data-side="down"] {
+    top: calc(100% + var(--space-small));
+  }
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+    }
+  }
+  .pop > h2 {
+    padding-top: var(--space-tight);
+    font-size: var(--type-heading-size);
+    line-height: var(--type-heading-line);
+    font-weight: var(--weight-strong);
+  }
+  .pop-note,
+  .pop-foot p {
+    color: var(--text-muted);
+    font-size: var(--type-meta-size);
+    line-height: var(--type-meta-line);
+  }
+  .pop-note {
+    padding-bottom: var(--space-small);
+  }
+  .pick {
+    display: block;
+    width: 100%;
+    min-height: calc(var(--control-height) + var(--space-medium));
+    padding: var(--space-small) 0;
+    border-top: var(--border) solid var(--line);
+    text-align: start;
+  }
+  .pick-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-hair) var(--space-medium);
+  }
+  .pick strong {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-tight);
+    font-size: var(--type-ui-size);
+    line-height: var(--type-ui-line);
+    font-weight: var(--weight-strong);
+  }
+  /* What is chosen gets the highlighter and a tick, so it never depends on colour. */
+  .pick[aria-checked="true"] strong {
+    padding-inline: var(--space-tight);
+    margin-inline-start: calc(var(--space-tight) * -1);
+    border-radius: var(--space-hair);
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: var(--weight-heavy);
+  }
+  .pick em,
+  .pick small {
+    font-style: normal;
+    font-size: var(--type-meta-size);
+    line-height: var(--type-meta-line);
+  }
+  .pick em {
+    color: var(--text-soft);
+  }
+  .pick small {
+    display: block;
+    color: var(--text-muted);
+  }
+  .pick small.pick-status {
+    color: var(--text);
+    font-weight: var(--weight-medium);
+  }
+  .pop-foot {
+    padding: var(--space-small) 0 0;
+    border-top: var(--border) solid var(--line-strong);
+  }
+  .pop-foot .btn-quiet {
+    margin-inline-start: calc(var(--space-small) * -1);
+  }
+
+  /* ---------- Permission for an AI company ---------- */
+  .ask {
+    width: min(30rem, calc(100% - var(--space-section)));
+    max-height: min(44rem, 88dvh);
+    margin: auto;
+    padding: 0;
+    overflow-y: auto;
+    border: 0;
+    border-radius: var(--radius-sheet);
+    background: var(--raised);
+    color: var(--text);
+    box-shadow: var(--shadow-raised);
+  }
+  .ask::backdrop {
+    background: var(--scrim);
+  }
+  .ask-body {
+    display: grid;
+    gap: var(--space-medium);
+    padding: var(--space-page);
+  }
+  .ask h2 {
+    font-size: var(--type-lead-size);
+    line-height: var(--type-lead-line);
+    font-weight: var(--weight-strong);
+  }
+  .ask h2:focus {
+    outline: none;
+  }
+  .ask p {
+    color: var(--text-soft);
+    font-size: var(--type-ui-size);
+    line-height: var(--type-ui-line);
+  }
+  .facts > div {
+    display: grid;
+    grid-template-columns: minmax(0, 6.6em) minmax(0, 1fr);
+    gap: var(--space-hair) var(--space-medium);
+    padding: var(--space-small) 0;
+    border-top: var(--border) solid var(--line);
+    font-size: var(--type-ui-size);
+    line-height: var(--type-ui-line);
+  }
+  .facts dt {
+    font-weight: var(--weight-strong);
+  }
+  .facts dd {
+    color: var(--text-soft);
+  }
+  .ask-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-base);
+  }
+  .ask-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tap);
+    color: var(--text);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .ask-yes {
+    display: grid;
+    gap: var(--space-small);
+  }
+  .btn.btn-main {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .btn.btn-main:active {
+    background: var(--accent-pressed);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .btn.btn-main:hover {
+      background: var(--accent-pressed);
+    }
+  }
+  .ask p.ask-note {
+    color: var(--text-muted);
+    font-size: var(--type-meta-size);
+    line-height: var(--type-meta-line);
+    text-align: center;
+  }
+
   /* Send: the yellow key. Stop: ink, so it never reads as the main action. */
   .send {
     position: relative;

@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { SIMULATED_MODEL } from "@prism/models";
 import { createLogger, memorySink } from "@prism/observability";
 import { SyncClient } from "@prism/sync";
 import { nodeDb } from "@prism/sync/testing";
@@ -68,14 +69,14 @@ describe("withdrawing a message that is still waiting to send", () => {
   it("records when each waiting message was written", async () => {
     const { ws, actions } = await device();
     const before = Date.now();
-    const threadId = await actions.startThread("Later");
+    const threadId = await actions.startThread("Later", SIMULATED_MODEL);
     const view = await threadView(ws.store, threadId);
     expect(view?.path[0]?.waitingSince).toBeGreaterThanOrEqual(before);
   });
 
   it("removes a waiting first message with its thread, so nothing is ever sent", async () => {
     const { ws, actions, net, settle, deviceId } = await device();
-    const threadId = await actions.startThread("Never mind");
+    const threadId = await actions.startThread("Never mind", SIMULATED_MODEL);
     const first = (await threadView(ws.store, threadId))?.path[0];
     if (!first) throw new Error("no message");
     expect(first.withdrawable).toBe(true);
@@ -90,12 +91,12 @@ describe("withdrawing a message that is still waiting to send", () => {
 
   it("removes only a waiting reply, keeping the thread and its saved messages", async () => {
     const { ws, actions, net, settle, deviceId } = await device();
-    const threadId = await actions.startThread("First");
+    const threadId = await actions.startThread("First", SIMULATED_MODEL);
     await settle();
     net.cut(deviceId);
     const view = await threadView(ws.store, threadId);
     if (!view) throw new Error("no view");
-    await actions.reply(view, "Second");
+    await actions.reply(view, "Second", SIMULATED_MODEL);
     const reply = (await threadView(ws.store, threadId))?.path.at(-1);
     if (!reply?.waiting) throw new Error("reply should be waiting");
     await actions.withdraw(threadId, reply.id);
@@ -108,15 +109,15 @@ describe("withdrawing a message that is still waiting to send", () => {
 
   it("also withdraws a waiting message written after it in the same thread", async () => {
     const { ws, actions, net, settle, deviceId } = await device();
-    const threadId = await actions.startThread("First");
+    const threadId = await actions.startThread("First", SIMULATED_MODEL);
     await settle();
     net.cut(deviceId);
     const v1 = await threadView(ws.store, threadId);
     if (!v1) throw new Error("no view");
-    await actions.reply(v1, "Second");
+    await actions.reply(v1, "Second", SIMULATED_MODEL);
     const v2 = await threadView(ws.store, threadId);
     if (!v2) throw new Error("no view");
-    await actions.reply(v2, "Third");
+    await actions.reply(v2, "Third", SIMULATED_MODEL);
     const second = v2.path.at(-1);
     if (!second) throw new Error("no reply");
     await actions.withdraw(threadId, second.id);
@@ -129,7 +130,7 @@ describe("withdrawing a message that is still waiting to send", () => {
   it("refuses to withdraw a message that went out on a connection that then dropped", async () => {
     const { ws, actions, net, settle, deviceId } = await device();
     await settle(); // connected
-    const threadId = await actions.startThread("Maybe sent");
+    const threadId = await actions.startThread("Maybe sent", SIMULATED_MODEL);
     await new Promise((r) => setTimeout(r, 10)); // the client puts it on the wire
     net.cut(deviceId); // and the connection dies before anyone knows if it arrived
     const view = await threadView(ws.store, threadId);
@@ -142,7 +143,7 @@ describe("withdrawing a message that is still waiting to send", () => {
 
   it("refuses to withdraw a message the server already has", async () => {
     const { ws, actions, settle } = await device();
-    const threadId = await actions.startThread("Sent");
+    const threadId = await actions.startThread("Sent", SIMULATED_MODEL);
     await settle();
     const first = (await threadView(ws.store, threadId))?.path[0];
     if (!first) throw new Error("no message");
@@ -154,7 +155,7 @@ describe("withdrawing a message that is still waiting to send", () => {
 describe("starting and continuing a thread", () => {
   it("shows the first message at once, marked waiting, with an answer on its way", async () => {
     const { ws, actions } = await device();
-    const threadId = await actions.startThread("What is a tariff model?");
+    const threadId = await actions.startThread("What is a tariff model?", SIMULATED_MODEL);
     const view = await threadView(ws.store, threadId);
     expect(view?.path.map((m) => [m.role, text(m), m.waiting])).toEqual([
       ["user", "What is a tariff model?", true],
@@ -164,7 +165,7 @@ describe("starting and continuing a thread", () => {
 
   it("marks an answer as reachable only once the server has its request", async () => {
     const { ws, actions, settle } = await device();
-    const threadId = await actions.startThread("Hello");
+    const threadId = await actions.startThread("Hello", SIMULATED_MODEL);
     const before = await threadView(ws.store, threadId);
     expect([...(before?.answers.values() ?? [])].map((a) => a.sent)).toEqual([false]);
     await settle();
@@ -174,7 +175,7 @@ describe("starting and continuing a thread", () => {
 
   it("adds the saved answer to the path, and a follow-up replies to that answer", async () => {
     const { ws, actions, net, settle, rejections } = await device();
-    const threadId = await actions.startThread("First");
+    const threadId = await actions.startThread("First", SIMULATED_MODEL);
     await settle();
     const runId = net.startedRuns[0] ?? "";
     net.completeRun(runId, { status: "done", parts: [{ type: "text", text: "Answer one" }] });
@@ -182,7 +183,7 @@ describe("starting and continuing a thread", () => {
     const view = await threadView(ws.store, threadId);
     expect(view?.path.map(text)).toEqual(["First", "Answer one"]);
     if (!view) throw new Error("no view");
-    await actions.reply(view, "Second");
+    await actions.reply(view, "Second", SIMULATED_MODEL);
     await settle();
     expect(rejections).toEqual([]);
     const after = await threadView(ws.store, threadId);
@@ -192,14 +193,14 @@ describe("starting and continuing a thread", () => {
 
   it("shows a newer answer after retrying a failed one", async () => {
     const { ws, actions, net, settle } = await device();
-    const threadId = await actions.startThread("Try");
+    const threadId = await actions.startThread("Try", SIMULATED_MODEL);
     await settle();
     net.completeRun(net.startedRuns[0] ?? "", { status: "failed", parts: [] });
     await settle();
     const failed = await threadView(ws.store, threadId);
     const promptId = failed?.path[0]?.id ?? "";
     expect(failed?.answers.get(promptId)?.status).toBe("failed");
-    await actions.retry(threadId, promptId);
+    await actions.retry(threadId, promptId, SIMULATED_MODEL);
     await settle();
     net.completeRun(net.startedRuns[1] ?? "", {
       status: "done",
@@ -213,7 +214,7 @@ describe("starting and continuing a thread", () => {
 
   it("continues an answer that stopped early from the earlier answer", async () => {
     const { ws, actions, net, settle } = await device();
-    const threadId = await actions.startThread("Go on");
+    const threadId = await actions.startThread("Go on", SIMULATED_MODEL);
     await settle();
     const firstRun = net.startedRuns[0] ?? "";
     net.completeRun(firstRun, { status: "interrupted", parts: [{ type: "text", text: "Half" }] });
@@ -241,7 +242,7 @@ describe("starting and continuing a thread", () => {
 describe("thread list", () => {
   it("names a thread after its first message and shows each state in turn", async () => {
     const { ws, actions, net, settle, deviceId } = await device();
-    const threadId = await actions.startThread("Usage-based vs seat pricing");
+    const threadId = await actions.startThread("Usage-based vs seat pricing", SIMULATED_MODEL);
     const list = async () => (await threadList(ws.store, deviceId)).find((t) => t.id === threadId);
     expect(await list()).toMatchObject({ title: "Usage-based vs seat pricing", state: "waiting" });
     await settle();
@@ -259,7 +260,7 @@ describe("thread list", () => {
 
   it("shows a draft on its thread", async () => {
     const { ws, actions, deviceId } = await device();
-    const threadId = await actions.startThread("x");
+    const threadId = await actions.startThread("x", SIMULATED_MODEL);
     await actions.saveDraft(threadId, "half a thought");
     expect((await threadList(ws.store, deviceId))[0]?.hasDraft).toBe(true);
   });
@@ -268,7 +269,7 @@ describe("thread list", () => {
 describe("what this tab just sent", () => {
   it("is at hand for the thread to show before its read, with the answer it asked for", async () => {
     const { actions } = await device();
-    const threadId = await actions.startThread("Show me at once");
+    const threadId = await actions.startThread("Show me at once", SIMULATED_MODEL);
     const [first] = actions.sent.of(threadId);
     expect(first?.text).toBe("Show me at once");
     expect(first?.runId).toBeDefined();
@@ -277,16 +278,16 @@ describe("what this tab just sent", () => {
 
   it("includes replies, in order", async () => {
     const { actions, ws } = await device();
-    const threadId = await actions.startThread("First");
+    const threadId = await actions.startThread("First", SIMULATED_MODEL);
     const view = await threadView(ws.store, threadId);
     if (!view) throw new Error("no thread");
-    await actions.reply(view, "Second");
+    await actions.reply(view, "Second", SIMULATED_MODEL);
     expect(actions.sent.of(threadId).map((m) => m.text)).toEqual(["First", "Second"]);
   });
 
   it("can stop the answer before the thread has been read", async () => {
     const { actions, ws } = await device();
-    const threadId = await actions.startThread("Stop me early");
+    const threadId = await actions.startThread("Stop me early", SIMULATED_MODEL);
     await actions.stop(actions.sent.of(threadId)[0]?.runId as string);
     const stops = (await ws.store.pending()).filter((op) => op.type === "run.stop");
     expect(stops).toHaveLength(1);

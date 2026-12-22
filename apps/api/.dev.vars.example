@@ -3,6 +3,8 @@ AUTH_SECRET=at-least-32-characters-of-random-text
 # SENTRY_DSN=
 ENVIRONMENT=development
 LOG_LEVEL=debug
+# Set both this and ANTHROPIC_API_KEY (in apps/runner/.dev.vars) for real answers. They cost money.
+# AI_COMPANIES=anthropic
 ALLOWED_ORIGINS=http://localhost:5173
 # Add your Expo Go address (shown by `expo start`, ending /--/auth) to sign in from a phone.
 APP_REDIRECTS=prism://auth

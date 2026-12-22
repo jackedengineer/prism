@@ -7,10 +7,12 @@
     "dev": "wrangler dev -c wrangler.jsonc -c ../runner/wrangler.jsonc",
     "deploy": "wrangler deploy",
     "types": "wrangler types src/worker-configuration.d.ts",
-    "typecheck": "tsc -p . && tsc -p test",
-    "test": "vitest run"
+    "typecheck": "tsc -p . && tsc -p test && tsc -p live",
+    "test": "vitest run",
+    "live": "vitest run --config vitest.live.config.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.24.0",
     "@prism/models": "workspace:*",
     "@prism/observability": "workspace:*",
     "@prism/protocol": "workspace:*",

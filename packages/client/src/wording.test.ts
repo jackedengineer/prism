@@ -37,9 +37,28 @@ describe("answerNotice", () => {
     ]);
   });
 
-  it("offers nothing away from the open end, and nothing for a blocked answer", () => {
+  it("offers nothing away from the open end", () => {
     expect(answerNotice({ status: "stopped", error: null }, true, false)?.actions).toEqual([]);
-    expect(answerNotice({ status: "blocked", error: null }, false, true)?.actions).toEqual([]);
+  });
+
+  it("says why an answer was declined, and lets another model try", () => {
+    const declined = { status: "blocked" as const, error: "Claude declined to answer this." };
+    expect(answerNotice(declined, false, true)).toEqual({
+      message: "Claude declined to answer this.",
+      actions: ["retry"],
+    });
+  });
+
+  it("explains a later try that wrote nothing beside the earlier answer it left on screen", () => {
+    const limit = { status: "failed" as const, error: "You've used today's $1.00 of answers." };
+    expect(
+      answerNotice({ status: "interrupted", error: null, lastTry: limit }, true, true),
+    ).toEqual({ message: "You've used today's $1.00 of answers.", actions: ["continue", "retry"] });
+    const stopped = { status: "stopped" as const, error: null };
+    expect(answerNotice({ status: "stopped", error: null, lastTry: stopped }, true, true)).toEqual({
+      message: "You stopped the new answer before it began. This is the earlier one.",
+      actions: ["retry"],
+    });
   });
 
   it("shows the server's message for a failure, which never quotes the provider", () => {

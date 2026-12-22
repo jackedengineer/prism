@@ -34,6 +34,39 @@ describe("LocalStore", () => {
     expect(await store.position()).toEqual({ lastSeq: 1, epoch: 1 });
   });
 
+  it("reads one moment in time: a change that lands midway shows in the next read", async () => {
+    const store = await LocalStore.open(nodeDb());
+    const op = createThread();
+    let arriving: Promise<number> | undefined;
+    // A screen that needs two reads, such as a thread's messages and then its answers' states.
+    const seen = await store.read(async (tx) => {
+      const first = await tx.all("SELECT id FROM threads");
+      arriving = store.applyConfirmed([{ seq: 1, opId: op.opId, deviceId: device, at: 9, op }]);
+      await new Promise((r) => setTimeout(r, 5));
+      return [first.length, (await tx.all("SELECT id FROM threads")).length];
+    });
+    expect(seen).toEqual([0, 0]);
+    await arriving;
+    expect(await store.threads()).toHaveLength(1);
+  });
+
+  it("counts a change as waiting or as confirmed, never as both", async () => {
+    const store = await LocalStore.open(nodeDb());
+    const op = createThread();
+    await store.enqueue(op);
+    const reading = store.read(async (tx, pending) => ({
+      waiting: pending.length,
+      confirmed: (await tx.all("SELECT value FROM sync_meta WHERE key = 'last_seq'")).length,
+    }));
+    await Promise.resolve(); // the read has begun
+    await store.applyConfirmed([{ seq: 1, opId: op.opId, deviceId: device, at: 9, op }]);
+    const { waiting, confirmed } = await reading;
+    expect([
+      [1, 0],
+      [0, 1],
+    ]).toContainEqual([waiting, confirmed]);
+  });
+
   it("ignores changes it already has and refuses a gap", async () => {
     const store = await LocalStore.open(nodeDb());
     const a = createThread();

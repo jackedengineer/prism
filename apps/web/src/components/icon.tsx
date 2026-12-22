@@ -8,6 +8,7 @@ const PATHS = {
   copy: <path d="M8.5 8.5h11v11h-11zM15.5 8.5v-4h-11v11h4" />,
   check: <path d="m4.5 12.5 5 5 10-11" />,
   latest: <path d="M12 4v14M6 12.5l6 6 6-6" />,
+  down: <path d="m6 9.5 6 6 6-6" />,
   alert: (
     <>
       <path d="M12 3.5 21.5 20h-19zM12 9.5v5" />

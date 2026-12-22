@@ -42,31 +42,47 @@ export type AnswerAction = "continue" | "retry";
  * still working or done. Actions are offered only at the thread's open end, first one first.
  */
 export function answerNotice(
-  answer: Pick<ThreadAnswer, "status" | "error">,
+  answer: Pick<ThreadAnswer, "status" | "error" | "lastTry">,
   hasText: boolean,
   isLatest: boolean,
 ): { message: string; actions: AnswerAction[] } | null {
-  let message: string;
-  switch (answer.status) {
-    case "failed":
-      // The server writes this for people and never includes the provider's own words.
-      message = answer.error ?? "The model couldn't answer. Try again.";
-      break;
-    case "interrupted":
-      message = hasText ? "This answer stopped early." : "This answer stopped before it began.";
-      break;
-    case "stopped":
-      message = hasText ? "You stopped this answer." : "You stopped this answer before it began.";
-      break;
-    case "blocked":
-      return { message: "This answer was blocked.", actions: [] };
-    default:
-      return null;
-  }
+  const { lastTry } = answer;
+  const message = lastTry
+    ? endingMessage(lastTry, "earlier")
+    : endingMessage(answer, hasText ? "text" : "nothing");
+  if (message === null) return null;
   const actions: AnswerAction[] = !isLatest
     ? []
     : answer.status === "interrupted" && hasText
       ? ["continue", "retry"]
       : ["retry"];
   return { message, actions };
+}
+
+/** `shows`: what is on screen above the message, "earlier" being an earlier answer's text. */
+function endingMessage(
+  end: { status: ThreadAnswer["status"]; error: string | null },
+  shows: "text" | "nothing" | "earlier",
+): string | null {
+  switch (end.status) {
+    // The server writes these two for people and never includes the provider's own words.
+    case "failed":
+      return end.error ?? "The model couldn't answer. Try again.";
+    case "blocked":
+      return end.error ?? "The model declined to answer this.";
+    case "interrupted":
+      return {
+        text: "This answer stopped early.",
+        nothing: "This answer stopped before it began.",
+        earlier: "The new answer stopped before it began. This is the earlier one.",
+      }[shows];
+    case "stopped":
+      return {
+        text: "You stopped this answer.",
+        nothing: "You stopped this answer before it began.",
+        earlier: "You stopped the new answer before it began. This is the earlier one.",
+      }[shows];
+    default:
+      return null;
+  }
 }

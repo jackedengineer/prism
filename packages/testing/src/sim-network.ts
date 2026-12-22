@@ -1,4 +1,4 @@
-import { migrate, SyncHub, WorkspaceStore } from "@prism/api/workspace";
+import { migrate, policyFrom, SyncHub, WorkspaceStore } from "@prism/api/workspace";
 import { createLogger, memorySink, newTraceContext, noopMetrics } from "@prism/observability";
 import type { MessagePart, RunStatus, Snapshot, Usage } from "@prism/protocol";
 import type { Connection, ConnectionHandlers, Transport } from "@prism/sync";
@@ -30,11 +30,12 @@ export class SimNetwork {
   /** Runs the server started; tests finish them with `completeRun`. */
   readonly startedRuns: string[] = [];
 
-  constructor() {
+  /** `env` is what decides which models answer, as in a deployment. Simulated ones by default. */
+  constructor(env: Parameters<typeof policyFrom>[0] = {}) {
     this.db = new Database(":memory:");
     const { sql, transact } = nodeSql(this.db);
     migrate(sql);
-    this.store = new WorkspaceStore(sql, transact, () => this.clock++);
+    this.store = new WorkspaceStore(sql, transact, () => this.clock++, policyFrom(env));
     this.hub = new SyncHub({
       store: this.store,
       peers: () => [...this.links.values()].filter((l) => l.up).map((l) => this.peer(l)),

@@ -175,7 +175,7 @@ export class SyncHub {
       peer.send({ type: "reset", epoch, reason });
       return;
     }
-    peer.send({ type: "welcome", epoch, headSeq: head });
+    peer.send({ type: "welcome", epoch, headSeq: head, models: store.models() });
     let after = msg.lastSeq;
     let pages = 0;
     for (;;) {
@@ -228,10 +228,14 @@ export class SyncHub {
       opId: op.opId,
       type: op.type,
       seq: r.seq,
-      duplicate: r.change === null,
+      duplicate: r.changes.length === 0,
       durationMs,
     });
-    if (r.change) this.broadcast([r.change]);
+    if (r.refused && op.type === "run.start") {
+      log.info("run.refused", { runId: op.runId, model: op.modelId, reason: r.refused });
+      this.deps.metrics.record("run_refused", { model: op.modelId, reason: r.refused });
+    }
+    this.broadcast(r.changes);
     if (r.effects.length > 0) this.deps.onEffects(r.effects);
     return { ok: true, seq: r.seq };
   }

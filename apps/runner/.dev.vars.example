@@ -2,3 +2,5 @@
 # SENTRY_DSN=
 ENVIRONMENT=development
 LOG_LEVEL=debug
+# For real answers, with AI_COMPANIES=anthropic in apps/api/.dev.vars.
+# ANTHROPIC_API_KEY=

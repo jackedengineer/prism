@@ -6,7 +6,7 @@ import {
   threadView,
   turns,
 } from "@prism/client";
-import { useLiveQuery } from "@prism/client/react";
+import { useAnswering, useLiveQuery } from "@prism/client/react";
 import { router } from "expo-router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
@@ -21,6 +21,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useServices } from "@/app-context";
+import { AiNote } from "@/components/ai-note";
 import { Answer } from "@/components/answer";
 import { Button } from "@/components/button";
 import { Composer } from "@/components/composer";
@@ -37,6 +38,7 @@ import { radius, size, space, useTheme } from "@/theme";
 export function Thread(props: { threadId: string }) {
   const { threadId } = props;
   const { actions } = useServices();
+  const { permittedModel } = useAnswering();
   const { color } = useTheme();
   const view = useLiveQuery((store) => threadView(store, threadId), [threadId]);
   const sent = useSyncExternalStore(actions.sent.subscribe, () => actions.sent.of(threadId));
@@ -120,13 +122,14 @@ export function Thread(props: { threadId: string }) {
                       answer={t.answer}
                       saved={t.saved}
                       isLatest={t.isLatest}
-                      onRetry={() => {
-                        const a = t.answer;
-                        if (a) void actions.retry(view.thread.id, t.message.id, a.modelId);
+                      onRetry={async () => {
+                        const modelId = await permittedModel();
+                        if (modelId) await actions.retry(view.thread.id, t.message.id, modelId);
                       }}
-                      onContinue={() => {
+                      onContinue={async () => {
                         const a = t.answer;
-                        if (a) void actions.continueAnswer(view.thread.id, a);
+                        if (a && (await permittedModel(a.modelId)))
+                          await actions.continueAnswer(view.thread.id, a);
                       }}
                     />
                   )}
@@ -156,12 +159,13 @@ export function Thread(props: { threadId: string }) {
             threadId={threadId}
             answering={answering}
             onStop={() => stopRunId && void actions.stop(stopRunId)}
-            onSend={async (text) => {
+            onSend={async (text, modelId) => {
               if (!view) return;
-              await actions.reply(view, text);
+              await actions.reply(view, text, modelId);
               requestAnimationFrame(() => scroller.current?.scrollToEnd({ animated: true }));
             }}
           />
+          <AiNote />
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>

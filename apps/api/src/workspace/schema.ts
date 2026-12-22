@@ -75,6 +75,20 @@ export const MIGRATIONS: readonly string[] = [
   `,
   // 2: an answer can continue an earlier one that stopped early.
   "ALTER TABLE runs ADD COLUMN continue_message_id TEXT",
+  // 3: permission to send messages to each AI company, and what answers cost per UTC day.
+  // `spend` includes what unfinished answers might cost (`held_micros`, on `held_day`).
+  `
+  CREATE TABLE consents (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    company TEXT NOT NULL,
+    version TEXT NOT NULL,
+    device_id TEXT NOT NULL,
+    at INTEGER NOT NULL
+  );
+  CREATE TABLE spend (day TEXT PRIMARY KEY, micros INTEGER NOT NULL);
+  ALTER TABLE runs ADD COLUMN held_micros INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE runs ADD COLUMN held_day TEXT;
+  `,
 ];
 
 export function migrate(sql: Sql): number {

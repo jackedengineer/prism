@@ -1,11 +1,12 @@
 import { Actions, StreamRegistry, Timings, Workspace } from "@prism/client";
-import { WorkspaceProvider } from "@prism/client/react";
+import { AnsweringProvider, WorkspaceProvider } from "@prism/client/react";
 import { createLogger } from "@prism/observability";
 import { SyncClient } from "@prism/sync";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { type Services, ServicesProvider } from "@/app-context";
 import type { PhoneSession } from "@/auth/session";
+import { PermissionSheet } from "@/components/permission-sheet";
 import { openAccountDb } from "@/data/account-db";
 import type { App } from "@/data/boot";
 import { fakeSqlite } from "@/data/fake-sqlite";
@@ -19,9 +20,13 @@ export const account = {
 
 /**
  * A signed-in phone with the real workspace and actions on an in-memory database, and no
- * server: the socket never opens, so everything stays waiting to send.
+ * server: the socket never opens, so everything stays waiting to send. `models` is what the
+ * server said it can answer with the last time this phone was online; null if it never has.
  */
-export async function testServices(overrides: Partial<Services> = {}): Promise<Services> {
+export async function testServices(
+  overrides: Partial<Services> = {},
+  models: readonly string[] | null = ["sim/echo"],
+): Promise<Services> {
   const log = createLogger({ service: "test", sink: { write() {} } });
   const db = await openAccountDb(account, {
     open: async () => fakeSqlite(),
@@ -39,6 +44,7 @@ export async function testServices(overrides: Partial<Services> = {}): Promise<S
         fetchSnapshot: () => new Promise(() => {}),
       }),
   });
+  if (models) await workspace.store.setModels(models);
   const app: App = { workspace, account, session: {} as PhoneSession, db, log };
   return {
     app,
@@ -62,7 +68,14 @@ export function Signed(props: { services: Services; children: ReactNode }) {
   return (
     <SafeAreaProvider initialMetrics={metrics}>
       <WorkspaceProvider workspace={props.services.app.workspace}>
-        <ServicesProvider services={props.services}>{props.children}</ServicesProvider>
+        <ServicesProvider services={props.services}>
+          <AnsweringProvider
+            actions={props.services.actions}
+            renderRequest={(r) => <PermissionSheet key={r.company.id} request={r} />}
+          >
+            {props.children}
+          </AnsweringProvider>
+        </ServicesProvider>
       </WorkspaceProvider>
     </SafeAreaProvider>
   );

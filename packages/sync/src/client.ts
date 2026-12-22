@@ -217,6 +217,9 @@ export class SyncClient {
     }
     switch (msg.type) {
       case "welcome":
+        if (msg.models && (await this.opts.store.setModels(msg.models)))
+          this.emit({ type: "changed" });
+        return;
       case "pong":
         return;
       case "ack": {

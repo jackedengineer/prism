@@ -73,10 +73,18 @@ export const DraftDelete = z.object({
   threadId: Id.nullable(),
 });
 
+/**
+ * `defaultModel`: a model id. `consent.<company>`: the version of the wording the person said
+ * yes to, or empty once they take it back. The server refuses any other key; devices accept
+ * them, so a setting added later doesn't stop an older app from syncing.
+ */
 export const SettingSet = z.object({
   ...Envelope,
   type: z.literal("setting.set"),
-  key: z.enum(["defaultModel"]),
+  key: z
+    .string()
+    .regex(/^[a-zA-Z][a-zA-Z0-9.-]*$/)
+    .max(64),
   value: z.string().max(200),
 });
 

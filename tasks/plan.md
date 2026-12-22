@@ -1,53 +1,44 @@
-# Step 3: the phone app
+# Step 4: real answers from Anthropic
 
-Source: `docs/02-architecture.md` (D1, D7, "Life on a phone", phases 0–1), `docs/03-design-brief.md` (sections 6–14), `docs/04-store-rules.md`, `prism-design/` (Strands, chosen).
+Source: `docs/02-architecture.md` (§9, §10, §17), `docs/03-design-brief.md` (A5, A7), `docs/04-store-rules.md` (Phase 1 consent row), `prism-design/flows.js`.
 
 ## Goal
 
-A phone app that does what the web chat does today, on the same account: sign in with Google, see the same threads, write offline, stream answers, stop, retry, continue. Android runs as an EAS cloud build on the owner's phone. iPhone runs in Expo Go until there is an Apple developer account.
+The owner asks a question on the web or in Expo Go and a Claude model answers, straight from Anthropic, on staging.
 
-Done when the owner signs in on both phones against staging, sends a message on the phone and sees it on the web (and back), and the Android build passes the Phase 0 store rules (API 36, 16 KB pages, edge to edge).
-
-Not in this step: notifications, the native background sender, share-in, the 300-message scroll proof on the slow Android phone (step 3b, needs a development build with native modules), consent screens, compare, search.
+Done when: nothing goes to Anthropic before a clear yes; the person can pick a model; a day's spending per person is capped by the server; stops, cut-offs, refusals and outages each say what happened; and staging without an Anthropic key still works with simulated answers.
 
 ## Decisions
 
-- **Expo SDK 58, Expo Router, React Native's New Architecture.** Expo Go in the stores runs only the newest SDK, and the owner tests iPhone through Expo Go. Every native module must be one Expo Go includes until step 3b.
-- **One shared client core, `packages/client`.** The web's data layer (workspace reads, actions, waiting messages, streams, timings, telemetry, rejections) moves there unchanged, with the browser parts (sign-in storage, the database worker, location) left in each app. Architecture D7: share everything below the interface, nothing above it.
-- **The phone's database is expo-sqlite**, one file per account, behind the same `SqlDb` interface the sync engine already uses. Asynchronous calls only (architecture D1). Left out of iCloud and Google backups.
-- **Sign-in on the phone goes through the web.** Google's native sign-in needs a custom build, so it can't run in Expo Go. The app opens `https://<host>/app-sign-in` in the system's sign-in browser with a PKCE challenge. The page signs in with Google (or reuses the web session), asks "Sign in to Prism on this phone?", and hands a 60-second one-time code to the app's address. The app redeems it with its verifier for a session of its own. The same flow serves Apple and email later.
-  - App addresses are an allowlist per environment: `prism://` everywhere; `exp://` only in staging and development, for Expo Go. Production moves to verified App Links and Universal Links before launch.
-- **The phone keeps its refresh token in SecureStore**, readable only on this device after first unlock, and sends it in the request body. The cookie stays web-only.
-- **Screens are native**, built from the Strands tokens in `prism-design/tokens.json`, with platform controls (expo-router stacks and sheets, `@expo/ui` where it has an equivalent). Lists use FlashList.
-- **EAS from GitHub Actions.** Android preview builds (APK) on demand; EAS Update publishes the JavaScript for Expo Go on each push to main. Needs `EXPO_TOKEN`.
+- **The official SDK, in the runner only.** `ANTHROPIC_API_KEY` is a secret of the runner Worker. The API Worker gets only the fact that Anthropic is set up (`AI_COMPANIES`).
+- **Models are data** in `packages/models`: name, what each is best for, prices (dated, from Anthropic's page), output limit. Default: Claude Opus 5.6.
+- **The server says which models it can answer with**, in the sync `welcome`. The app keeps the list with its data, so it is there offline. Older apps ignore the field.
+- **Consent is a synced setting, `consent.<company>`**, holding the version of the wording agreed to; empty means withdrawn. The workspace object also keeps a `consents` history and checks it in the same transaction that starts an answer. (The architecture put this table in Postgres; the check then needs a network call and can race a withdrawal. See ADR 0003.)
+- **A refused answer is a failed answer.** No permission, over the daily limit, or too long: the question is saved, the answer says why, and Try again works. Nothing is sent.
+- **Spending: hold, then settle.** Starting an answer holds its maximum cost against the day (UTC); finishing replaces the hold with the real cost. An answer whose thread is deleted keeps its hold. Overspend is at most one answer.
+- **Usage is a running tally.** The provider reports usage so far with every event, so a stop during silent thinking is still charged.
+- **Continue is an instruction**, because current Claude models refuse a prefilled answer.
+- **Refusals:** Anthropic's own fallback model may answer instead on Opus and Sonnet; the receipt names the model that really answered. If all decline, the answer is `blocked` and its partial text is dropped.
+
+Not in this step: Auto, Fast, Balanced and Deep modes, favourites, filters, compare, other companies, our own safety check, shortening long threads, a settings screen.
 
 ## Tasks
 
-1. Shared client core: move the portable data layer into `packages/client`; the web uses it; nothing changes for users.
-2. Server: app sign-in handoff (start page, one-time code, redeem with PKCE), and refresh with the token in the body.
-3. `apps/mobile` scaffold: Expo SDK 58, Router, strict TypeScript, Biome, Jest; in `pnpm check`, `pnpm test` and CI; expo-doctor clean.
-4. Native database: expo-sqlite `SqlDb`, one file per account, wiped on sign-out, out of backups.
-5. Phone session: sign-in through the web page, SecureStore, refresh, sign-out.
-6. Strands on the phone: tokens, type, light and dark, large text.
-7. Home: thread list with row states, composer at the bottom that starts a thread.
-8. Thread: messages, streaming answer, Stop, Try again, Continue, waiting messages, report entry point.
-9. Observability: structured logs, Sentry for React Native, the same six timings as the web.
-10. EAS: `eas.json`, app config (API 36, edge to edge, backups off), Android preview build workflow, EAS Update for Expo Go.
+1. Models, prices and cost arithmetic.
+2. Anthropic provider and the runner.
+3. Server rules: which models, consent, daily limit, length limit.
+4. Client core: answer options, consent, model choice.
+5. Web: picker and permission screen.
+6. Phone: picker and permission screen.
+7. Deploy, settings check, runbook, ADR; browser tests against a stand-in Anthropic server.
 
-### Checkpoint A (after 1–3): web unchanged and green; the server handoff is tested end to end; the empty app type-checks and tests in CI.
-### Checkpoint B (after 4–8): the app works against local wrangler dev in an Android emulator-free way (Jest plus a scripted run), and against staging.
-### Checkpoint C (after 9–10): the owner runs it on both phones against staging.
+### Checkpoint: the owner gets a real answer on web, iPhone and Android.
 
 ## Risks
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| A library we need isn't in Expo Go | High | Check each against Expo Go before use; anything else waits for step 3b's development build |
-| Handoff code stolen through a lookalike `exp://` address | High | `exp://` only outside production; a confirm step on the page; codes are single-use, 60 s, bound to the PKCE verifier |
-| pnpm and Metro disagree in the monorepo | Medium | SDK 58 supports isolated installs; keep `node-linker` as is and pin the Metro config |
-| No device here to run the app | Medium | Logic in tested shared code; screens covered by Jest component tests; the owner checks on device at Checkpoint C |
-
-## Open questions
-
-- `EXPO_TOKEN` (expo.dev → Account settings → Access tokens), saved as a GitHub secret. Needed from task 10.
-- App identifiers: `dev.jacked.prism` for Android and iOS unless you prefer another. Fixed once published to a store.
+| Strangers with a Google account spend the owner's money | High | Per-person daily limit here; a low monthly limit on the Anthropic workspace |
+| The provider's error text quotes the prompt into logs | High | Only a kind, status and short code leave the provider; tested with a secret in the error body |
+| Long silent thinking looks like a stall | Medium | Every event resets the stall timer; the screen says Thinking |
+| Permission wording that isn't true | High | Each line sourced and dated in the ADR; versioned, so a change asks again |

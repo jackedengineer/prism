@@ -9,6 +9,7 @@ import {
   type Usage,
 } from "@prism/protocol";
 import type { LocalStore } from "@prism/sync";
+import { isWorking } from "./open-end";
 
 /** What a thread row in the list shows at a glance (brief A1). */
 export type ThreadState = "answering" | "failed" | "unread" | "waiting" | "idle";
@@ -117,6 +118,11 @@ export interface ThreadAnswer {
   error: string | null;
   /** The server has the request, so its live stream exists. False while it waits to send. */
   sent: boolean;
+  /**
+   * How a later try ended when it wrote nothing. This answer stays on screen, because the
+   * later one has nothing to show in its place.
+   */
+  lastTry?: { status: RunStatus; error: string | null };
 }
 
 export interface ThreadView {
@@ -165,6 +171,16 @@ export async function threadView(store: LocalStore, threadId: string): Promise<T
     const byId = new Map(rows.map((r) => [r.id, r]));
     const answers = new Map<string, ThreadAnswer>();
     for (const r of runs) {
+      const earlier = answers.get(r.prompt_message_id);
+      const wroteNothing =
+        !isWorking(r.status) && r.status !== "done" && !byId.has(r.answer_message_id);
+      if (earlier && wroteNothing && byId.has(earlier.answerMessageId)) {
+        answers.set(r.prompt_message_id, {
+          ...earlier,
+          lastTry: { status: r.status, error: r.error },
+        });
+        continue;
+      }
       answers.set(r.prompt_message_id, {
         runId: r.id,
         promptMessageId: r.prompt_message_id,

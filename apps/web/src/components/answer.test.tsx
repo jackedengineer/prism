@@ -40,8 +40,12 @@ describe("answer notice", () => {
     expect(buttons("failed", false)).toEqual(["Try again"]);
   });
 
-  it("offers nothing on an earlier answer or a blocked one", () => {
+  it("offers nothing on an earlier answer", () => {
     expect(buttons("interrupted", true, false)).toEqual([]);
-    expect(buttons("blocked", false)).toEqual([]);
+    expect(buttons("blocked", false, false)).toEqual([]);
+  });
+
+  it("offers to try again after a declined answer, since another model may answer", () => {
+    expect(buttons("blocked", false)).toEqual(["Try again"]);
   });
 });

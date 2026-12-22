@@ -28,6 +28,8 @@ export const Usage = z.object({
    * stopped or cut off. Providers still charge for those words, so the cost is shown as "about".
    */
   estimated: z.boolean().optional(),
+  /** The company's id for the model that answered, when it wasn't the one asked for. */
+  servedBy: z.string().max(100).optional(),
 });
 export type Usage = z.infer<typeof Usage>;
 

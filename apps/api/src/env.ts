@@ -17,6 +17,14 @@ export type AppEnv = Omit<Env, "WORKSPACE" | "RUN"> & {
   GOOGLE_CLIENT_IDS?: string;
   /** App addresses phone sign-in codes may go to (see isAllowedRedirect). */
   APP_REDIRECTS?: string;
+  /** AI companies this deployment has keys for (see policyFrom). The API needs only the names. */
+  AI_COMPANIES?: string;
+  /** What one person's answers may cost in a UTC day, in micro-dollars. */
+  DAILY_LIMIT_MICROS?: string;
+  /** Runner only. */
+  ANTHROPIC_API_KEY?: string;
+  /** Development and tests only: a stand-in for Anthropic's server. */
+  ANTHROPIC_BASE_URL?: string;
   /** Development and tests only: a key set that stands in for Google's. */
   GOOGLE_TEST_JWKS?: string;
 };

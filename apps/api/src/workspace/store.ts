@@ -1,4 +1,13 @@
-import { isKnownModel } from "@prism/models";
+import {
+  COMPANIES,
+  CONSENT_PREFIX,
+  companyOf,
+  estimateTokens,
+  isCompanyId,
+  isKnownModel,
+  MAX_INPUT_TOKENS,
+  maxCostMicros,
+} from "@prism/models";
 import {
   type Change,
   type ClientOp,
@@ -10,6 +19,7 @@ import {
   TERMINAL_RUN_STATUSES,
   type Usage,
 } from "@prism/protocol";
+import { type AnswerPolicy, policyFrom, type Refusal, refusalMessage } from "./policy";
 import type { Sql, SqlVal } from "./sql";
 
 type ServerOp = Change["op"];
@@ -21,7 +31,15 @@ export type Effect =
   | { kind: "purgeRun"; runId: string };
 
 export type ApplyResult =
-  | { ok: true; seq: number; change: Change | null; effects: Effect[] }
+  | {
+      ok: true;
+      seq: number;
+      /** What to send to devices: the change, and anything the server did about it at once. */
+      changes: Change[];
+      effects: Effect[];
+      /** Set when an answer was asked for but not started. */
+      refused?: Refusal;
+    }
   /** `cause` is set when the change failed unexpectedly, for logging. */
   | { ok: false; error: ErrorBody; cause?: unknown };
 
@@ -35,15 +53,27 @@ class Reject extends Error {
     super(body.message);
   }
 }
-const reject = (code: ErrorBody["code"], message: string): never => {
-  throw new Reject({ code, message, retryable: false });
+const reject = (code: ErrorBody["code"], message: string, action?: ErrorBody["action"]): never => {
+  throw new Reject({ code, message, retryable: false, ...(action ? { action } : {}) });
 };
+
+/** Room for our own instructions to the model, on top of the thread. */
+const INSTRUCTION_TOKENS = 500;
 
 interface ThreadRow {
   id: string;
   head_message_id: string | null;
   deleted_at: number | null;
   [key: string]: SqlVal;
+}
+
+export interface RunResult {
+  status: RunStatus;
+  parts: MessagePart[];
+  usage?: Usage;
+  error?: string;
+  /** The model was called, but its cost was never reported. */
+  costUnknown?: boolean;
 }
 
 export interface RunRecord {
@@ -67,7 +97,13 @@ export class WorkspaceStore {
     private readonly sql: Sql,
     private readonly transact: <T>(fn: () => T) => T,
     private readonly now: () => number = Date.now,
+    private readonly policy: AnswerPolicy = policyFrom({}),
   ) {}
+
+  /** Models the apps can offer. */
+  models(): string[] {
+    return [...this.policy.offered];
+  }
 
   epoch(): number {
     return Number(
@@ -151,18 +187,30 @@ export class WorkspaceStore {
     const existing = this.sql
       .exec<{ seq: number }>("SELECT seq FROM ops WHERE op_id = ?", op.opId)
       .toArray()[0];
-    if (existing) return { ok: true, seq: existing.seq, change: null, effects: [] };
+    if (existing) return { ok: true, seq: existing.seq, changes: [], effects: [] };
     try {
       return this.transact(() => {
         const effects: Effect[] = [];
         const now = this.now();
         const outcome = this.applyInner(op, effects, traceparent, now);
-        if (outcome.kind === "noop") return { ok: true, seq: outcome.seq, change: null, effects };
+        if (outcome.kind === "noop") return { ok: true, seq: outcome.seq, changes: [], effects };
         const change = this.log(op.opId, op.deviceId, op, now);
+        const changes = [change];
         if (op.type === "run.start") {
           this.sql.exec("UPDATE runs SET start_seq = ? WHERE id = ?", change.seq, op.runId);
+          if (outcome.refused) {
+            // Kept as a failed answer, so the question stays and trying again works.
+            const error = refusalMessage(outcome.refused, op.modelId, this.policy);
+            changes.push(...this.finishRun(op.runId, { status: "failed", parts: [], error }));
+          }
         }
-        return { ok: true, seq: change.seq, change, effects };
+        return {
+          ok: true,
+          seq: change.seq,
+          changes,
+          effects,
+          ...(outcome.refused ? { refused: outcome.refused } : {}),
+        };
       });
     } catch (err) {
       if (err instanceof Reject) {
@@ -183,7 +231,7 @@ export class WorkspaceStore {
     effects: Effect[],
     traceparent: string | null,
     now: number,
-  ): { kind: "applied" } | { kind: "noop"; seq: number } {
+  ): { kind: "applied"; refused?: Refusal } | { kind: "noop"; seq: number } {
     switch (op.type) {
       case "thread.create": {
         if (this.findThread(op.threadId)) reject("conflict", "That thread already exists.");
@@ -320,6 +368,16 @@ export class WorkspaceStore {
         return { kind: "applied" };
       }
       case "setting.set": {
+        this.checkSetting(op.key, op.value);
+        if (op.key.startsWith(CONSENT_PREFIX)) {
+          this.sql.exec(
+            "INSERT INTO consents (company, version, device_id, at) VALUES (?, ?, ?, ?)",
+            op.key.slice(CONSENT_PREFIX.length),
+            op.value,
+            op.deviceId,
+            now,
+          );
+        }
         this.sql.exec(
           "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
           op.key,
@@ -366,6 +424,8 @@ export class WorkspaceStore {
           now,
           op.continueMessageId ?? null,
         );
+        const refused = this.admit(op.runId, op.modelId, now);
+        if (refused) return { kind: "applied", refused };
         effects.push({ kind: "dispatchRun", runId: op.runId });
         return { kind: "applied" };
       }
@@ -420,58 +480,132 @@ export class WorkspaceStore {
    * Saves a finished answer as a message and records the final status, in one step.
    * The thread's open end does not move: only a user action does that (§7).
    */
-  completeRun(
-    runId: string,
-    result: { status: RunStatus; parts: MessagePart[]; usage?: Usage; error?: string },
-  ): Change[] {
-    return this.transact(() => {
-      const run = this.findRun(runId);
-      if (!run || TERMINAL_RUN_STATUSES.has(run.status)) return [];
-      const now = this.now();
-      const out: Change[] = [];
-      const thread = this.findThread(run.threadId);
-      if (
-        thread &&
-        !thread.deleted_at &&
-        result.parts.length > 0 &&
-        !this.messageExists(run.answerMessageId)
-      ) {
-        const message: Message = {
-          id: run.answerMessageId,
-          threadId: run.threadId,
-          parentId: run.promptMessageId,
-          role: "assistant",
-          parts: result.parts,
-          runId,
-        };
-        this.insertMessage(message);
-        out.push(this.log(null, null, { type: "message.append", message }, now));
-      }
-      this.sql.exec(
-        "UPDATE runs SET status = ?, usage = ?, error = ?, updated_at = ? WHERE id = ?",
-        result.status,
-        result.usage ? JSON.stringify(result.usage) : null,
-        result.error ?? null,
-        now,
+  completeRun(runId: string, result: RunResult): Change[] {
+    return this.transact(() => this.finishRun(runId, result));
+  }
+
+  /** Runs inside the caller's transaction. */
+  private finishRun(runId: string, result: RunResult): Change[] {
+    const run = this.findRun(runId);
+    if (!run || TERMINAL_RUN_STATUSES.has(run.status)) return [];
+    this.settle(runId, result);
+    const now = this.now();
+    const out: Change[] = [];
+    const thread = this.findThread(run.threadId);
+    if (
+      thread &&
+      !thread.deleted_at &&
+      result.parts.length > 0 &&
+      !this.messageExists(run.answerMessageId)
+    ) {
+      const message: Message = {
+        id: run.answerMessageId,
+        threadId: run.threadId,
+        parentId: run.promptMessageId,
+        role: "assistant",
+        parts: result.parts,
         runId,
-      );
-      out.push(
-        this.log(
-          null,
-          null,
-          {
-            type: "run.update",
-            runId,
-            threadId: run.threadId,
-            status: result.status,
-            ...(result.usage ? { usage: result.usage } : {}),
-            ...(result.error ? { error: result.error } : {}),
-          },
-          now,
-        ),
-      );
-      return out;
-    });
+      };
+      this.insertMessage(message);
+      out.push(this.log(null, null, { type: "message.append", message }, now));
+    }
+    this.sql.exec(
+      "UPDATE runs SET status = ?, usage = ?, error = ?, updated_at = ? WHERE id = ?",
+      result.status,
+      result.usage ? JSON.stringify(result.usage) : null,
+      result.error ?? null,
+      now,
+      runId,
+    );
+    out.push(
+      this.log(
+        null,
+        null,
+        {
+          type: "run.update",
+          runId,
+          threadId: run.threadId,
+          status: result.status,
+          ...(result.usage ? { usage: result.usage } : {}),
+          ...(result.error ? { error: result.error } : {}),
+        },
+        now,
+      ),
+    );
+    return out;
+  }
+
+  // ---- What an answer may do (architecture §12, §17) ----
+
+  private checkSetting(key: string, value: string): void {
+    if (key === "defaultModel") {
+      if (!isKnownModel(value)) reject("bad_request", "That model isn't available.");
+      return;
+    }
+    const company = key.startsWith(CONSENT_PREFIX) ? key.slice(CONSENT_PREFIX.length) : "";
+    const current = isCompanyId(company) ? COMPANIES[company].consentVersion : null;
+    if (current === null) reject("bad_request", "That setting doesn't exist.");
+    // A yes counts only for the words we use now. An older app shows older words.
+    if (value !== "" && value !== current)
+      reject("bad_request", "Update the app to see what is sent now, then choose.", "update_app");
+  }
+
+  /**
+   * Decides whether a new answer may start, and if so holds the most it could cost. In the same
+   * transaction as the request, so permission taken back a moment earlier always counts and
+   * answers started together can't each see an untouched allowance.
+   */
+  private admit(runId: string, modelId: string, now: number): Refusal | null {
+    if (!this.policy.accepts(modelId)) return "model_unavailable";
+    const company = companyOf(modelId);
+    // Simulated answers go nowhere and cost nothing.
+    if (!company) return null;
+    if (this.setting(CONSENT_PREFIX + company.id) !== company.consentVersion)
+      return "no_permission";
+    const run = this.findRun(runId);
+    const words = this.pathTo(run?.continueMessageId ?? run?.promptMessageId ?? "")
+      .flatMap((m) => m.parts.map((p) => (p.type === "text" ? p.text : "")))
+      .join("\n");
+    const inputTokens = estimateTokens(words) + INSTRUCTION_TOKENS;
+    if (inputTokens > MAX_INPUT_TOKENS) return "too_long";
+    const day = new Date(now).toISOString().slice(0, 10);
+    const spent =
+      this.sql.exec<{ micros: number }>("SELECT micros FROM spend WHERE day = ?", day).toArray()[0]
+        ?.micros ?? 0;
+    if (spent >= this.policy.dailyLimitMicros) return "daily_limit";
+    const hold = maxCostMicros(modelId, inputTokens);
+    this.sql.exec("UPDATE runs SET held_micros = ?, held_day = ? WHERE id = ?", hold, day, runId);
+    this.addSpend(day, hold);
+    return null;
+  }
+
+  /** Replaces what was held for an answer with what it cost. */
+  private settle(runId: string, result: RunResult): void {
+    const held = this.sql
+      .exec<{ micros: number; day: string | null; dispatched: number }>(
+        "SELECT held_micros AS micros, held_day AS day, dispatched FROM runs WHERE id = ?",
+        runId,
+      )
+      .one();
+    if (!held.day || held.micros === 0) return;
+    // Nobody could tell us the cost: the answer was lost midway or its thread was deleted.
+    if (!result.usage && (result.status === "interrupted" || result.costUnknown)) return;
+    this.addSpend(held.day, (result.usage?.costMicros ?? 0) - held.micros);
+    this.sql.exec("UPDATE runs SET held_micros = 0 WHERE id = ?", runId);
+  }
+
+  private addSpend(day: string, micros: number): void {
+    this.sql.exec(
+      "INSERT INTO spend (day, micros) VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET micros = micros + excluded.micros",
+      day,
+      micros,
+    );
+  }
+
+  private setting(key: string): string | undefined {
+    return this.sql
+      .exec<{ value: string }>("SELECT value FROM settings WHERE key = ?", key)
+      .toArray()[0]?.value;
   }
 
   undispatchedRuns(): RunRecord[] {

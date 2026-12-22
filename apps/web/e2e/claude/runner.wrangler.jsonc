@@ -1,0 +1,27 @@
+{
+  "$schema": "../../../../node_modules/wrangler/config-schema.json",
+  // The answer runner as claude.spec.ts runs it: the real one (apps/runner), with a stand-in on
+  // this machine in Anthropic's place. Wrangler gives --env-file to the first Worker only, so
+  // the runner's settings are here. The key is not a real one, and nothing leaves the machine.
+  "name": "prism-runner",
+  "main": "../../../runner/src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": {
+    "bindings": [
+      { "name": "RUN", "class_name": "RunObject" },
+      { "name": "WORKSPACE", "class_name": "WorkspaceObject", "script_name": "prism-api" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RunObject"] }],
+  "analytics_engine_datasets": [{ "binding": "METRICS", "dataset": "prism_metrics" }],
+  "vars": {
+    "ENVIRONMENT": "development",
+    "LOG_LEVEL": "debug",
+    "SIM_TOKEN_DELAY_MS": "30",
+    "RUN_STALL_MS": "60000",
+    "RUN_MAX_MS": "600000",
+    "ANTHROPIC_API_KEY": "stand-in-key",
+    "ANTHROPIC_BASE_URL": "http://127.0.0.1:8790"
+  }
+}

@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { companyOf } from "@prism/models";
 import { type Logger, type Metrics, newTraceContext, parseTraceparent } from "@prism/observability";
 import {
   type Message,
@@ -10,7 +11,9 @@ import {
 } from "@prism/protocol";
 import type { AppEnv } from "../env";
 import { makeLogger, makeMetrics } from "../telemetry";
-import { type Provider, ProviderError } from "./provider";
+import { AnthropicProvider } from "./anthropic";
+import { failureMessage, NEEDS_US } from "./failures";
+import { type Provider, ProviderError, textOf } from "./provider";
 import { SimProvider } from "./sim";
 
 const FLUSH_MS = 50;
@@ -218,26 +221,20 @@ export class RunObject extends DurableObject<AppEnv> {
       this.append({ type: "text", text: buffer });
       buffer = "";
     };
+    // The cost so far. A stopped or cut-off answer is still charged for what was written.
     let usage: Usage | undefined;
     let sawText = false;
-    let outputText = "";
-    let context: Message[] = [];
-    // A stopped or cut-off answer is still charged for what arrived; count it ourselves.
-    const charged = (): Usage | undefined =>
-      usage ??
-      (sawText ? this.provider().estimateUsage(run.model_id, context, outputText) : undefined);
     const settle = async (status: RunStatus, error?: string) => {
-      const u = charged();
-      if (u) this.append({ type: "usage", usage: u });
-      await this.finish(this.mustRow(), status, error, u);
+      if (usage) this.append({ type: "usage", usage });
+      await this.finish(this.mustRow(), status, error, usage);
     };
     // Text carried over from an earlier answer: shown and saved, but neither new nor charged.
     let carried = "";
     try {
-      context = JSON.parse(run.context) as Message[];
+      const context = JSON.parse(run.context) as Message[];
       carried = continuedText(context);
       if (carried) this.append({ type: "text", text: carried });
-      for await (const ev of this.provider().stream({
+      for await (const ev of this.provider(run.model_id).stream({
         modelId: run.model_id,
         messages: context,
         signal: controller.signal,
@@ -256,7 +253,6 @@ export class RunObject extends DurableObject<AppEnv> {
             );
           }
           buffer += ev.text;
-          outputText += ev.text;
           flushTimer ??= setTimeout(flush, FLUSH_MS);
         } else {
           usage = ev.usage;
@@ -264,8 +260,7 @@ export class RunObject extends DurableObject<AppEnv> {
       }
       flush();
       if (this.purged) return;
-      if (usage) this.append({ type: "usage", usage });
-      await this.finish(this.mustRow(), "done", undefined, usage);
+      await settle("done");
     } catch (err) {
       flush();
       if (this.purged) return; // Thread deleted: the workspace has already settled this run.
@@ -276,15 +271,21 @@ export class RunObject extends DurableObject<AppEnv> {
         log.warn("run.timed_out", { kind: reason.kind });
         await settle("interrupted", "This answer stopped early.");
       } else if (err instanceof ProviderError) {
-        log.warn("run.provider_error", {
+        this.metrics.record("run_provider_error", { model: run.model_id, kind: err.kind });
+        // Logged as an error, which alerts us, only when waiting won't fix it.
+        log[NEEDS_US.has(err.kind) ? "error" : "warn"]("run.provider_error", {
           err,
           kind: err.kind,
           status: err.status,
+          code: err.code,
           sawText,
           retryable: err.retryable,
         });
-        if (sawText || carried) await settle("interrupted", "This answer stopped early.");
-        else await settle("failed", "The model couldn't answer. Try again or pick another model.");
+        if (err.kind === "refused") {
+          this.dropText();
+          await settle("blocked", failureMessage(err.kind, run.model_id));
+        } else if (sawText || carried) await settle("interrupted", "This answer stopped early.");
+        else await settle("failed", failureMessage(err.kind, run.model_id));
       } else {
         log.error("run.crashed", { err });
         await settle(
@@ -323,13 +324,18 @@ export class RunObject extends DurableObject<AppEnv> {
     this.metrics.record(
       "run_finished",
       { model: run.model_id, status },
-      { durationMs, outputTokens: usage?.outputTokens ?? 0 },
+      {
+        durationMs,
+        outputTokens: usage?.outputTokens ?? 0,
+        costMicros: usage?.costMicros ?? 0,
+      },
     );
     log.info("run.finished", {
       status,
       durationMs,
       outputTokens: usage?.outputTokens,
       costMicros: usage?.costMicros,
+      servedBy: usage?.servedBy,
     });
     await this.report(this.mustRow());
   }
@@ -375,8 +381,31 @@ export class RunObject extends DurableObject<AppEnv> {
 
   // ---- helpers ----
 
-  private provider(): Provider {
-    return new SimProvider(Number(this.env.SIM_TOKEN_DELAY_MS ?? 30));
+  private provider(modelId: string): Provider {
+    switch (companyOf(modelId)?.id) {
+      case "anthropic":
+        return new AnthropicProvider({
+          apiKey: this.env.ANTHROPIC_API_KEY,
+          baseURL: this.env.ANTHROPIC_BASE_URL,
+        });
+      default:
+        return new SimProvider(Number(this.env.SIM_TOKEN_DELAY_MS ?? 30));
+    }
+  }
+
+  /**
+   * Removes what a declined answer had written so far, so nobody reads it later. The events
+   * keep their places, because devices resume by position.
+   */
+  private dropText(): void {
+    for (const e of this.eventsFrom(0)) {
+      if (e.type !== "text") continue;
+      this.ctx.storage.sql.exec(
+        "UPDATE events SET event = ? WHERE offset = ?",
+        JSON.stringify({ ...e, text: "" }),
+        e.offset,
+      );
+    }
   }
 
   private append(e: NewEvent): void {
@@ -459,5 +488,5 @@ function encodeEvent(e: RunEvent): Uint8Array {
 function continuedText(context: Message[]): string {
   const last = context.at(-1);
   if (last?.role !== "assistant") return "";
-  return last.parts.map((p) => (p.type === "text" ? p.text : "")).join("");
+  return textOf(last);
 }
