@@ -8,7 +8,7 @@ import { gzipSync } from "node:zlib";
 const BUDGET_KB = 250;
 const dist = new URL("../dist/", import.meta.url).pathname;
 const manifest = JSON.parse(readFileSync(join(dist, ".vite/manifest.json"), "utf8"));
-const entry = Object.values(manifest).find((c) => c.isEntry);
+const entry = manifest["index.html"];
 if (!entry) throw new Error("no entry chunk in the manifest");
 
 const seen = new Set();

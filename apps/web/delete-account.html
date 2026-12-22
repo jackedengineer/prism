@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="How to delete your Prism account and its data, with or without the app." />
+    <title>Delete your account · Prism</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/styles/pages.css" />
+  </head>
+  <body class="page">
+    <header class="page-head"><a class="brand" href="/">Prism</a></header>
+    <main class="page-body">
+      <h1>Delete your Prism account</h1>
+      <div id="delete-here"></div>
+      <div id="delete-about">
+        <h2>What is deleted</h2>
+        <ul>
+          <li>All your threads: questions, answers, titles and drafts.</li>
+          <li>Your settings and your permissions for AI companies.</li>
+          <li>Any answers you reported.</li>
+          <li>Your email address and sign-in details. You’re signed out on every device.</li>
+        </ul>
+        <p>It can’t be undone. If you sign in again later, you start with a new, empty account.</p>
+
+        <h2>When</h2>
+        <p>Straight away, or within a day if something goes wrong. Backups expire within 30 days.</p>
+
+        <h2>What is kept for a while</h2>
+        <ul>
+          <li><strong>An empty record,</strong> with random numbers and dates that can’t identify you, for 31 days. It stops a restored backup from bringing your account back.</li>
+          <li><strong>Technical logs and error details,</strong> which never hold what you wrote, for up to 90 days.</li>
+          <li><strong>Messages Anthropic received</strong> to answer you. It deletes them within 30 days, or up to 2 years if its safety systems flagged one. See the <a href="/privacy">privacy policy</a>.</li>
+        </ul>
+
+        <h2>Other ways</h2>
+        <p><strong>In the Prism app:</strong> open <strong>Settings</strong>, then <strong>Delete account</strong>.</p>
+        <p><strong>By email:</strong> if you can’t sign in, write to <a href="mailto:trainwithchirag@gmail.com">trainwithchirag@gmail.com</a> from the address you sign in with. We’ll delete the account within 7 days and tell you when it’s done.</p>
+        <p><strong>Only some of it:</strong> to delete one thread and keep your account, open it in the app and choose <strong>Thread options</strong>, then <strong>Delete thread</strong>.</p>
+      </div>
+    </main>
+    <footer class="page-foot">
+      <nav aria-label="Policies and help">
+        <a href="/privacy">Privacy policy</a>
+        <a href="/terms">Terms</a>
+        <a href="/support">Help</a>
+        <a href="/delete-account">Delete your account</a>
+      </nav>
+    </footer>
+    <script src="/zod-jitless.js"></script>
+    <script type="module" src="/src/pages/delete-account.tsx"></script>
+  </body>
+</html>

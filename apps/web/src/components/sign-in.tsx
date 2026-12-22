@@ -1,3 +1,4 @@
+import { PAGES } from "@prism/protocol";
 import { useEffect, useRef, useState } from "react";
 import type { Account, SessionManager } from "../data/session";
 
@@ -10,6 +11,25 @@ const GSI_SCRIPT = "https://accounts.google.com/gsi/client";
  * the buttons, not behind them. The Google button is Google's own, drawn by its script.
  */
 export function SignIn(props: { sessions: SessionManager; onSignedIn: (a: Account) => void }) {
+  return (
+    <main className="sign-in" aria-labelledby="sign-in-title">
+      <p className="brand">Prism</p>
+      <div className="sign-in-card">
+        <h1 className="sign-in-lede">Ask several AI models at once and see where they differ.</h1>
+        <h2 id="sign-in-title">Sign in or create an account</h2>
+        <SignInWays {...props} />
+        <p className="terms">
+          By continuing you confirm you are 18 or over and accept the{" "}
+          <a href={PAGES.terms}>Terms</a>. Read how we handle your data in the{" "}
+          <a href={PAGES.privacy}>Privacy policy</a>.
+        </p>
+      </div>
+    </main>
+  );
+}
+
+/** The buttons themselves, with what went wrong. Also on the page that deletes an account. */
+export function SignInWays(props: { sessions: SessionManager; onSignedIn: (a: Account) => void }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [online, setOnline] = useState(navigator.onLine);
@@ -37,47 +57,41 @@ export function SignIn(props: { sessions: SessionManager; onSignedIn: (a: Accoun
   };
 
   return (
-    <main className="sign-in" aria-labelledby="sign-in-title">
-      <p className="brand">Prism</p>
-      <div className="sign-in-card">
-        <h1 className="sign-in-lede">Ask several AI models at once and see where they differ.</h1>
-        <h2 id="sign-in-title">Sign in or create an account</h2>
-        {!online && (
-          <p className="inline-error" role="status">
-            You’re offline. Signing in needs a connection.
-          </p>
+    <>
+      {!online && (
+        <p className="inline-error" role="status">
+          You’re offline. Signing in needs a connection.
+        </p>
+      )}
+      {error && (
+        <p className="inline-error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="ways" aria-busy={busy}>
+        {GOOGLE_CLIENT_ID && online && (
+          <GoogleButton
+            clientId={GOOGLE_CLIENT_ID}
+            sessions={sessions}
+            onCredential={(c) => void finish(() => sessions.signInWithGoogle(c))}
+            onError={() => setError("Google sign-in couldn't load. Try again in a moment.")}
+          />
         )}
-        {error && (
-          <p className="inline-error" role="alert">
-            {error}
-          </p>
+        {DEV_SIGN_IN && (
+          <button
+            type="button"
+            className="btn"
+            disabled={busy || !online}
+            onClick={() => void finish(() => sessions.signInForDevelopment())}
+          >
+            Continue (development)
+          </button>
         )}
-        <div className="ways" aria-busy={busy}>
-          {GOOGLE_CLIENT_ID && online && (
-            <GoogleButton
-              clientId={GOOGLE_CLIENT_ID}
-              sessions={sessions}
-              onCredential={(c) => void finish(() => sessions.signInWithGoogle(c))}
-              onError={() => setError("Google sign-in couldn't load. Try again in a moment.")}
-            />
-          )}
-          {DEV_SIGN_IN && (
-            <button
-              type="button"
-              className="btn"
-              disabled={busy || !online}
-              onClick={() => void finish(() => sessions.signInForDevelopment())}
-            >
-              Continue (development)
-            </button>
-          )}
-          {!GOOGLE_CLIENT_ID && !DEV_SIGN_IN && (
-            <p className="inline-error">Sign-in isn't set up for this copy of Prism.</p>
-          )}
-        </div>
-        <p className="terms">By continuing you confirm you are 18 or over and accept the Terms.</p>
+        {!GOOGLE_CLIENT_ID && !DEV_SIGN_IN && (
+          <p className="inline-error">Sign-in isn't set up for this copy of Prism.</p>
+        )}
       </div>
-    </main>
+    </>
   );
 }
 

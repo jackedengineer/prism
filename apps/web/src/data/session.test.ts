@@ -26,7 +26,7 @@ interface Call {
 function server(clock: { now: number }, ttlMs = 15 * 60_000) {
   const calls: Call[] = [];
   let issued = 0;
-  let refresh: "ok" | "signed_out" | "offline" = "ok";
+  let refresh: "ok" | "signed_out" | "account_deleted" | "offline" = "ok";
   const session = () => {
     issued++;
     return Response.json({
@@ -50,6 +50,10 @@ function server(clock: { now: number }, ttlMs = 15 * 60_000) {
       if (refresh === "offline") throw new TypeError("Failed to fetch");
       if (refresh === "signed_out") {
         return Response.json({ error: { code: "unauthorized" } }, { status: 401 });
+      }
+      if (refresh === "account_deleted") {
+        const error = { code: "account_deleted", message: "Gone.", retryable: false };
+        return Response.json({ error }, { status: 401 });
       }
     }
     if (path === "/v1/auth/sign-out") return new Response(null, { status: 204 });
@@ -166,5 +170,41 @@ describe("SessionManager", () => {
     expect(sessions.account()).toBeNull();
     expect(told).toBe(1);
     expect([...store.data.values()].join()).toContain(D);
+  });
+
+  it("erases this browser before forgetting an account deleted on another device", async () => {
+    const { sessions, api, clock, store } = manager();
+    await sessions.signInForDevelopment();
+    const steps: string[] = [];
+    sessions.onAccountDeleted(async () => {
+      steps.push(`erase ${sessions.account() !== null}`);
+    });
+    sessions.onSignedOut((why) => steps.push(why));
+    api.refresh = "account_deleted";
+    clock.now += 15 * 60_000;
+    await expect(sessions.getToken()).rejects.toBeInstanceOf(SignedOutError);
+    expect(steps).toEqual(["erase true", "account_deleted"]);
+    expect(store.data.size).toBe(0);
+  });
+
+  it("keeps this browser's data when a session only expired: some may be unsent", async () => {
+    const { sessions, api, clock } = manager();
+    await sessions.signInForDevelopment();
+    let erased = false;
+    sessions.onAccountDeleted(async () => {
+      erased = true;
+    });
+    api.refresh = "signed_out";
+    clock.now += 15 * 60_000;
+    await expect(sessions.getToken()).rejects.toBeInstanceOf(SignedOutError);
+    expect(erased).toBe(false);
+  });
+
+  it("leaves a deleted account even when erasing fails", async () => {
+    const { sessions } = manager();
+    await sessions.signInForDevelopment();
+    sessions.onAccountDeleted(() => Promise.reject(new Error("locked")));
+    await sessions.accountDeleted();
+    expect(sessions.account()).toBeNull();
   });
 });

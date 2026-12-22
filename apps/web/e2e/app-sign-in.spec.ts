@@ -30,6 +30,12 @@ test("signs in, asks, and hands the phone a code that redeems for its own sessio
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   const { code } = (await (await issued).json()) as { code: string };
 
+  // Only our Android app can take this address, and a tap works where a redirect is blocked.
+  await expect(page.getByRole("link", { name: "Open Prism" })).toHaveAttribute(
+    "href",
+    `intent://auth?code=${code}#Intent;scheme=prism;package=dev.jacked.prism;end`,
+  );
+
   // What the app does with the code it receives at prism://auth?code=…
   const redeemed = await page.request.post("/v1/auth/app-redeem", {
     headers: { "X-Prism-Request": "1" },

@@ -1,0 +1,146 @@
+/*
+ * The public pages: privacy, terms, help, delete an account. Plain HTML that reads without
+ * JavaScript, in the same tokens and fonts as the app.
+ */
+@import "./tokens.css";
+@import "./fonts.css";
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+.page {
+  max-width: calc(var(--measure) + var(--space-page) * 2);
+  margin: 0 auto;
+  padding: var(--space-base) var(--space-page) var(--space-turn);
+  background: var(--page);
+  color: var(--text);
+  font-family: var(--font-text);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  overflow-wrap: break-word;
+  -webkit-font-smoothing: antialiased;
+}
+.page a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+}
+.page :focus-visible {
+  outline: var(--space-hair) solid var(--focus);
+  outline-offset: var(--space-hair);
+  border-radius: var(--radius-mark);
+}
+.page-head .brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: var(--type-heading-size);
+  line-height: var(--type-heading-line);
+  font-weight: var(--weight-heavy);
+  text-decoration: none;
+}
+.page h1 {
+  margin: var(--space-block) 0 var(--space-small);
+  font-size: var(--type-lead-size);
+  line-height: var(--type-lead-line);
+  font-weight: var(--weight-strong);
+}
+.page h2 {
+  margin: var(--space-section) 0 var(--space-small);
+  font-size: var(--type-heading-size);
+  line-height: var(--type-heading-line);
+  font-weight: var(--weight-strong);
+}
+.page p,
+.page ul {
+  margin: 0 0 var(--space-medium);
+}
+.page ul {
+  padding-inline-start: var(--space-page);
+}
+.page li {
+  margin-bottom: var(--space-small);
+}
+.page-date {
+  color: var(--text-muted);
+  font-size: var(--type-ui-size);
+  line-height: var(--type-ui-line);
+}
+.page-list {
+  margin: 0;
+}
+.page-list dt {
+  padding-top: var(--space-medium);
+  border-top: var(--border) solid var(--line);
+  font-weight: var(--weight-strong);
+}
+.page-list dd {
+  margin: var(--space-tight) 0 var(--space-medium);
+  color: var(--text-soft);
+}
+.page-foot {
+  margin-top: var(--space-turn);
+  padding-top: var(--space-small);
+  border-top: var(--border) solid var(--line);
+}
+.page-foot nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-block);
+}
+.page-foot a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: var(--type-ui-size);
+  line-height: var(--type-ui-line);
+}
+.page-panel {
+  margin: var(--space-base) 0;
+  padding: var(--space-base) var(--space-page) var(--space-page);
+  border: var(--border-strong) solid var(--line-strong);
+  border-radius: var(--radius-field);
+  background: var(--raised);
+}
+.page-panel h2 {
+  margin-top: 0;
+}
+.page .ways {
+  display: grid;
+  gap: var(--space-small);
+}
+.page .google-button {
+  min-height: 44px;
+}
+.page .btn {
+  min-height: 44px;
+  padding: var(--space-small) var(--space-base);
+  border: var(--border-strong) solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--page);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--type-ui-size);
+  line-height: var(--type-ui-line);
+  font-weight: var(--weight-strong);
+  cursor: pointer;
+}
+.page .btn-ink {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--page);
+}
+.page .btn:disabled {
+  border-color: var(--line-strong);
+  background: var(--surface-strong);
+  color: var(--text-soft);
+  cursor: default;
+}
+.page .inline-error {
+  color: var(--danger);
+}

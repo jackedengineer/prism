@@ -1,4 +1,4 @@
-import { AUTH_REQUEST_HEADER, AuthNonce, AuthSession } from "@prism/protocol";
+import { AUTH_REQUEST_HEADER, AuthNonce, AuthSession, ErrorResponse } from "@prism/protocol";
 import { API_URL } from "./config";
 
 /**
@@ -11,6 +11,8 @@ export interface Account {
   deviceId: string;
   workspaceId: string;
 }
+
+export type SignedOutReason = "signed_out" | "account_deleted";
 
 /** The session ended on the server (signed out elsewhere, expired, or revoked). */
 export class SignedOutError extends Error {
@@ -31,6 +33,7 @@ const ACCOUNT_KEY = "prism.account";
 const DEVICE_KEY = "prism.device";
 /** Fetch a new token when the current one has less than this left. */
 const REFRESH_MARGIN_MS = 60_000;
+const ERASE_LIMIT_MS = 5_000;
 /** Tabs refresh one at a time, so each sends the cookie the one before it received. */
 const REFRESH_LOCK = "prism-auth-refresh";
 
@@ -44,7 +47,8 @@ export interface SessionOptions {
 export class SessionManager {
   private token: { value: string; expiresAt: number } | null = null;
   private inflight: Promise<string> | null = null;
-  private readonly signedOut = new Set<() => void>();
+  private readonly signedOut = new Set<(why: SignedOutReason) => void>();
+  private readonly deleted = new Set<() => Promise<void>>();
   private readonly storage: SessionStore;
   private readonly fetchImpl: typeof fetch;
   private readonly now: () => number;
@@ -96,7 +100,9 @@ export class SessionManager {
     this.inflight ??= this.withLock(async () => {
       const res = await this.post("/v1/auth/refresh", {});
       if (res.status === 401) {
-        this.forget();
+        const said = ErrorResponse.safeParse(await res.json().catch(() => null));
+        if (said.data?.error.code === "account_deleted") await this.accountDeleted();
+        else this.forget("signed_out");
         throw new SignedOutError();
       }
       if (!res.ok) throw new Error(`refresh failed: ${res.status}`);
@@ -117,11 +123,25 @@ export class SessionManager {
     try {
       await this.post("/v1/auth/sign-out", {});
     } finally {
-      this.forget();
+      this.forget("signed_out");
     }
   }
 
-  onSignedOut(fn: () => void): () => void {
+  /** The account is gone, deleted here or on another device: erase what this browser holds. */
+  async accountDeleted(): Promise<void> {
+    // A database that won't answer must not keep someone in an account that no longer exists.
+    const late = new Promise((r) => setTimeout(r, ERASE_LIMIT_MS));
+    await Promise.race([Promise.allSettled([...this.deleted].map((erase) => erase())), late]);
+    this.storage.removeItem(DEVICE_KEY);
+    this.forget("account_deleted");
+  }
+
+  /** `erase` runs before the account is forgotten, so a closing tab can't cut it short. */
+  onAccountDeleted(erase: () => Promise<void>): void {
+    this.deleted.add(erase);
+  }
+
+  onSignedOut(fn: (why: SignedOutReason) => void): () => void {
     this.signedOut.add(fn);
     return () => this.signedOut.delete(fn);
   }
@@ -156,11 +176,11 @@ export class SessionManager {
     return s.token;
   }
 
-  private forget(): void {
+  private forget(why: SignedOutReason): void {
     const had = this.account() !== null;
     this.token = null;
     this.storage.removeItem(ACCOUNT_KEY);
-    if (had) for (const fn of this.signedOut) fn();
+    if (had) for (const fn of this.signedOut) fn(why);
   }
 }
 

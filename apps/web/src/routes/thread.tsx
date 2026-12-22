@@ -24,6 +24,7 @@ import { Composer } from "../components/composer";
 import { Icon } from "../components/icon";
 import { Markdown } from "../components/markdown";
 import { StaleWaiting } from "../components/stale-waiting";
+import { ThreadOptions } from "../components/thread-options";
 import { scrollBehavior } from "../components/use-media";
 import { threadKey } from "../data/keys";
 import { threadRoute } from "../router";
@@ -151,7 +152,10 @@ export function ThreadScreen() {
     <main className="thread">
       <div className="thread-scroll" ref={scroller} onScroll={onScroll}>
         <div className="thread-column">
-          <h1 className="thread-heading">{title}</h1>
+          <header className="thread-top">
+            <h1 className="thread-heading">{title}</h1>
+            {view && <ThreadOptions view={view} title={title} />}
+          </header>
           {view &&
             turns(view).map((t) => {
               const m = t.message;
@@ -178,6 +182,7 @@ export function ThreadScreen() {
                       selectId={answerSelectId(answer.runId)}
                       selected={selectedId === answerSelectId(answer.runId)}
                       saved={t.saved}
+                      question={firstText(m) ?? ""}
                       isLatest={t.isLatest}
                       onRetry={async () => {
                         const modelId = await permittedModel();

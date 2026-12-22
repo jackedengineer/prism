@@ -8,7 +8,8 @@ import type { SessionManager } from "../data/session";
  * this from Prism: a link to this page from anyone else must not quietly sign them in.
  */
 export function AppSignIn(props: { sessions: SessionManager; handoff: Handoff | null }) {
-  const [state, setState] = useState<"ask" | "busy" | "sent" | "error">("ask");
+  const [state, setState] = useState<"ask" | "busy" | "error">("ask");
+  const [address, setAddress] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const { sessions, handoff } = props;
 
@@ -24,7 +25,7 @@ export function AppSignIn(props: { sessions: SessionManager; handoff: Handoff | 
     setState("busy");
     try {
       const next = await handOff(handoff, { getToken: () => sessions.getToken() });
-      setState("sent");
+      setAddress(next);
       location.assign(next);
     } catch (err) {
       setMessage(
@@ -38,10 +39,14 @@ export function AppSignIn(props: { sessions: SessionManager; handoff: Handoff | 
     }
   };
 
-  if (state === "sent") {
+  if (address) {
     return (
       <Frame title="Signed in">
-        <p>Go back to the Prism app. You can close this page.</p>
+        <p>Prism opens by itself. If it doesn’t, use this button within a minute.</p>
+        {/* Some browsers only open an app from a tap. */}
+        <a className="btn" href={address}>
+          Open Prism
+        </a>
       </Frame>
     );
   }

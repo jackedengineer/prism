@@ -12,6 +12,7 @@ import { useApp } from "../app-context";
 import { CopyButton } from "./copy-button";
 import { Icon } from "./icon";
 import { Markdown } from "./markdown";
+import { ReportDialog } from "./report-dialog";
 
 const textOf = partsText;
 
@@ -33,6 +34,8 @@ function useStream(runId: string, live: boolean): StreamState | null {
 export function Answer(props: {
   answer: ThreadAnswer;
   saved: MessagePart[] | null;
+  /** What it answers, shown when the answer is reported. */
+  question: string;
   isLatest: boolean;
   onRetry: () => void;
   /** Carry on from an answer that stopped early. */
@@ -55,6 +58,7 @@ export function Answer(props: {
   const asked = modelInfo(answer.modelId)?.label ?? answer.modelId;
   const servedBy = answer.usage?.servedBy;
   const model = servedBy ? apiModelLabel(servedBy) : asked;
+  const [reporting, setReporting] = useState(false);
 
   return (
     <article
@@ -96,9 +100,29 @@ export function Answer(props: {
           {text && (
             <div className="answer-actions">
               <CopyButton text={text} />
+              {/* Only an answer the server has saved can be reported: it quotes its own copy. */}
+              {saved && (
+                <button
+                  type="button"
+                  className="copy-btn"
+                  aria-haspopup="dialog"
+                  onClick={() => setReporting(true)}
+                >
+                  <Icon name="flag" small />
+                  Report
+                </button>
+              )}
             </div>
           )}
         </footer>
+      )}
+      {reporting && (
+        <ReportDialog
+          runId={answer.runId}
+          question={props.question}
+          answer={text}
+          onClose={() => setReporting(false)}
+        />
       )}
     </article>
   );

@@ -9,6 +9,14 @@ const PATHS = {
   check: <path d="m4.5 12.5 5 5 10-11" />,
   latest: <path d="M12 4v14M6 12.5l6 6 6-6" />,
   down: <path d="m6 9.5 6 6 6-6" />,
+  more: (
+    <g fill="currentColor" stroke="none">
+      <circle cx="5" cy="12" r="1.7" />
+      <circle cx="12" cy="12" r="1.7" />
+      <circle cx="19" cy="12" r="1.7" />
+    </g>
+  ),
+  flag: <path d="M5.5 20.5v-17M5.5 4.5h13l-3 4.5 3 4.5h-13" />,
   alert: (
     <>
       <path d="M12 3.5 21.5 20h-19zM12 9.5v5" />

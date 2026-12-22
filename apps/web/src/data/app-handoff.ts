@@ -1,4 +1,4 @@
-import { AppCode, AUTH_REQUEST_HEADER } from "@prism/protocol";
+import { ANDROID_PACKAGE, AppCode, AUTH_REQUEST_HEADER } from "@prism/protocol";
 import { API_URL } from "./config";
 
 /**
@@ -25,6 +25,7 @@ export async function handOff(
   deps: {
     getToken: () => Promise<string>;
     fetchImpl?: (url: string, init: RequestInit) => Promise<Response>;
+    userAgent?: string;
   },
 ): Promise<string> {
   const fetchImpl = deps.fetchImpl ?? ((url, init) => fetch(url, init));
@@ -42,9 +43,23 @@ export async function handOff(
   if (res.status === 401) throw new Error("signed_out");
   if (!res.ok) throw new Error("failed");
   const { code } = AppCode.parse(await res.json());
-  return appAddressWith(h.redirect, { code });
+  return appAddressWith(h.redirect, { code }, deps.userAgent);
 }
 
-export function appAddressWith(redirect: string, params: Record<string, string>): string {
-  return `${redirect}${redirect.includes("?") ? "&" : "?"}${new URLSearchParams(params).toString()}`;
+/**
+ * The address that opens the app. Any Android app can claim `prism://`, so there the address
+ * names our package, and Android opens that one or nothing. Apple's sign-in sheet returns only
+ * to the app that opened it, and doesn't know Android's form. Anything that isn't clearly an
+ * Apple device gets the strict form: Android tablets often call themselves a Linux computer.
+ */
+export function appAddressWith(
+  redirect: string,
+  params: Record<string, string>,
+  userAgent: string = navigator.userAgent,
+): string {
+  const query = new URLSearchParams(params).toString();
+  const address = `${redirect}${redirect.includes("?") ? "&" : "?"}${query}`;
+  const ours = "prism://";
+  if (!address.startsWith(ours) || /iPhone|iPad|iPod|Macintosh/.test(userAgent)) return address;
+  return `intent://${address.slice(ours.length)}#Intent;scheme=prism;package=${ANDROID_PACKAGE};end`;
 }

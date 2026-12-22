@@ -43,7 +43,9 @@ export function ThreadList(props: { threads: ThreadSummary[] }) {
                     {label}
                   </span>
                 )}
-                {!label && t.hasDraft && <span className="thread-state">Draft</span>}
+                {!label && (t.hasDraft || t.pinned) && (
+                  <span className="thread-state">{t.hasDraft ? "Draft" : "Pinned"}</span>
+                )}
               </Link>
             </li>
           );

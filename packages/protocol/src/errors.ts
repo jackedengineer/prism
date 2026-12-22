@@ -23,3 +23,6 @@ export const ErrorBody = z.object({
   action: z.enum(["retry", "update_app", "sign_in", "reload"]).optional(),
 });
 export type ErrorBody = z.infer<typeof ErrorBody>;
+
+/** The body of every HTTP error. */
+export const ErrorResponse = z.object({ error: ErrorBody });

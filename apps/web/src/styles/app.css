@@ -1353,8 +1353,198 @@
     color: var(--text-soft);
     text-wrap: pretty;
   }
-  .side-foot .sign-out {
+  .sign-in .terms a {
+    color: var(--text);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .side-foot .settings-link {
     margin-inline-start: auto;
+  }
+
+  /* ---------- Something that can't be undone: ink, never the yellow main action ---------- */
+  .btn.btn-ink {
+    border-color: var(--text);
+    background: var(--text);
+    color: var(--page);
+  }
+  .btn.btn-ink:disabled {
+    border-color: var(--line-strong);
+    background: var(--surface-strong);
+    color: var(--text-soft);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .btn.btn-ink:hover:not(:disabled) {
+      border-color: var(--text-soft);
+      background: var(--text-soft);
+    }
+  }
+  .link-btn {
+    min-height: var(--tap);
+    padding-inline: var(--space-tight);
+    color: var(--text);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .ask h3 {
+    font-size: var(--type-ui-size);
+    line-height: var(--type-ui-line);
+    font-weight: var(--weight-strong);
+  }
+  .ask p > a {
+    color: var(--text);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    overflow-wrap: anywhere;
+  }
+  .choices button {
+    width: 100%;
+    min-height: var(--tap);
+    padding: var(--space-medium) 0;
+    border-top: var(--border) solid var(--line);
+    font-size: var(--type-ui-size);
+    line-height: var(--type-ui-line);
+    font-weight: var(--weight-medium);
+    text-align: start;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .choices button:hover {
+      background: var(--surface);
+    }
+  }
+  .field {
+    display: grid;
+    gap: var(--space-small);
+    font-size: var(--type-ui-size);
+    line-height: var(--type-ui-line);
+  }
+  .field textarea,
+  .field input {
+    width: 100%;
+    min-height: var(--tap);
+    padding: var(--space-small) var(--space-medium);
+    border: var(--border-strong) solid var(--line-strong);
+    border-radius: var(--radius-control);
+    background: var(--page);
+    color: var(--text);
+    font-size: max(1rem, var(--type-ui-size));
+    resize: vertical;
+  }
+  /* The exact text that is sent, set apart from our own words. */
+  .evidence {
+    max-height: 14rem;
+    padding: var(--space-medium);
+    overflow-y: auto;
+    border: var(--border) solid var(--line);
+    border-radius: var(--radius-control);
+    background: var(--surface);
+  }
+  .evidence h4 {
+    color: var(--text-soft);
+    font-size: var(--type-meta-size);
+    line-height: var(--type-meta-line);
+    font-weight: var(--weight-strong);
+  }
+  .evidence p {
+    color: var(--text);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  .evidence p + h4 {
+    margin-top: var(--space-medium);
+  }
+
+  /* ---------- Settings (brief B13) ---------- */
+  .settings {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .settings-column {
+    display: grid;
+    gap: var(--space-section);
+    width: min(var(--measure), 100% - var(--space-page) * 2);
+    margin-inline: auto;
+    padding-block: var(--space-small) var(--space-turn);
+  }
+  .settings h1 {
+    font-size: var(--type-lead-size);
+    line-height: var(--type-lead-line);
+    font-weight: var(--weight-strong);
+  }
+  .settings section {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-small);
+  }
+  .settings h2 {
+    font-size: var(--type-heading-size);
+    line-height: var(--type-heading-line);
+    font-weight: var(--weight-strong);
+  }
+  .settings h3 {
+    font-size: var(--type-ui-size);
+    line-height: var(--type-ui-line);
+    font-weight: var(--weight-strong);
+  }
+  .settings p,
+  .settings li,
+  .settings summary {
+    font-size: var(--type-ui-size);
+    line-height: var(--type-ui-line);
+  }
+  .settings p {
+    color: var(--text-soft);
+    overflow-wrap: anywhere;
+  }
+  .settings p > a,
+  .settings-links a {
+    color: var(--text);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .settings-links a,
+  .settings summary {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tap);
+    overflow-wrap: anywhere;
+  }
+  .settings summary {
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .company {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-small);
+    width: 100%;
+    padding-top: var(--space-medium);
+    border-top: var(--border) solid var(--line);
+  }
+
+  /* The thread's name and what can be done with the thread. */
+  .thread-top {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-small);
+    width: min(var(--measure), 100% - var(--space-page) * 2);
+    margin-inline: auto;
+    margin-bottom: var(--space-small);
+  }
+  .thread-top .thread-heading {
+    flex: 1;
+    width: auto;
+    margin: 0;
+    padding-block: calc(
+      (max(var(--tap), var(--icon-size) + var(--space-base)) - var(--type-ui-line)) /
+      2
+    );
+    padding-bottom: 0;
+  }
+  .thread-top .icon-btn {
+    margin-inline-end: calc(var(--space-medium) * -1);
   }
 }
 

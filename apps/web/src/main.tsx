@@ -1,5 +1,6 @@
-import { Actions, StreamRegistry, Telemetry, Timings } from "@prism/client";
+import { AccountApi, Actions, StreamRegistry, Telemetry, Timings } from "@prism/client";
 import { AnsweringProvider, WorkspaceProvider } from "@prism/client/react";
+import { PAGES } from "@prism/protocol";
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -27,7 +28,9 @@ window.addEventListener("unhandledrejection", early);
 
 const sessions = new SessionManager();
 // Signed out here or in another tab, or the server ended the session: start again at sign-in.
-sessions.onSignedOut(() => location.replace("/"));
+sessions.onSignedOut((why) =>
+  location.replace(why === "account_deleted" ? `${PAGES.deleteAccount}?done` : "/"),
+);
 window.addEventListener("storage", (e) => {
   if (e.key === "prism.account" && e.newValue === null) location.replace("/");
 });
@@ -49,7 +52,9 @@ if (location.pathname === "/app-sign-in") {
 }
 
 const account = sessions.account() ?? (await signInFirst(root, sessions));
-const app = await bootOrExplain(root, sessions, account);
+const opening = bootOrExplain(root, sessions, account);
+sessions.onAccountDeleted(async () => (await opening).db.wipe());
+const app = await opening;
 const telemetry = new Telemetry({
   url: `${API_URL}/v1/telemetry`,
   getToken: () => app.sessions.getToken(),
@@ -64,7 +69,10 @@ onINP((m) => telemetry.record("inp_ms", m.value));
 onCLS((m) => telemetry.record("cls", m.value));
 
 const timings = new Timings((name, value) => telemetry.record(name, value));
+const accountApi = new AccountApi({ url: API_URL, getToken: () => app.sessions.getToken() });
 const services = {
+  account: accountApi,
+  workspaceId: app.session.workspaceId,
   actions: new Actions(app.workspace, app.session.deviceId, Date.now, timings),
   timings,
   streams: new StreamRegistry({
@@ -82,6 +90,10 @@ const services = {
       app.log.warn("auth.wipe_failed", { err });
     }
     await sessions.signOut().catch(() => location.replace("/"));
+  },
+  deleteAccount: async () => {
+    await accountApi.deleteAccount();
+    await sessions.accountDeleted();
   },
 };
 
@@ -115,7 +127,6 @@ if (dsn) {
   });
 }
 
-/** The first visit needs the server to sign in; after that the app starts offline. */
 /** Nobody is signed in on this browser: show sign-in until someone is. */
 function signInFirst(el: HTMLElement, sessions: SessionManager): Promise<Account> {
   return new Promise((resolve) => {

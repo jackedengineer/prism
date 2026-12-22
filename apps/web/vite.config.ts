@@ -70,6 +70,12 @@ export default defineConfig({
   build: {
     target: "es2022",
     manifest: true,
+    rolldownOptions: {
+      // The app, and the public pages the stores link to: plain HTML at /privacy and so on.
+      input: ["index", "privacy", "terms", "support", "delete-account"].map((name) =>
+        fileURLToPath(new URL(`./${name}.html`, import.meta.url)),
+      ),
+    },
     sourcemap: "hidden",
   },
   worker: { format: "es" },

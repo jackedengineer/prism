@@ -1,14 +1,18 @@
-import type { Actions, StreamRegistry, Timings } from "@prism/client";
+import type { AccountApi, Actions, StreamRegistry, Timings } from "@prism/client";
 import type { Logger } from "@prism/observability";
 import { createContext, type ReactNode, useContext } from "react";
 
 export interface AppServices {
   actions: Actions;
   streams: StreamRegistry;
+  account: AccountApi;
   deviceId: string;
+  workspaceId: string;
   log: Logger;
   timings: Timings;
   signOut: () => Promise<void>;
+  /** Deletes the account for good, then this browser's copy. Throws if it wasn't deleted. */
+  deleteAccount: () => Promise<void>;
 }
 
 const AppContext = createContext<AppServices | null>(null);

@@ -39,6 +39,7 @@ test("sign in, stay signed in after a reload, and sign out to an empty browser",
   await expect(page.locator(".sync-status").first()).toHaveAttribute("data-status", "live");
   expect(await cspViolations()).toEqual([]);
 
+  await page.getByRole("link", { name: "Settings" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("button", { name: signInButton })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("prism.account"))).toBeNull();
@@ -58,6 +59,7 @@ test("a second tab follows when the first signs out", async ({ context }) => {
   const b = await context.newPage();
   await b.goto("/");
   await expect(b.locator(".composer textarea")).toBeVisible();
+  await a.getByRole("link", { name: "Settings" }).click();
   await a.getByRole("button", { name: "Sign out" }).click();
   await expect(b.getByRole("button", { name: signInButton })).toBeVisible();
 });

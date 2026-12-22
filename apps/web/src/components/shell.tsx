@@ -67,7 +67,9 @@ export function Shell() {
           {threads && <ThreadList threads={threads} />}
           <div className="side-foot">
             <SyncStatus />
-            <SignOutButton />
+            <Link to="/settings" className="btn-quiet settings-link">
+              Settings
+            </Link>
           </div>
         </aside>
       )}
@@ -92,28 +94,15 @@ export function Shell() {
             </Link>
           )}
           {(narrow || hidden) && <SyncStatus />}
+          {(narrow || hidden) && (
+            <Link to="/settings" className="btn-quiet">
+              Settings
+            </Link>
+          )}
         </div>
         <RejectionNotices />
         <Outlet />
       </div>
     </div>
-  );
-}
-
-function SignOutButton() {
-  const { signOut } = useApp();
-  const [busy, setBusy] = useState(false);
-  return (
-    <button
-      type="button"
-      className="btn-quiet sign-out"
-      disabled={busy}
-      onClick={() => {
-        setBusy(true);
-        void signOut();
-      }}
-    >
-      Sign out
-    </button>
   );
 }
