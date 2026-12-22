@@ -2,16 +2,17 @@ import { type AnswerPhase, countWords, statusLabel, type ThreadAnswer } from "@p
 import { modelInfo } from "@prism/models";
 import { tray as trayTokens } from "@prism/tokens";
 import type { Ref } from "react";
-import { type HostInstance, StyleSheet, View } from "react-native";
+import { type GestureResponderEvent, type HostInstance, StyleSheet, View } from "react-native";
 import Animated, { useReducedMotion } from "react-native-reanimated";
 import { Icon } from "@/components/icon";
 import { Press } from "@/components/press";
 import { Text } from "@/components/text";
 import { useTheme } from "@/theme";
 import { useStream } from "@/utils/use-stream";
+import { pill } from "./geometry";
 import { MS } from "./motion";
 
-const DOT = 8;
+const DOT = pill.dot;
 /** A new sentence fades in. */
 const appear = { from: { opacity: 0 }, to: { opacity: 1 } };
 /** The dot's ring grows to 2.8 times the dot as it fades: "still working". */
@@ -32,10 +33,11 @@ function useProgress(answer: ThreadAnswer | undefined): { phase: AnswerPhase; wo
 }
 
 /**
- * The tray while an answer is being written: what is happening, and Stop. The words change as
- * the answer does, so they are not a live region: the thread announces "Answering" and "Answer
- * ready" once each instead. This is the only part of the screen that follows the answer word
- * by word, besides the answer itself.
+ * The tray while an answer is being written: the way to the threads (an answer can take
+ * minutes; ADR 0005, decision 8), what is happening, and Stop. The words change as the answer
+ * does, so they are not a live region: the thread announces "Answering" and "Answer ready"
+ * once each instead. This is the only part of the screen that follows the answer word by word,
+ * besides the answer itself.
  */
 export function StatusPanel(props: {
   /** The tray is this shape now. Hidden, the pill stays mounted but nothing in it moves. */
@@ -45,8 +47,7 @@ export function StatusPanel(props: {
   /** The model a message just sent will be answered by, until the thread has its answer. */
   nextModelId: string | undefined;
   onStop: (() => void) | null;
-  /** The pill has no threads button: a drag up opens them, and so does this, for a screen reader. */
-  onThreads: () => void;
+  onThreads: (e: GestureResponderEvent) => void;
   /** Where a screen reader lands when a person brings the tray back to this shape. */
   landRef?: Ref<HostInstance> | undefined;
 }) {
@@ -59,6 +60,14 @@ export function StatusPanel(props: {
   const sentence = phase === "writing" ? "writing" : label;
   return (
     <View style={styles.pill}>
+      <Press
+        accessibilityLabel="Threads"
+        onPress={props.onThreads}
+        hitSlop={pill.padStart}
+        style={styles.threads}
+      >
+        <Icon name="threads" color={color.onTray} />
+      </Press>
       <View style={styles.dotBox}>
         {props.active && !still && (
           <Animated.View
@@ -93,10 +102,6 @@ export function StatusPanel(props: {
           variant="ui"
           color="onTray"
           numberOfLines={2}
-          accessibilityActions={[{ name: "threads", label: "Threads" }]}
-          onAccessibilityAction={(e) => {
-            if (e.nativeEvent.actionName === "threads") props.onThreads();
-          }}
           style={styles.tabular}
         >
           {label}
@@ -121,14 +126,27 @@ const styles = StyleSheet.create({
     minHeight: trayTokens.pill,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    paddingLeft: 18,
-    paddingRight: 6,
+    gap: pill.gap,
+    paddingLeft: pill.padStart,
+    paddingRight: pill.padEnd,
+  },
+  threads: {
+    width: pill.threads,
+    height: pill.threads,
+    marginRight: -pill.threadsPull,
+    alignItems: "center",
+    justifyContent: "center",
   },
   dotBox: { width: DOT, height: DOT },
   dot: { width: DOT, height: DOT, borderRadius: DOT / 2 },
   ring: { position: "absolute" },
   words: { flexGrow: 1, flexShrink: 1 },
   tabular: { fontVariant: ["tabular-nums"] },
-  stop: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  stop: {
+    width: pill.stop,
+    height: pill.stop,
+    borderRadius: pill.stop / 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
 });

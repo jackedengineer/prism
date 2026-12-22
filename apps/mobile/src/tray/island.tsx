@@ -22,6 +22,7 @@ import {
   islandFrame,
   type Measured,
   openTop,
+  PILL_MIN_WIDTH,
   restBase,
   rubber,
   shapeTarget,
@@ -42,8 +43,6 @@ const MAX_THROW = 14;
 /** The tray's own controls are gone by this much of the way open; the sheet's arrive after. */
 const BASE_GONE = 0.12;
 const SHEET_IN = 0.3;
-/** The status pill is at least this wide, so its words can change without it twitching. */
-export const STATUS_WIDTH = 226;
 /** A size change this soon after a change of shape is part of it, and moves like it. */
 const SHAPE_SETTLE_MS = 500;
 
@@ -108,7 +107,7 @@ export function Island(props: IslandProps) {
 
   const [measured, setMeasured] = useState<Measured>({
     compose: trayTokens.row,
-    status: { width: STATUS_WIDTH, height: trayTokens.pill },
+    status: { width: PILL_MIN_WIDTH, height: trayTokens.pill },
     actions: trayTokens.row,
     models: trayTokens.row,
   });
@@ -400,7 +399,7 @@ const styles = StyleSheet.create({
   base: { position: "absolute", top: 0, bottom: 0 },
   panel: { position: "absolute", left: 0, right: 0, bottom: 0 },
   centred: { alignItems: "center" },
-  pill: { minWidth: STATUS_WIDTH },
+  pill: { minWidth: PILL_MIN_WIDTH },
   sheet: { position: "absolute", top: 0 },
   grow: { flex: 1 },
 });

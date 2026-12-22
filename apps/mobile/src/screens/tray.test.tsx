@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import { AccessibilityInfo, BackHandler } from "react-native";
+import { AccessibilityInfo, BackHandler, StyleSheet } from "react-native";
 import { answer, Signed, testServices } from "@/test/harness";
 import { Chat } from "./chat";
 
@@ -266,7 +266,7 @@ describe("for a screen reader", () => {
     services.app.workspace.close();
   });
 
-  it("opens the threads from the status pill, which has no button for them", async () => {
+  it("keeps the way to the threads in the status pill, as a button a finger can hit", async () => {
     const services = await testServices();
     const id = await services.actions.startThread("Waiting", "sim/echo");
     await render(
@@ -274,10 +274,12 @@ describe("for a screen reader", () => {
         <Chat initialThreadId={id} />
       </Signed>,
     );
-    await waitFor(() => expect(screen.getAllByText("Waiting to send")).toHaveLength(2));
-    const [, pill] = screen.getAllByText("Waiting to send");
-    if (!pill) throw new Error("expected the pill's words");
-    await fireEvent(pill, "accessibilityAction", { nativeEvent: { actionName: "threads" } });
+    await screen.findByRole("button", { name: "Stop" });
+    // The composer and its threads button are hidden while the pill shows: this is the pill's.
+    const threads = screen.getByRole("button", { name: "Threads" });
+    const { width, height } = StyleSheet.flatten(threads.props.style);
+    expect(Math.min(Number(width), Number(height))).toBeGreaterThanOrEqual(44);
+    await fireEvent.press(threads);
     expect(await screen.findByRole("header", { name: "Threads" })).toBeTruthy();
     services.app.workspace.close();
   });
@@ -299,6 +301,31 @@ describe("a second tap on the same spot", () => {
     // Somewhere else is a choice, however quick.
     await fireEvent.press(screen.getByRole("radio", { name: /^Claude Haiku 5.5/ }), at(200, 600));
     await waitFor(() => expect(choose).toHaveBeenCalledWith("anthropic/claude-haiku-5-5"));
+    services.app.workspace.close();
+  });
+});
+
+describe("a second tap on the pill's threads button", () => {
+  it("does not open the thread the sheet just put under the finger", async () => {
+    const services = await testServices();
+    await services.actions.startThread("An older thread", "sim/echo");
+    await answer(services, "Older answer.");
+    const id = await services.actions.startThread("Being answered", "sim/echo");
+    await render(
+      <Signed services={services}>
+        <Chat initialThreadId={id} />
+      </Signed>,
+    );
+    await screen.findByRole("button", { name: "Stop" });
+    const at = (pageX: number, pageY: number) => ({ nativeEvent: { pageX, pageY } });
+    await fireEvent.press(screen.getByRole("button", { name: "Threads" }), at(40, 780));
+    const row = await screen.findByRole("button", { name: /^An older thread/ });
+    await fireEvent.press(row, at(44, 776));
+    expect(screen.getByRole("header", { name: "Threads" })).toBeTruthy();
+    expect(screen.queryByText("Older answer.")).toBeNull();
+    // Somewhere else is a choice.
+    await fireEvent.press(row, at(200, 300));
+    expect(await screen.findByText("Older answer.")).toBeTruthy();
     services.app.workspace.close();
   });
 });

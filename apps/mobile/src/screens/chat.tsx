@@ -253,6 +253,11 @@ export function Chat(props: { initialThreadId?: string | null }) {
     if (open) Keyboard.dismiss();
     act({ type: "sheet", open });
   };
+  /** From a threads button: the sheet's rows arrive under the finger that pressed it. */
+  const openThreads = (e: GestureResponderEvent) => {
+    arm(e);
+    openSheet(true);
+  };
 
   const shape = trayShape(tray);
   const title = view ? threadTitle(view, unshown) : "";
@@ -363,10 +368,7 @@ export function Chat(props: { initialThreadId?: string | null }) {
               threadId={threadId}
               landRef={landAt("compose")}
               onSend={send}
-              onThreads={(e) => {
-                arm(e);
-                openSheet(true);
-              }}
+              onThreads={openThreads}
               onModels={(e) => {
                 arm(e);
                 Keyboard.dismiss();
@@ -389,7 +391,7 @@ export function Chat(props: { initialThreadId?: string | null }) {
                     }
                   : null
               }
-              onThreads={() => openSheet(true)}
+              onThreads={openThreads}
             />
           ),
           actions: (

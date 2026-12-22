@@ -4,6 +4,8 @@ import {
   islandFrame,
   type Measured,
   openTop,
+  PILL_MIN_WIDTH,
+  pill,
   restBase,
   rubber,
   shapeTarget,
@@ -13,7 +15,7 @@ import {
 const frame: Frame = { width: 390, height: 844, top: 47, bottom: 34 };
 const measured: Measured = {
   compose: 56,
-  status: { width: 226, height: 48 },
+  status: { width: PILL_MIN_WIDTH, height: 48 },
   actions: 88,
   models: 320,
 };
@@ -41,7 +43,21 @@ describe("the tray's shape at rest", () => {
 
   it("is a centred pill, lifted 4 points, while an answer is written", () => {
     const s = shapeTarget("status", measured, frame);
-    expect(s).toEqual({ height: tray.pill, gap: 4, side: (390 - 226) / 2, radius: radius.pill });
+    expect(s).toEqual({
+      height: tray.pill,
+      gap: 4,
+      side: (390 - PILL_MIN_WIDTH) / 2,
+      radius: radius.pill,
+    });
+  });
+
+  it("has room in its narrowest pill for a 44-point threads button, the words and Stop", () => {
+    expect(pill.threads).toBeGreaterThanOrEqual(44);
+    expect(PILL_MIN_WIDTH).toBeGreaterThanOrEqual(pill.threads + pill.words + pill.stop);
+    // And that pill still fits the narrowest phone, inside the tray's edges.
+    const narrow = { ...frame, width: 320 };
+    const least = { ...measured, status: { width: PILL_MIN_WIDTH, height: 48 } };
+    expect(shapeTarget("status", least, narrow).side).toBeGreaterThanOrEqual(tray.edge);
   });
 
   it("keeps a long status label inside the screen", () => {

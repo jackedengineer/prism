@@ -20,6 +20,37 @@ const RUBBER = motion.gesture.rubberBand;
 /** The status pill floats this far above where the composer rests. */
 const PILL_LIFT = 4;
 
+/**
+ * The status pill's parts, left to right: the threads button, the dot, the words, Stop. The
+ * pill draws from these, so its least width here is the one it has on screen.
+ */
+export const pill = {
+  padStart: 2,
+  /** A 44-point target; its icon sits where the pill's round end is centred. */
+  threads: 44,
+  /** The icon is narrower than its target, so what follows is drawn in a little closer. */
+  threadsPull: 6,
+  gap: 10,
+  dot: 8,
+  /** Room for "Writing · 1,234 words" at the usual text size; more makes the pill wider. */
+  words: 138,
+  stop: 36,
+  padEnd: 6,
+} as const;
+
+/** The pill is at least this wide, so its words can change without it twitching. */
+export const PILL_MIN_WIDTH =
+  pill.padStart +
+  pill.threads -
+  pill.threadsPull +
+  pill.gap +
+  pill.dot +
+  pill.gap +
+  pill.words +
+  pill.gap +
+  pill.stop +
+  pill.padEnd;
+
 /** The window, and how much of it the system keeps at the top and the foot. */
 export interface Frame {
   width: number;
