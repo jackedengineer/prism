@@ -115,3 +115,10 @@ describe("naming the model that answered", () => {
       expect(apiModelLabel(apiModelId(m.id))).toBe(m.label);
   });
 });
+
+it("gives every model one short word for tight places", () => {
+  for (const m of MODELS) {
+    expect(m.short, m.id).toMatch(/^\S+$/);
+    expect(m.label, m.id).toContain(m.short);
+  }
+});

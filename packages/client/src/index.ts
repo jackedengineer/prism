@@ -13,6 +13,7 @@ export * from "./sent";
 export * from "./stream";
 export * from "./telemetry";
 export * from "./timings";
+export * from "./tray";
 export * from "./waiting";
 export * from "./wording";
 export * from "./workspace";

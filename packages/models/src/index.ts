@@ -13,6 +13,8 @@ export interface ModelInfo {
   id: string;
   /** Name shown in the interface. */
   label: string;
+  /** One word for it where there is no room for the name: "Opus is thinking". */
+  short: string;
   /** What it is best for, in words that don't repeat across models (brief A5). */
   bestFor: string;
   /** Who runs it. Simulated models run on our own server and send nothing anywhere. */
@@ -28,30 +30,52 @@ export const MODELS: readonly ModelInfo[] = [
   {
     id: "anthropic/claude-opus-5-6",
     label: "Claude Opus 5.6",
+    short: "Opus",
     bestFor: "Hard problems and long, careful work",
     provider: "anthropic",
   },
   {
     id: "anthropic/claude-sonnet-5-6",
     label: "Claude Sonnet 5.6",
+    short: "Sonnet",
     bestFor: "Everyday questions, writing and code",
     provider: "anthropic",
   },
   {
     id: "anthropic/claude-haiku-5-5",
     label: "Claude Haiku 5.5",
+    short: "Haiku",
     bestFor: "Quick answers and small rewrites",
     provider: "anthropic",
   },
-  { id: "sim/echo", label: "Simulated", bestFor: "Repeats your message back", provider: "sim" },
+  {
+    id: "sim/echo",
+    label: "Simulated",
+    short: "Simulated",
+    bestFor: "Repeats your message back",
+    provider: "sim",
+  },
   {
     id: "sim/fail-early",
     label: "Simulated, fails",
+    short: "Simulated",
     bestFor: "Fails before writing anything",
     provider: "sim",
   },
-  { id: "sim/cutoff", label: "Simulated, cut off", bestFor: "Stops midway", provider: "sim" },
-  { id: "sim/stall", label: "Simulated, stalls", bestFor: "Goes silent", provider: "sim" },
+  {
+    id: "sim/cutoff",
+    label: "Simulated, cut off",
+    short: "Simulated",
+    bestFor: "Stops midway",
+    provider: "sim",
+  },
+  {
+    id: "sim/stall",
+    label: "Simulated, stalls",
+    short: "Simulated",
+    bestFor: "Goes silent",
+    provider: "sim",
+  },
 ];
 
 /** What a person who hasn't chosen gets, where it is available. */
