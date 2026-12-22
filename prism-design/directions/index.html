@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Prism design directions</title>
+<meta name="claude:search" content="Three interactive phone prototypes of new design directions for Prism, an AI chat app: Tray, Folio and Spectrum. Tap through each one to ask a question, watch a sample answer stream in, switch models and open threads. A design comparison with notes on what each direction borrows and what it costs to build.">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..700&family=Figtree:wght@400..700&family=Geist:wght@400..600&family=Geist+Mono:wght@400..500&family=Instrument+Sans:wght@400..600&family=Literata:ital,opsz,wght@0,7..72,400..600;1,7..72,400&display=swap">
+<link rel="stylesheet" href="shared.css">
+<link rel="stylesheet" href="tray.css">
+<link rel="stylesheet" href="folio.css">
+<link rel="stylesheet" href="spectrum.css">
+</head>
+<body>
+<div class="hub" id="hub">
+  <div class="screen">
+    <header class="hub-bar">
+      <h1 class="hub-title">Prism <span>design directions</span></h1>
+      <nav class="hub-tabs" aria-label="Direction" id="tabs"></nav>
+      <div class="hub-tools">
+        <div class="seg" role="group" aria-label="Theme" id="themes">
+          <button type="button" data-theme-choice="auto" aria-pressed="true">Auto</button>
+          <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+          <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+        </div>
+        <button type="button" class="hub-notes-button" id="notes-open">Notes</button>
+      </div>
+    </header>
+    <main class="stage" id="stage"></main>
+  </div>
+  <section class="notes" id="notes" aria-labelledby="notes-title">
+    <div class="notes-inner">
+      <button type="button" class="notes-close" id="notes-close">Back to the prototype</button>
+      <h2 id="notes-title">Three ways Prism could feel</h2>
+      <p class="soft">Each prototype uses the same sample threads and answers. Answers stream the way real ones do, but nothing here is connected to Claude.</p>
+
+      <h3>What is wrong today</h3>
+      <ul>
+        <li><strong>No identity.</strong> One grey, one type weight, nothing that could only be Prism.</li>
+        <li><strong>No feedback.</strong> Nothing responds to a press. Messages and answers appear with no sense of where they came from.</li>
+        <li><strong>Plumbing in the best seats.</strong> "Up to date" and "Settings" hold the top bar, a "Home" back link shows on the first screen, and "Starts when your message is sent" reads like a debug line.</li>
+        <li><strong>Chat habits that hurt reading.</strong> Your message is a grey box that runs into the screen edge, and a long answer gives you no way back to the part that mattered.</li>
+        <li><strong>The product's own idea is missing.</strong> Comparing models, the reason for the name, is not on screen at all.</li>
+      </ul>
+
+      <h3>The three directions</h3>
+      <div class="notes-grid">
+        <div>
+          <h4>Tray</h4>
+          <p><strong>The idea.</strong> One hand, one surface. The page is for reading. A single tray at your thumb does everything and changes shape instead of sending you to another screen: composer, thinking, actions, models, threads.</p>
+          <p><strong>Try.</strong> <span data-try="tray">Send a suggested question and watch the tray. Tap the answer. Tap the model name. Drag the tray up, then flick it back down.</span></p>
+          <p><strong>Borrowed from.</strong> <a href="https://family.co">Family</a>'s one container that morphs between steps, the <a href="https://vaul.emilkowal.ski">Vaul</a> drawer's physics, and the pill composer of <a href="https://chatgpt.com">ChatGPT</a> on a phone.</p>
+          <p><strong>Cost.</strong> Medium. No server changes. On the phone it needs Reanimated, Gesture Handler and a sheet. The hard parts are the keyboard riding the tray and Android's back button closing each state.</p>
+        </div>
+        <div>
+          <h4>Folio</h4>
+          <p><strong>The idea.</strong> Answers are pages, not bubbles. Each answer is typeset to be read, you move through it by its headings, and you can ask about one paragraph where it stands.</p>
+          <p><strong>Try.</strong> <span data-try="folio">Open the first thread. Tap a paragraph and choose "Ask about this". Drag the small rail on the right edge. Tap "Aa" for text size. Swipe from the left edge to go back.</span></p>
+          <p><strong>Borrowed from.</strong> <a href="https://ia.net/writer">iA Writer</a>'s focus on the sentence you are in and its 0.2 second calm, print conventions (section numbers, footnotes, a colophon), and <a href="https://linear.app">Linear</a>'s rule that frequent actions barely move.</p>
+          <p><strong>Cost.</strong> Small on screen, medium underneath. The look is mostly type. "Ask about this" needs a follow-up to remember which paragraph it belongs to, which is a change to the synced data.</p>
+        </div>
+        <div>
+          <h4>Spectrum</h4>
+          <p><strong>The idea.</strong> A prism turns one beam into a spectrum. Ask once, get the answer from several models at the same time, see where they differ, keep the one you want.</p>
+          <p><strong>Try.</strong> <span data-try="spectrum">Send the first suggested question with all three models on. Swipe between the answers. Switch on Differences. Tap "Continue with", then the alternates.</span></p>
+          <p><strong>Borrowed from.</strong> <a href="https://www.raycast.com">Raycast</a>'s dark, precise surfaces and light-beam identity, <a href="https://sonner.emilkowal.ski">Sonner</a>'s stacking, and the phone's own paging for swiping.</p>
+          <p><strong>Cost.</strong> Large. The server must run several models for one question and store the alternates, each question costs up to three times as much, and Differences needs a method that is proven on real answers before it is built.</p>
+        </div>
+      </div>
+
+      <h3>What I measured</h3>
+      <p class="soft">Opened in a browser on a phone-sized screen and read from the page or the source, not recalled.</p>
+      <div class="notes-table">
+        <table>
+          <thead><tr><th>Finding</th><th>Where</th><th>How I know</th><th>Used in</th></tr></thead>
+          <tbody>
+            <tr><td>One container changes shape between steps. Moves run at 0.22 s and 1 s on <code>cubic-bezier(0.19, 1, 0.22, 1)</code>. Radii 72, 32 and 12 px.</td><td><a href="https://family.co">Family</a></td><td>Measured</td><td>Tray</td></tr>
+            <tr><td>A sheet moves in 0.5 s on <code>cubic-bezier(0.32, 0.72, 0, 1)</code>. The page behind shrinks to 95%. It closes on a flick faster than 0.4 px/ms or past a quarter of its height.</td><td><a href="https://github.com/emilkowalski/vaul">Vaul</a></td><td>Read in source, then measured</td><td>Tray's thread sheet</td></tr>
+            <tr><td>A pill composer with a 28 px radius. Small changes take 0.14 s on <code>cubic-bezier(0.16, 1, 0.3, 1)</code>.</td><td><a href="https://chatgpt.com">ChatGPT</a>, signed out, on a phone</td><td>Measured</td><td>Composer speed in all three</td></tr>
+            <tr><td>Everything changes in 0.2 s. Focus mode keeps the current sentence dark and dims the rest.</td><td><a href="https://ia.net/writer">iA Writer</a></td><td>Measured, and seen on its page</td><td>Folio</td></tr>
+            <tr><td>Two speeds only: 0.1 s and 0.25 s. Frequent actions change colour and nothing else. Apple's guidance says the same: brief, optional, never on frequent actions, always cancellable.</td><td><a href="https://linear.app">Linear</a>, <a href="https://developer.apple.com/design/human-interface-guidelines/motion">Apple HIG</a>, <a href="https://m3.material.io/styles/motion/easing-and-duration/tokens-specs">Material 3</a></td><td>Measured, documented</td><td>All three</td></tr>
+            <tr><td>Springs written as CSS <code>linear()</code> easings, and 0.4 s on <code>cubic-bezier(0.23, 1, 0.32, 1)</code>. Stacked items step down about 3% each.</td><td><a href="https://www.raycast.com">Raycast</a>, <a href="https://sonner.emilkowal.ski">Sonner</a></td><td>Measured, read in source</td><td>Springs everywhere, Spectrum's stack</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="soft">Could not check: Perplexity (it showed a bot check), T3 Chat (it refused the requests), the Claude app (sign-in), and apps with no website to open.</p>
+
+      <h3 id="pick-title">My pick</h3>
+      <p id="pick"><strong>Build Tray, put Folio's page inside it, and bring Spectrum in later as one more shape of the tray.</strong></p>
+      <ul>
+        <li><strong>Tray first.</strong> It answers most of what is wrong today: it gives Prism a look nobody else has, every press gets a response, and the plumbing leaves the top of the screen. It needs no server change, so it can replace the current screens straight away.</li>
+        <li><strong>Folio for the page above the tray.</strong> The two do not compete. The tray owns your thumb and Folio owns what you read: the typeset answer, the rail of headings, and no forced scrolling while an answer is written. Those are screen-only changes. "Ask about this" comes second, because a note has to remember its paragraph in the synced data.</li>
+        <li><strong>Spectrum later.</strong> It is the idea the name promises, and the most expensive one. The server has to ask several models at once, a question costs up to three times as much, and Differences has not been tried on real answers. On a 360 by 640 phone its header, tabs and switch leave about six lines for the answer. The way in is Tray's "Try another model", which can grow into two answers side by side.</li>
+      </ul>
+      <h4>How these were tested</h4>
+      <p>Each one was run in Chromium at 390 and 360 pixels wide, in light and dark, with touch, with reduced motion, and by interrupting every animation halfway. None has been on a real phone, in Safari or in Firefox. What I cannot judge from here is how they feel under a thumb, and what the on-screen keyboard does to the tray and to Folio's docked field. Try all three on your phone before you decide.</p>
+    </div>
+  </section>
+</div>
+<script src="shared.js"></script>
+<script src="tray.js"></script>
+<script src="folio.js"></script>
+<script src="spectrum.js"></script>
+<script src="hub.js"></script>
+</body>
+</html>

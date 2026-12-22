@@ -1,0 +1,385 @@
+/* Spectrum: one beam in, one line per model out. Dark is the signature theme.
+   Colour is light here: it only appears as hairlines, dots and underlines. */
+
+.d-spectrum[data-theme="dark"] {
+  --bg: #0C0D10; --card: #14161B; --raised: #1C1F26; --ink: #EEF0F3; --soft: #9AA1AD; --line: #262A33; --line-2: #363B47;
+  --opus: #C98BFF; --sonnet: #FFC266; --haiku: #4FC3F0;
+  --opus-inv: #7A2FD0; --sonnet-inv: #A85D00; --haiku-inv: #0A6FA3;
+  --dim: color-mix(in srgb, var(--ink) 55%, var(--card));
+  --tint: 16%;
+  --shadow: 0 12px 28px -12px rgb(0 0 0 / 0.8);
+  color-scheme: dark;
+}
+.d-spectrum[data-theme="light"] {
+  --bg: #F5F6F8; --card: #FFFFFF; --raised: #ECEEF2; --ink: #0E1014; --soft: #555B66; --line: #DADDE3; --line-2: #C3C7CF;
+  --opus: #7A2FD0; --sonnet: #A85D00; --haiku: #0A6FA3;
+  --opus-inv: #C98BFF; --sonnet-inv: #FFC266; --haiku-inv: #4FC3F0;
+  --dim: color-mix(in srgb, var(--ink) 64%, var(--card));
+  --tint: 11%;
+  --shadow: 0 12px 28px -14px rgb(14 16 20 / 0.28);
+  color-scheme: light;
+}
+
+.d-spectrum {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-std: cubic-bezier(0.2, 0, 0, 1);
+  --ease-color: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  --press: 140ms;
+  --state: 200ms;
+  --spring: cubic-bezier(0.32, 0.72, 0, 1);
+  --spring-ms: 450ms;
+  --font: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --pad: 16px;
+  display: flex; flex-direction: column;
+  background: var(--bg); color: var(--ink);
+  font: 400 16px/25px var(--font);
+  font-feature-settings: "ss01" off;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+.d-spectrum *, .d-spectrum *::before, .d-spectrum *::after { box-sizing: border-box; }
+.d-spectrum [hidden] { display: none !important; }
+.d-spectrum :is(h1, h2, h3, p, ul) { margin: 0; padding: 0; }
+.d-spectrum ul { list-style: none; }
+.d-spectrum button {
+  font: inherit; color: inherit; background: none; border: 0; margin: 0; padding: 0; cursor: pointer; text-align: inherit;
+  touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.d-spectrum button:disabled { cursor: default; }
+/* Doubled class: the hub styles `.hub button:focus-visible` and this has to win inside the prototype. */
+.d-spectrum.d-spectrum :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.d-spectrum [data-model="opus"] { --mc: var(--opus); --mc-inv: var(--opus-inv); }
+.d-spectrum [data-model="sonnet"] { --mc: var(--sonnet); --mc-inv: var(--sonnet-inv); }
+.d-spectrum [data-model="haiku"] { --mc: var(--haiku); --mc-inv: var(--haiku-inv); }
+
+.d-spectrum .sp-label { font: 500 12px/16px var(--mono); letter-spacing: 0.04em; text-transform: uppercase; font-variant-numeric: tabular-nums; color: var(--soft); }
+.d-spectrum .sp-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background-color: var(--mc); box-shadow: inset 0 0 0 1.5px var(--mc); transition: background-color var(--state) var(--ease-color), opacity var(--state) ease; }
+.d-spectrum .sp-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---------- shell: a stage of views above a docked composer ---------- */
+.d-spectrum .sp-stage { position: relative; flex: 1; min-height: 0; }
+.d-spectrum .sp-view { position: absolute; inset: 0; display: flex; flex-direction: column; transition: opacity 280ms var(--ease-out), transform 280ms var(--ease-out); }
+.d-spectrum .sp-view.is-off { visibility: hidden; pointer-events: none; }
+.d-spectrum .sp-view.is-leaving { opacity: 0; pointer-events: none; transition-duration: 120ms; }
+.d-spectrum .sp-view.is-from-right { opacity: 0; transform: translateX(18px); transition: none; }
+.d-spectrum .sp-view.is-from-left { opacity: 0; transform: translateX(-18px); transition: none; }
+
+/* ---------- home ---------- */
+.d-spectrum .sp-brand { flex: none; display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 var(--pad); }
+.d-spectrum .sp-brand h1 { font: 600 17px/24px var(--font); letter-spacing: -0.015em; }
+.d-spectrum .sp-logo { flex: none; overflow: visible; }
+.d-spectrum .sp-logo path { fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.d-spectrum .sp-logo .in, .d-spectrum .sp-logo .tri { stroke: var(--ink); }
+.d-spectrum .sp-logo [data-model] { stroke: var(--mc); }
+.d-spectrum .sp-home-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 20px; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+.d-spectrum .sp-try { padding-top: 6px; }
+.d-spectrum .sp-try > .sp-label { padding: 0 var(--pad); }
+.d-spectrum .sp-try-row { display: flex; gap: 8px; padding: 10px var(--pad) 6px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding-inline: var(--pad); scrollbar-width: none; }
+.d-spectrum .sp-try-row::-webkit-scrollbar { display: none; }
+.d-spectrum .sp-tile {
+  flex: 0 0 min(232px, 64%); scroll-snap-align: start; min-height: 84px; padding: 12px 14px 12px; border-radius: 10px;
+  background: var(--card); border: 1px solid var(--line); text-align: left;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 8px;
+  transition: transform var(--press) var(--ease-out), border-color var(--state) var(--ease-color);
+}
+.d-spectrum .sp-tile-q { font: 400 14px/19px var(--font); color: var(--ink); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; text-wrap: pretty; }
+.d-spectrum .sp-tile:active { transform: scale(0.97); }
+.d-spectrum .sp-group > .sp-label { padding: 22px var(--pad) 6px; }
+.d-spectrum .sp-row {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 5px; align-items: baseline;
+  width: 100%; min-height: 62px; padding: 11px var(--pad) 12px; text-align: left;
+  transition: background-color var(--state) var(--ease-color);
+}
+.d-spectrum li + li .sp-row::before { content: ""; position: absolute; left: var(--pad); right: 0; top: 0; height: 1px; background: var(--line); }
+.d-spectrum .sp-row:active { background: var(--card); transition-duration: 0s; }
+.d-spectrum .sp-row-title { font: 500 16px/22px var(--font); letter-spacing: -0.005em; text-wrap: pretty; overflow-wrap: anywhere; }
+.d-spectrum .sp-row-when { font: 400 12px/22px var(--mono); letter-spacing: 0.04em; text-transform: uppercase; font-variant-numeric: tabular-nums; color: var(--soft); }
+.d-spectrum .sp-sig { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.d-spectrum .sp-sig-m { display: inline-flex; align-items: center; gap: 6px; }
+.d-spectrum .sp-sig-m.is-kept { color: var(--ink); }
+.d-spectrum .sp-tick { width: 2px; height: 10px; border-radius: 1px; background: var(--mc); }
+
+/* ---------- thread ---------- */
+.d-spectrum .sp-bar { flex: none; display: flex; align-items: center; justify-content: space-between; height: 44px; padding: 0 4px 0 4px; }
+.d-spectrum .sp-back { display: inline-flex; align-items: center; gap: 2px; height: 44px; padding: 0 14px 0 6px; border-radius: 8px; font: 500 15px/20px var(--font); color: var(--soft); transition: transform var(--press) var(--ease-out), color var(--state) var(--ease-color); }
+.d-spectrum .sp-back:active { transform: scale(0.97); }
+.d-spectrum .sp-steps { display: flex; align-items: center; }
+.d-spectrum .sp-step { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 8px; color: var(--ink); transition: transform var(--press) var(--ease-out), opacity var(--state) ease; }
+.d-spectrum .sp-step:active { transform: scale(0.97); }
+.d-spectrum .sp-step:disabled { opacity: 0.3; }
+.d-spectrum .sp-steps .sp-label { min-width: 30px; text-align: center; color: var(--ink); }
+.d-spectrum .sp-host { position: relative; flex: 1; min-height: 0; }
+.d-spectrum .sp-turn { position: absolute; inset: 0; display: flex; flex-direction: column; transition: opacity 240ms var(--ease-out), transform 240ms var(--ease-out); }
+.d-spectrum .sp-turn.is-leaving { opacity: 0; pointer-events: none; transition-duration: 120ms; }
+.d-spectrum .sp-turn.is-from-below { opacity: 0; transform: translateY(12px); transition: none; }
+.d-spectrum .sp-turn.is-from-above { opacity: 0; transform: translateY(-12px); transition: none; }
+
+/* The question as a headline. */
+.d-spectrum .sp-head { position: relative; flex: none; margin: 2px var(--pad) 0; }
+.d-spectrum .sp-q {
+  font: 600 22px/27px var(--font); letter-spacing: -0.02em; text-wrap: balance; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+}
+.d-spectrum .sp-q[data-len="m"] { font-size: 19px; line-height: 24px; letter-spacing: -0.015em; }
+.d-spectrum .sp-q[data-len="l"] { font-size: 17px; line-height: 22px; letter-spacing: -0.01em; text-wrap: pretty; }
+.d-spectrum .sp-q.is-open { -webkit-line-clamp: 12; }
+.d-spectrum .sp-q-more { position: absolute; inset: -2px -4px; border-radius: 6px; }
+
+/* The send entrance: the headline leads, the deck follows, everything else only fades. */
+.d-spectrum .sp-turn.is-pre .sp-head { opacity: 0; transform: translateY(14px); }
+.d-spectrum .sp-turn.is-pre .sp-deck { opacity: 0; transform: translateY(10px); }
+.d-spectrum .sp-turn.is-pre :is(.sp-tab, .sp-compare, .sp-rail, .sp-ctrl) { opacity: 0; }
+.d-spectrum .sp-turn.is-in .sp-head { transition: opacity 360ms var(--ease-out), transform 360ms var(--ease-out); }
+.d-spectrum .sp-turn.is-in .sp-deck { transition: opacity 320ms var(--ease-out) 80ms, transform 320ms var(--ease-out) 80ms; }
+.d-spectrum .sp-turn.is-in :is(.sp-tab, .sp-compare, .sp-rail, .sp-ctrl) { transition: opacity 200ms ease 80ms, transform var(--press) var(--ease-out); }
+
+/* ---------- optics: beam, prism, one line per model, tabs ---------- */
+.d-spectrum .sp-optics { position: relative; flex: none; margin-top: 12px; }
+.d-spectrum .sp-tabs { position: relative; display: flex; align-items: flex-start; gap: 0; min-height: 80px; padding: 22px var(--pad) 0; }
+.d-spectrum .sp-tablist { display: contents; }
+.d-spectrum .sp-beam { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.d-spectrum .sp-beam path { fill: none; stroke-width: 1.5; }
+.d-spectrum .sp-ray-in { stroke: var(--ink); }
+.d-spectrum .sp-prism { stroke: var(--ink); stroke-linejoin: round; fill: var(--bg); }
+.d-spectrum .sp-ray { stroke: var(--mc); }
+.d-spectrum .sp-tab {
+  position: relative; flex: 1 1 0; min-width: 0; display: grid; grid-template-rows: 14px 20px 16px; justify-items: center; align-items: center;
+  padding-bottom: 8px; border-radius: 8px; container: sptab / inline-size;
+  transition: transform var(--press) var(--ease-out);
+}
+.d-spectrum .sp-tab .sp-dot { width: 7px; height: 7px; box-shadow: none; }
+.d-spectrum .sp-tab:not(.is-lit) .sp-dot { opacity: 0.25; }
+.d-spectrum .sp-tab.is-lit[data-state="thinking"] .sp-dot { animation: spectrum-pulse 900ms ease-in-out infinite alternate; }
+.d-spectrum .sp-tab-name { font: 500 14px/20px var(--font); color: var(--soft); transition: color var(--state) var(--ease-color); }
+.d-spectrum .sp-tab[aria-selected="true"] .sp-tab-name { color: var(--ink); }
+.d-spectrum .sp-meter { white-space: nowrap; max-width: 100%; overflow: hidden; }
+.d-spectrum .sp-m-long { display: none; }
+@container sptab (min-width: 168px) { .d-spectrum .sp-m-long { display: inline; } }
+.d-spectrum .sp-tab:active { transform: scale(0.97); }
+.d-spectrum .sp-tabs.is-solo .sp-tab:not(.is-out) { flex: 0 0 176px; }
+.d-spectrum .sp-tab.is-gone { display: none; }
+.d-spectrum .sp-tab.is-out { position: absolute; flex: none; opacity: 0; pointer-events: none; }
+
+.d-spectrum .sp-compare { flex: none; display: grid; grid-template-rows: 14px 36px; justify-items: end; align-items: center; margin-left: auto; padding: 0 0 8px 8px; }
+.d-spectrum .sp-compare > .sp-label { line-height: 14px; }
+.d-spectrum .sp-compare-row { display: flex; gap: 6px; }
+.d-spectrum .sp-ghost, .d-spectrum .sp-alts {
+  position: relative; display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 11px 0 10px; border-radius: 10px;
+  border: 1px solid var(--line-2); font: 500 13px/18px var(--font); color: var(--ink);
+  transition: transform var(--press) var(--ease-out), background-color var(--state) var(--ease-color), border-color var(--state) var(--ease-color);
+}
+.d-spectrum :is(.sp-ghost, .sp-alts)::before { content: ""; position: absolute; inset: -6px -3px; }
+.d-spectrum .sp-ghost .sp-dot { background-color: transparent; }
+.d-spectrum :is(.sp-ghost, .sp-alts):active { transform: scale(0.97); }
+.d-spectrum .sp-alts { flex: none; align-self: flex-start; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; height: 40px; margin: 12px 0 0 auto; padding: 0 12px 1px; }
+.d-spectrum .sp-alts-title { font: 500 13px/17px var(--font); }
+.d-spectrum .sp-alts .sp-label { font-size: 11px; line-height: 14px; }
+
+.d-spectrum .sp-rail { position: relative; height: 1px; }
+.d-spectrum .sp-rail::before { content: ""; position: absolute; left: var(--pad); right: var(--pad); top: 0; height: 1px; background: var(--line); }
+.d-spectrum .sp-ind { position: absolute; left: 0; bottom: 0; width: 32px; height: 2px; will-change: transform; }
+.d-spectrum .sp-ind i { position: absolute; inset: 0; border-radius: 2px 2px 0 0; background: var(--mc); opacity: 0; }
+
+/* ---------- differences ---------- */
+.d-spectrum .sp-ctrl { flex: none; padding: 0 var(--pad); }
+.d-spectrum .sp-switch { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; text-align: left; border-radius: 8px; }
+.d-spectrum .sp-switch::before { content: ""; position: absolute; inset: -2px 0; }
+.d-spectrum .sp-track { position: relative; flex: none; width: 36px; height: 22px; border-radius: 11px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-2); transition: background-color var(--state) var(--ease-color), box-shadow var(--state) var(--ease-color), transform var(--press) var(--ease-out); }
+.d-spectrum .sp-thumb { position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--soft); transition: transform var(--state) var(--ease-out), background-color var(--state) var(--ease-color); }
+.d-spectrum .sp-switch[aria-checked="true"] .sp-track { background: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.d-spectrum .sp-switch[aria-checked="true"] .sp-thumb { transform: translateX(14px); background: var(--bg); }
+.d-spectrum .sp-switch:active:not(:disabled) .sp-track { transform: scale(0.97); }
+/* Off because there is nothing to compare yet: the track goes faint, the words stay readable. */
+.d-spectrum .sp-switch:disabled .sp-track { opacity: 0.45; }
+.d-spectrum .sp-switch:disabled .sp-switch-title { color: var(--soft); }
+.d-spectrum .sp-switch-text { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.d-spectrum .sp-switch-title { flex: none; font: 500 14px/20px var(--font); }
+.d-spectrum .sp-switch-hint { min-width: 0; font: 400 12px/20px var(--font); color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- deck: a row of answers, swiped with the platform's own scrolling ---------- */
+.d-spectrum .sp-deck {
+  position: relative; flex: 1; min-height: 0; display: flex; gap: 8px; padding: 12px var(--pad) 10px;
+  overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none;
+}
+.d-spectrum .sp-deck::-webkit-scrollbar { display: none; }
+/* Keyboard focus on the deck shows on the card the arrow keys will move from. */
+.d-spectrum.d-spectrum .sp-deck:focus-visible { outline: none; }
+.d-spectrum .sp-deck:focus-visible .sp-slot:not(.is-side):not([inert]) .sp-card { outline: 2px solid var(--ink); outline-offset: -2px; }
+.d-spectrum .sp-slot { position: relative; flex: 0 0 calc(100% - 8px); min-width: 0; scroll-snap-align: center; }
+.d-spectrum .sp-deck.is-wide .sp-slot { flex-basis: 100%; }
+.d-spectrum .sp-deck.is-kept { overflow: hidden; scroll-snap-type: none; }
+.d-spectrum .sp-deck.is-kept .sp-slot { position: absolute; inset: 12px var(--pad) 10px; }
+.d-spectrum .sp-slot[data-depth="0"] { z-index: 3; }
+.d-spectrum .sp-slot[data-depth="1"] { z-index: 2; }
+.d-spectrum .sp-slot[data-depth="2"] { z-index: 1; }
+.d-spectrum .sp-card {
+  --mcx: var(--mc);
+  height: 100%; display: flex; flex-direction: column; overflow: hidden; border-radius: 20px;
+  background: var(--card); border: 1px solid var(--line);
+  transform-origin: 50% 0; transition: opacity var(--state) ease;
+}
+.d-spectrum .sp-slot[data-depth="1"] .sp-card { transform: translateY(-6px) scale(0.97); opacity: 0.6; }
+.d-spectrum .sp-slot[data-depth="2"] .sp-card { transform: translateY(-12px) scale(0.94); opacity: 0.35; }
+.d-spectrum .sp-slot:not([data-depth="0"])[data-depth] { pointer-events: none; }
+/* A tucked card is only an edge: its text fades as it goes behind. */
+.d-spectrum .sp-slot:not([data-depth="0"])[data-depth] .sp-card-scroll { opacity: 0; transition-duration: 140ms; }
+.d-spectrum .sp-card-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; padding: 14px 16px 16px; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; transition: opacity var(--state) ease; }
+.d-spectrum .sp-deck.is-wide .sp-card-scroll { padding-inline: 20px; }
+.d-spectrum .sp-card-head { display: flex; align-items: center; gap: 8px; min-height: 20px; margin-bottom: 10px; }
+.d-spectrum .sp-card-name { color: var(--ink); }
+.d-spectrum .sp-card-for { min-width: 0; font: 400 12px/16px var(--font); color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.d-spectrum .sp-note { margin-bottom: 12px; padding: 8px 10px; border-radius: 8px; border: 1px dashed var(--line-2); font: 400 13px/18px var(--font); color: var(--soft); text-wrap: pretty; }
+
+/* The answer. Words are spans (.w); marks add .b, .c and .u (only this model said it). */
+.d-spectrum .sp-answer { font: 400 16px/25px var(--font); color: var(--ink); overflow-wrap: anywhere; transition: color var(--state) var(--ease-color); }
+.d-spectrum .sp-answer > * + * { margin-top: 12px; }
+.d-spectrum .sp-answer h3 { font: 600 16px/22px var(--font); letter-spacing: -0.005em; }
+.d-spectrum .sp-answer > * + h3 { margin-top: 20px; }
+.d-spectrum .sp-answer h3 + * { margin-top: 6px; }
+.d-spectrum .sp-answer p { white-space: pre-line; text-wrap: pretty; }
+.d-spectrum .sp-answer ul { display: grid; gap: 6px; }
+.d-spectrum .sp-answer li { position: relative; padding-left: 16px; }
+.d-spectrum .sp-answer li::before { content: ""; position: absolute; left: 1px; top: 12px; width: 6px; height: 1.5px; border-radius: 1px; background: currentColor; opacity: 0.45; }
+.d-spectrum .sp-answer .b { font-weight: 600; }
+.d-spectrum .sp-answer .c { font: 400 13px/20px var(--mono); padding: 1px 4px; border-radius: 4px; background: var(--raised); }
+.d-spectrum .sp-answer pre {
+  margin: 14px 0 0; padding: 10px 12px 12px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line);
+  overflow-x: auto; white-space: pre; tab-size: 2; font: 400 13px/20px var(--mono); scrollbar-width: thin; scrollbar-color: var(--line-2) transparent;
+  transition: opacity var(--state) ease;
+}
+.d-spectrum .sp-answer pre[data-lang]::before { content: attr(data-lang); display: block; margin-bottom: 6px; font: 500 12px/16px var(--mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--soft); position: sticky; left: 0; }
+.d-spectrum .sp-answer code { font: inherit; }
+.d-spectrum .sp-answer.is-live .w { animation: spectrum-word 220ms ease; }
+.d-spectrum .sp-answer .u {
+  color: var(--ink); padding: 2px 0.28em 2px 0; margin-right: -0.28em; border-radius: 2px;
+  background-color: transparent; box-shadow: inset 0 -1.5px 0 0 transparent;
+  transition: background-color var(--state) var(--ease-color), box-shadow var(--state) var(--ease-color), color var(--state) var(--ease-color);
+}
+.d-spectrum .sp-turn.is-diff .sp-answer { color: var(--dim); }
+.d-spectrum .sp-turn.is-diff .sp-answer pre { opacity: 0.55; }
+.d-spectrum .sp-turn.is-diff .sp-answer .u { background-color: color-mix(in srgb, var(--mc) var(--tint), transparent); box-shadow: inset 0 -1.5px 0 0 var(--mc); }
+
+/* Receipt, actions, keep. */
+.d-spectrum .sp-foot { display: grid; gap: 8px; margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
+.d-spectrum .sp-receipt { text-wrap: balance; }
+.d-spectrum .sp-actions { position: relative; display: flex; gap: 4px; margin-left: -8px; }
+.d-spectrum .sp-act {
+  position: relative; display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 10px 0 8px; border-radius: 8px;
+  font: 500 14px/20px var(--font); color: var(--soft);
+  transition: transform var(--press) var(--ease-out), background-color var(--state) var(--ease-color), color var(--state) var(--ease-color);
+}
+.d-spectrum .sp-act::before { content: ""; position: absolute; inset: -4px 0; }
+.d-spectrum .sp-act:active:not(:disabled) { transform: scale(0.97); }
+.d-spectrum .sp-act svg { flex: none; }
+.d-spectrum .sp-act.is-ok { color: var(--ink); }
+.d-spectrum .sp-keep {
+  display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; height: 46px; margin-top: 4px; border-radius: 10px;
+  background: var(--ink); color: var(--bg); font: 600 15px/20px var(--font); letter-spacing: -0.005em;
+  transition: transform var(--press) var(--ease-out), opacity var(--state) ease;
+}
+.d-spectrum .sp-keep .sp-dot { background-color: var(--mc-inv); box-shadow: none; }
+.d-spectrum .sp-keep:active { transform: scale(0.97); }
+.d-spectrum .sp-keep:focus-visible { outline-offset: 3px; }
+.d-spectrum .sp-next { display: grid; gap: 6px; margin-top: 6px; }
+.d-spectrum .sp-ask {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 10px 10px 10px 12px; border-radius: 10px;
+  border: 1px solid var(--line); font: 400 15px/20px var(--font); text-align: left; color: var(--ink);
+  transition: transform var(--press) var(--ease-out), border-color var(--state) var(--ease-color), background-color var(--state) var(--ease-color);
+}
+.d-spectrum .sp-ask svg { flex: none; color: var(--soft); }
+.d-spectrum .sp-ask:active { transform: scale(0.97); }
+
+/* Report: a small menu that grows from the button that opened it. */
+.d-spectrum .sp-pop {
+  position: absolute; left: 4px; bottom: calc(100% + 6px); z-index: 5; width: min(236px, calc(100% - 4px)); padding: 6px; border-radius: 12px;
+  background: var(--raised); border: 1px solid var(--line-2); box-shadow: var(--shadow);
+  transform-origin: 76px 100%; transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
+}
+.d-spectrum .sp-pop.is-pre { opacity: 0; transform: scale(0.96); }
+.d-spectrum .sp-pop.is-closing { opacity: 0; transform: scale(0.98); transition-duration: 120ms; pointer-events: none; }
+.d-spectrum .sp-pop .sp-label { display: block; padding: 6px 8px 4px; }
+.d-spectrum .sp-pop-item { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0 8px; border-radius: 8px; font: 400 15px/20px var(--font); color: var(--ink); transition: background-color var(--state) var(--ease-color); }
+.d-spectrum .sp-pop-item:active { background: color-mix(in srgb, var(--ink) 10%, transparent); transition-duration: 0s; }
+.d-spectrum .sp-pop-done { display: flex; align-items: flex-start; gap: 8px; padding: 8px; font: 400 14px/20px var(--font); color: var(--ink); }
+.d-spectrum .sp-pop-done svg { flex: none; margin-top: 2px; }
+
+/* ---------- composer ---------- */
+.d-spectrum .sp-dock { position: relative; z-index: 2; flex: none; padding: 6px var(--pad) 8px; background: var(--bg); border-top: 1px solid var(--line); }
+.d-spectrum .sp-lenses { display: flex; align-items: center; gap: 6px; min-height: 44px; }
+.d-spectrum .sp-lens-row { display: flex; gap: 6px; }
+.d-spectrum .sp-lens {
+  position: relative; display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 11px 0 10px; border-radius: 10px;
+  background: var(--raised); border: 1px solid var(--line-2); font: 500 14px/20px var(--font); color: var(--ink);
+  transition: transform var(--press) var(--ease-out), background-color var(--state) var(--ease-color), border-color var(--state) var(--ease-color), color var(--state) var(--ease-color);
+}
+.d-spectrum .sp-lens::before { content: ""; position: absolute; inset: -7px -3px; }
+.d-spectrum .sp-lens[aria-pressed="false"] { background: transparent; border-color: var(--line); color: var(--soft); }
+.d-spectrum .sp-lens[aria-pressed="false"] .sp-dot { background-color: transparent; }
+.d-spectrum .sp-lens:active { transform: scale(0.97); }
+.d-spectrum .sp-cost { margin-left: auto; display: grid; justify-items: end; line-height: 15px; white-space: nowrap; }
+.d-spectrum .sp-cost span:last-child { color: var(--ink); }
+.d-spectrum .sp-field { display: flex; align-items: flex-end; gap: 6px; margin-top: 2px; padding: 5px 5px 5px 14px; border-radius: 20px; background: var(--card); border: 1px solid var(--line-2); transition: border-color var(--state) var(--ease-color); }
+.d-spectrum .sp-field:focus-within, .d-spectrum .sp-field.is-filled { border-color: var(--soft); }
+.d-spectrum .sp-input { flex: 1; min-width: 0; display: block; resize: none; border: 0; outline: 0; margin: 0; padding: 6px 0; height: 36px; max-height: 108px; background: none; color: var(--ink); font: 400 16px/24px var(--font); scrollbar-width: none; }
+/* The caret and the field's brighter border show focus; a second ring inside the field would be noise. */
+.d-spectrum.d-spectrum .sp-input:focus-visible { outline: none; }
+.d-spectrum .sp-input::placeholder { color: var(--soft); opacity: 1; }
+.d-spectrum .sp-send { position: relative; flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; background: var(--ink); color: var(--bg); transition: transform var(--press) var(--ease-out), background-color var(--state) var(--ease-color), color var(--state) var(--ease-color); }
+.d-spectrum .sp-send::before { content: ""; position: absolute; inset: -4px; }
+.d-spectrum .sp-send:disabled { background: var(--raised); color: var(--soft); }
+.d-spectrum .sp-send:active:not(:disabled) { transform: scale(0.97); }
+.d-spectrum .sp-fine { margin-top: 7px; text-align: center; font: 400 12px/16px var(--font); color: var(--soft); }
+
+/* ---------- pointer devices only ---------- */
+@media (hover: hover) and (pointer: fine) {
+  .d-spectrum .sp-row:hover { background: var(--card); }
+  .d-spectrum .sp-tile:hover, .d-spectrum .sp-ask:hover { border-color: var(--soft); }
+  .d-spectrum .sp-back:hover, .d-spectrum .sp-act:hover:not(:disabled) { color: var(--ink); }
+  .d-spectrum .sp-act:hover:not(:disabled), .d-spectrum .sp-step:hover:not(:disabled), .d-spectrum .sp-pop-item:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+  .d-spectrum .sp-tab:hover .sp-tab-name { color: var(--ink); }
+  .d-spectrum :is(.sp-ghost, .sp-alts):hover { border-color: var(--soft); }
+  .d-spectrum .sp-lens:hover { border-color: var(--soft); }
+  .d-spectrum .sp-slot.is-side { cursor: pointer; }
+  .d-spectrum .sp-slot.is-side:hover .sp-card { border-color: var(--line-2); }
+}
+
+/* ---------- narrow and short screens ---------- */
+@container (max-width: 379px) {
+  .d-spectrum .sp-lenses, .d-spectrum .sp-lens-row { gap: 5px; }
+  .d-spectrum .sp-lens { padding: 0 9px 0 8px; gap: 6px; }
+  .d-spectrum :is(.sp-ghost) { padding: 0 9px 0 8px; gap: 6px; }
+  .d-spectrum .sp-tabs.is-solo .sp-tab:not(.is-out) { flex-basis: 168px; }
+}
+/* A phone browser with its bars showing leaves about 620px: spend it on the answers. */
+@container (max-height: 700px) {
+  .d-spectrum .sp-bar { height: 40px; }
+  .d-spectrum .sp-q { font-size: 19px; line-height: 24px; letter-spacing: -0.015em; }
+  .d-spectrum .sp-q[data-len="l"] { font-size: 16px; line-height: 21px; }
+  .d-spectrum .sp-optics { margin-top: 8px; }
+  .d-spectrum .sp-deck { padding-bottom: 8px; }
+  .d-spectrum .sp-dock { padding-top: 2px; padding-bottom: 6px; }
+  .d-spectrum .sp-fine { margin-top: 5px; }
+  .d-spectrum .sp-brand { height: 46px; }
+  .d-spectrum .sp-group > .sp-label { padding-top: 16px; }
+}
+@container (max-height: 580px) {
+  .d-spectrum .sp-q { -webkit-line-clamp: 2; }
+  .d-spectrum .sp-tile { min-height: 72px; }
+}
+
+@keyframes spectrum-word { from { opacity: 0; } }
+@keyframes spectrum-pulse { from { opacity: 1; } to { opacity: 0.3; } }
+
+/* Reduced motion: keep the fades, drop the travel. */
+@media (prefers-reduced-motion: reduce) {
+  .d-spectrum .sp-view.is-from-right, .d-spectrum .sp-view.is-from-left,
+  .d-spectrum .sp-turn.is-from-below, .d-spectrum .sp-turn.is-from-above,
+  .d-spectrum .sp-turn.is-pre .sp-head, .d-spectrum .sp-turn.is-pre .sp-deck,
+  .d-spectrum .sp-pop.is-pre, .d-spectrum .sp-pop.is-closing { transform: none; }
+  .d-spectrum .sp-turn.is-in :is(.sp-head, .sp-deck, .sp-tab, .sp-compare, .sp-rail, .sp-ctrl) { transition-delay: 0s; }
+  .d-spectrum .sp-thumb { transition-property: background-color; }
+  .d-spectrum :is(.sp-tile, .sp-back, .sp-step, .sp-tab, .sp-ghost, .sp-alts, .sp-act, .sp-keep, .sp-ask, .sp-lens, .sp-send):active:not(:disabled) { transform: none; opacity: 0.7; }
+  .d-spectrum .sp-switch:active:not(:disabled) .sp-track { transform: none; opacity: 0.7; }
+}

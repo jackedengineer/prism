@@ -1,0 +1,92 @@
+/* Hub: the frame around the three prototypes. Layout: one screen-high stage of phones, notes below. */
+:root {
+  --hub-bg: #ECEDF0;
+  --hub-surface: #FFFFFF;
+  --hub-ink: #111318;
+  --hub-soft: #575D68;
+  --hub-line: #D5D8DE;
+  --hub-accent: #1F3FD6;
+  --hub-font: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --hub-bg: #08090B; --hub-surface: #15171B; --hub-ink: #ECEEF1; --hub-soft: #A0A6B1; --hub-line: #2A2D34; --hub-accent: #9DB2FF; color-scheme: dark; }
+}
+:root[data-theme="dark"] { --hub-bg: #08090B; --hub-surface: #15171B; --hub-ink: #ECEEF1; --hub-soft: #A0A6B1; --hub-line: #2A2D34; --hub-accent: #9DB2FF; color-scheme: dark; }
+
+html, body { height: 100%; }
+body { margin: 0; background: var(--hub-bg); color: var(--hub-ink); font-family: var(--hub-font); font-size: 15px; line-height: 1.5; -webkit-text-size-adjust: 100%; }
+.hub { height: 100%; overflow-y: auto; overscroll-behavior: contain; }
+.screen { height: 100%; display: flex; flex-direction: column; }
+
+.hub-bar { flex: none; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; border-bottom: 1px solid var(--hub-line); background: var(--hub-bg); }
+.hub-title { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; }
+.hub-title span { font-weight: 400; color: var(--hub-soft); }
+.hub-tools { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.hub-tabs, .seg { display: flex; gap: 2px; padding: 2px; border-radius: 10px; background: color-mix(in srgb, var(--hub-ink) 8%, transparent); }
+.hub-tabs button, .seg button, .hub-notes-button, .notes-close { font: inherit; font-size: 13px; font-weight: 500; color: var(--hub-soft); background: none; border: 0; border-radius: 8px; min-height: 32px; padding: 0 10px; cursor: pointer; }
+.hub-tabs button[aria-pressed="true"], .seg button[aria-pressed="true"] { background: var(--hub-surface); color: var(--hub-ink); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
+.hub-notes-button, .notes-close { border: 1px solid var(--hub-line); color: var(--hub-ink); }
+.hub button:focus-visible { outline: 2px solid var(--hub-accent); outline-offset: 2px; }
+
+.stage { flex: 1; min-height: 0; display: flex; justify-content: center; }
+.slot { display: flex; flex-direction: column; min-width: 0; min-height: 0; flex: 1; max-width: 430px; }
+.slot[hidden] { display: none; }
+.slot-caption { display: none; }
+.phone { flex: 1; min-height: 0; position: relative; }
+/* Every prototype draws inside .proto and nowhere else. It is the containing block for everything in it. */
+.proto { position: absolute; inset: 0; overflow: hidden; container-type: size; contain: layout paint; isolation: isolate; text-align: left; }
+.proto-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--hub-soft); }
+
+/* Small screens: one prototype fills the screen; the bar keeps only what fits. */
+@media (max-width: 560px) {
+  .hub-title span, .seg button[data-theme-choice="auto"] { display: none; }
+  .hub-bar { gap: 6px; padding: 0 8px; }
+  .hub-tabs button, .seg button, .hub-notes-button { padding: 0 8px; }
+}
+
+/* Wide screens: all three side by side, each in a phone-sized frame. */
+@media (min-width: 1240px) and (min-height: 620px) {
+  .hub-tabs { display: none; }
+  .stage { gap: 40px; padding: 20px 24px 28px; align-items: stretch; }
+  .slot { flex: 0 0 390px; }
+  .slot-caption { display: block; padding: 0 6px 12px; }
+  .slot-caption h2 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
+  .slot-caption p { margin: 2px 0 0; color: var(--hub-soft); font-size: 14px; text-wrap: balance; min-height: 42px; }
+  .phone { max-height: 844px; border-radius: 40px; overflow: hidden; box-shadow: 0 0 0 1px var(--hub-line), 0 24px 60px -24px rgb(0 0 0 / 0.35); }
+  .hub-notes-button { display: none; }
+  .notes-close { display: none; }
+}
+
+.notes { background: var(--hub-surface); border-top: 1px solid var(--hub-line); }
+.notes-inner { max-width: 1120px; margin: 0 auto; padding: 32px 20px 64px; }
+.notes h2 { font-size: 24px; letter-spacing: -0.02em; margin: 0 0 8px; text-wrap: balance; }
+.notes h3 { font-size: 17px; margin: 32px 0 6px; }
+.notes h4 { font-size: 15px; margin: 0 0 4px; }
+.notes-grid p { margin: 0 0 10px; }
+.notes code { font-family: "Geist Mono", ui-monospace, monospace; font-size: 0.9em; }
+.notes p, .notes li { max-width: 68ch; color: var(--hub-ink); }
+.notes .soft { color: var(--hub-soft); }
+.notes a { color: var(--hub-accent); }
+.notes ul { padding-left: 20px; }
+.notes-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 28px; }
+.notes-table { overflow-x: auto; }
+.notes table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 14px; }
+.notes th, .notes td { text-align: left; vertical-align: top; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--hub-line); }
+.notes th { font-weight: 600; color: var(--hub-soft); font-size: 12.5px; }
+@media (max-width: 1239px), (max-height: 619px) {
+  .notes { display: none; position: fixed; inset: 0; z-index: 10; overflow-y: auto; border-top: 0; }
+  .notes.open { display: block; }
+}
+@media (max-width: 420px) { .hub-title { display: none; } .hub-tools { margin-left: auto; } }
+/* On a phone a four-column table hides its last columns off screen, so each finding becomes a short stack. */
+@media (max-width: 700px) {
+  .notes-table { overflow-x: visible; }
+  .notes table { min-width: 0; }
+  .notes thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .notes tr { display: block; padding: 12px 0; border-bottom: 1px solid var(--hub-line); }
+  .notes td { display: block; padding: 0; border: 0; }
+  .notes td + td { margin-top: 4px; font-size: 13px; color: var(--hub-soft); }
+  .notes td:nth-child(3)::before { content: "How I know: "; }
+  .notes td:nth-child(4)::before { content: "Used in: "; }
+}

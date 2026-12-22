@@ -1,0 +1,319 @@
+/* Folio. Every selector is scoped under .d-folio.
+   Motion tokens: opacity and colour 200ms ease; anything that changes place 300ms cubic-bezier(0.2, 0, 0, 1);
+   the page push 360ms cubic-bezier(0.32, 0.72, 0, 1). Nothing bounces. Most things do not move. */
+
+.d-folio {
+  --fo-serif: "Literata", "Iowan Old Style", Georgia, serif;
+  --fo-sans: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --fo-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --fo-move: cubic-bezier(0.2, 0, 0, 1);
+  --fo-push: cubic-bezier(0.32, 0.72, 0, 1);
+  background: var(--fo-paper);
+  color: var(--fo-ink);
+  font: 400 15px/20px var(--fo-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+.d-folio[data-theme="light"] {
+  --fo-paper: #FFFFFF; --fo-ink: #15171C; --fo-soft: #5A5F69; --fo-rule: #E4E6EA; --fo-panel: #F4F5F7;
+  --fo-rubric: #C8321E; --fo-on-rubric: #FFFFFF; --fo-rubric-inv: #FF8A78; --fo-marker: #FFF1A8;
+  --fo-raised: #FFFFFF; --fo-tick: #8A8F99; --fo-scrim: 0.1; --fo-shade: rgb(21 23 28 / 0.16);
+  color-scheme: light;
+}
+.d-folio[data-theme="dark"] {
+  --fo-paper: #121316; --fo-ink: #ECEDEF; --fo-soft: #A2A7B0; --fo-rule: #2A2D33; --fo-panel: #1B1D22;
+  --fo-rubric: #FF7A66; --fo-on-rubric: #121316; --fo-rubric-inv: #B32A17; --fo-marker: rgba(255, 220, 90, 0.22);
+  --fo-raised: #1F2127; --fo-tick: #70757F; --fo-scrim: 0.45; --fo-shade: rgb(0 0 0 / 0.5);
+  color-scheme: dark;
+}
+
+.d-folio *, .d-folio *::before, .d-folio *::after { box-sizing: border-box; }
+.d-folio ::selection { background: color-mix(in srgb, var(--fo-rubric) 24%, transparent); }
+.d-folio [hidden] { display: none !important; }
+.d-folio h1, .d-folio h2, .d-folio h3, .d-folio p, .d-folio ul { margin: 0; padding: 0; }
+
+.d-folio button {
+  font: inherit; color: inherit; background: none; border: 0; margin: 0; padding: 0; border-radius: 6px;
+  cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  transition: transform 120ms var(--fo-move);
+}
+.d-folio button:active { transform: scale(0.97); }
+.d-folio button:disabled { cursor: default; transform: none; }
+.d-folio :focus-visible { outline: 2px solid var(--fo-ink); outline-offset: 2px; }
+
+.d-folio .fo { position: absolute; inset: 0; overflow: hidden; --fo-nav: 360ms; --fo-text: 18px; --fo-lh: 29px; --fo-h: 20px; --fo-h-lh: 26px; --fo-note: 16px; --fo-note-lh: 25px; --fo-q: 27px; --fo-q-lh: 32px; }
+.d-folio .fo[data-size="s"] { --fo-text: 16px; --fo-lh: 26px; --fo-h: 18px; --fo-h-lh: 24px; --fo-note: 14.5px; --fo-note-lh: 23px; --fo-q: 25px; --fo-q-lh: 30px; }
+.d-folio .fo[data-size="l"] { --fo-text: 20px; --fo-lh: 32px; --fo-h: 22px; --fo-h-lh: 28px; --fo-note: 18px; --fo-note-lh: 29px; --fo-q: 29px; --fo-q-lh: 35px; }
+
+.d-folio .fo-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; opacity: 0; pointer-events: none; }
+.d-folio .fo-label { font: 500 12.5px/18px var(--fo-sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--fo-soft); }
+.d-folio .fo-mark { color: var(--fo-rubric); font-family: var(--fo-serif); font-style: normal; font-weight: 600; }
+
+/* ---------- the two views and the push between them ---------- */
+
+.d-folio .fo-view {
+  position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--fo-paper);
+  transition: transform var(--fo-nav) var(--fo-push), visibility 0s linear var(--fo-nav);
+}
+.d-folio .fo-page { transform: translateX(100%); visibility: hidden; box-shadow: -1px 0 0 var(--fo-rule), -16px 0 40px -16px var(--fo-shade); }
+.d-folio .fo[data-view="page"] .fo-contents { transform: translateX(-25%); visibility: hidden; }
+.d-folio .fo[data-view="contents"] .fo-contents,
+.d-folio .fo[data-view="page"] .fo-page { transform: none; visibility: visible; transition: transform var(--fo-nav) var(--fo-push), visibility 0s; }
+.d-folio .fo-scrim { position: absolute; inset: 0; z-index: 4; background: #000; opacity: 0; pointer-events: none; transition: opacity var(--fo-nav) var(--fo-push); }
+.d-folio .fo[data-view="page"] .fo-scrim { opacity: var(--fo-scrim); }
+.d-folio .fo[data-drag] .fo-view, .d-folio .fo[data-drag] .fo-scrim { transition: none; }
+.d-folio .fo[data-drag] .fo-contents { visibility: visible; }
+
+/* ---------- contents ---------- */
+
+.d-folio .fo-list-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--fo-rule) transparent; }
+.d-folio .fo-toc { padding: 0 24px 28px; }
+.d-folio .fo-mast { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 24px 0 11px; border-bottom: 2px solid var(--fo-ink); }
+.d-folio .fo-mast-name { display: flex; align-items: center; gap: 8px; font: 600 15px/20px var(--fo-serif); letter-spacing: 0.2em; text-transform: uppercase; }
+.d-folio .fo-mast-mark { display: grid; color: var(--fo-rubric); }
+.d-folio .fo-mast time { white-space: nowrap; }
+.d-folio .fo-group-name { padding: 26px 0 8px; }
+.d-folio .fo-entries { list-style: none; }
+.d-folio .fo-entry { border-top: 1px solid var(--fo-rule); }
+.d-folio .fo-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; row-gap: 3px; align-items: baseline;
+  width: 100%; padding: 13px 0 15px; text-align: left; border-radius: 4px;
+}
+.d-folio .fo-row:active { transform: scale(0.985); }
+.d-folio .fo-row-title { font: 600 20px/25px var(--fo-serif); letter-spacing: -0.008em; text-wrap: pretty; }
+.d-folio .fo-row-when, .d-folio .fo-row-model { font: 400 13px/20px var(--fo-sans); color: var(--fo-soft); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.d-folio .fo-row-when { line-height: 25px; }
+.d-folio .fo-row-excerpt { font: 400 14.5px/20px var(--fo-sans); color: var(--fo-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- the docked field ---------- */
+
+.d-folio .fo-dock { flex: none; position: relative; z-index: 3; padding: 8px 12px 8px; background: var(--fo-paper); border-top: 1px solid var(--fo-rule); transition: border-color 200ms ease; }
+.d-folio .fo-sugg { padding: 6px 12px 6px; }
+.d-folio .fo-sugg-label { padding: 2px 0; }
+.d-folio .fo-sugg-link { display: block; width: 100%; min-height: 44px; text-align: left; font: 400 15px/20px var(--fo-sans); color: var(--fo-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: transform 120ms var(--fo-move), color 200ms ease; }
+.d-folio .fo-sugg-link + .fo-sugg-link { box-shadow: 0 -1px 0 var(--fo-rule); border-radius: 0; }
+.d-folio .fo-field { display: flex; align-items: flex-end; gap: 6px; min-height: 48px; padding: 0 6px 0 12px; border-radius: 24px; background: var(--fo-panel); box-shadow: inset 0 0 0 1px var(--fo-rule); }
+.d-folio .fo-field:has(.fo-input:focus) { box-shadow: inset 0 0 0 1.5px var(--fo-ink); }
+.d-folio .fo-input {
+  flex: 1; min-width: 0; height: 48px; max-height: 144px; margin: 0; padding: 12px 0; border: 0; outline: 0; resize: none; background: none;
+  color: var(--fo-ink); font: 400 17px/24px var(--fo-serif); overflow-y: auto; scrollbar-width: none;
+}
+.d-folio .fo-input::placeholder { color: var(--fo-soft); opacity: 1; }
+.d-folio .fo-send {
+  flex: none; position: relative; display: grid; place-items: center; width: 36px; height: 36px; margin: 6px 0; border-radius: 50%;
+  background: var(--fo-rubric); color: var(--fo-on-rubric);
+  transition: transform 120ms var(--fo-move), background-color 200ms ease, color 200ms ease;
+}
+.d-folio .fo-send::before { content: ""; position: absolute; inset: -4px; border-radius: 50%; }
+.d-folio .fo-send:disabled { background: color-mix(in srgb, var(--fo-ink) 9%, transparent); color: var(--fo-soft); }
+.d-folio .fo-send-i { grid-area: 1 / 1; display: grid; transition: opacity 150ms ease, transform 150ms var(--fo-move); }
+.d-folio .fo-send-stop, .d-folio .is-busy .fo-send-up { opacity: 0; transform: scale(0.85); }
+.d-folio .is-busy .fo-send-stop { opacity: 1; transform: none; }
+.d-folio .fo-fine { margin-top: 6px; text-align: center; font: 400 12px/16px var(--fo-sans); color: var(--fo-soft); }
+
+/* ---------- the page: bar, hairline, text-size popover ---------- */
+
+.d-folio .fo-bar { flex: none; position: relative; z-index: 3; display: flex; align-items: center; justify-content: space-between; height: 48px; padding: 0 8px 0 6px; border-bottom: 1px solid var(--fo-rule); background: var(--fo-paper); touch-action: pan-y pinch-zoom; }
+.d-folio .fo-back { display: inline-flex; align-items: center; gap: 1px; height: 44px; padding: 0 12px 0 4px; font: 500 15px/20px var(--fo-sans); }
+.d-folio .fo-aa { width: 44px; height: 44px; font: 600 17px/20px var(--fo-serif); letter-spacing: -0.01em; }
+.d-folio .fo-hair { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; overflow: hidden; opacity: 0; pointer-events: none; transition: opacity 300ms ease; }
+.d-folio .fo-hair i { position: absolute; top: 0; bottom: 0; left: 0; width: 30%; background: var(--fo-rubric); transform: translateX(-100%); }
+.d-folio .fo-page[data-hair] .fo-hair i { animation: fo-hair 1.5s linear infinite; }
+.d-folio .fo-page[data-hair="run"] .fo-hair { opacity: 1; transition-duration: 200ms; }
+.d-folio .fo-page[data-hair="stop"] .fo-hair i { animation-play-state: paused; }
+@keyframes fo-hair { from { transform: translateX(-100%); } to { transform: translateX(334%); } }
+
+.d-folio .fo-pop {
+  position: absolute; z-index: 6; top: 46px; right: 8px; display: flex; gap: 2px; padding: 4px; border-radius: 12px;
+  background: var(--fo-raised); box-shadow: 0 0 0 1px var(--fo-rule), 0 10px 28px -10px var(--fo-shade);
+  transform-origin: calc(100% - 22px) 0; opacity: 0; transform: scale(0.96); visibility: hidden;
+  transition: opacity 100ms ease, transform 100ms var(--fo-move), visibility 0s linear 100ms;
+}
+.d-folio .fo-pop[data-open] { opacity: 1; transform: none; visibility: visible; transition: opacity 150ms ease, transform 150ms var(--fo-move), visibility 0s; }
+.d-folio .fo-size { display: grid; place-items: center; width: 52px; height: 44px; border-radius: 8px; font: 500 19px/1 var(--fo-serif); color: var(--fo-soft); }
+.d-folio .fo-size[data-size="s"] { font-size: 15px; }
+.d-folio .fo-size[data-size="l"] { font-size: 24px; }
+.d-folio .fo-size[aria-pressed="true"] { color: var(--fo-ink); background: var(--fo-panel); box-shadow: inset 0 -2px 0 var(--fo-rubric); }
+
+/* ---------- the page: text ---------- */
+
+.d-folio .fo-body { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+.d-folio .fo-page-scroll { position: absolute; inset: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; overflow-anchor: none; scrollbar-width: none; touch-action: pan-y pinch-zoom; }
+.d-folio .fo-page-scroll::-webkit-scrollbar { display: none; }
+.d-folio .fo-article { position: relative; min-height: 100%; padding: 28px 24px 0; }
+.d-folio .fo-flow { padding-bottom: 120px; }
+.d-folio .fo-spacer { height: 0; }
+
+.d-folio .fo-sec + .fo-sec { margin-top: 40px; padding-top: 34px; border-top: 1px solid var(--fo-rule); }
+.d-folio .fo-num { font: 600 15px/20px var(--fo-serif); color: var(--fo-rubric); font-variant-numeric: lining-nums; }
+.d-folio .fo-q { margin-top: 6px; font: 600 var(--fo-q)/var(--fo-q-lh) var(--fo-serif); font-optical-sizing: auto; letter-spacing: -0.014em; text-wrap: balance; overflow-wrap: anywhere; hanging-punctuation: first; }
+.d-folio .fo-q[data-len="long"] { font-size: calc(var(--fo-q) * 0.8); line-height: 1.3; letter-spacing: -0.008em; text-wrap: pretty; }
+.d-folio .fo-q[data-len="xlong"] { font-size: calc(var(--fo-q) * 0.69); line-height: 1.4; letter-spacing: 0; text-wrap: pretty; }
+.d-folio .fo-by { display: grid; margin-top: 12px; }
+.d-folio .fo-by > * { grid-area: 1 / 1; transition: opacity 200ms ease 90ms; } /* arrives once the other line has left: two lines never show at once */
+.d-folio .fo-sec[data-state="waiting"] .fo-by-meta, .d-folio .fo-sec:not([data-state="waiting"]) .fo-by-wait { opacity: 0; transition: opacity 90ms ease; }
+
+.d-folio .fo-answer { margin-top: 22px; font: 400 var(--fo-text)/var(--fo-lh) var(--fo-serif); font-optical-sizing: auto; overflow-wrap: break-word; }
+.d-folio .fo-answer.fo-leaving { opacity: 0; transition: opacity 150ms ease; }
+.d-folio .fo-answer p { white-space: pre-line; }
+.d-folio .fo-answer[data-set] p, .d-folio .fo-answer[data-set] li { text-wrap: pretty; }
+.d-folio .fo-answer > * + * { margin-top: calc(var(--fo-lh) * 0.55); }
+.d-folio .fo-answer h3 { font: 600 var(--fo-h)/var(--fo-h-lh) var(--fo-serif); letter-spacing: -0.008em; }
+.d-folio .fo-answer > * + h3 { margin-top: calc(var(--fo-lh) * 1.2); }
+.d-folio .fo-answer > h3 + * { margin-top: 8px; }
+.d-folio .fo-answer ul { list-style: none; }
+.d-folio .fo-answer li { position: relative; padding-left: 22px; }
+.d-folio .fo-answer li + li { margin-top: 8px; }
+.d-folio .fo-answer li::before { content: "\2013"; position: absolute; left: 1px; top: 0; color: var(--fo-soft); transition: opacity 200ms ease; }
+.d-folio .fo-answer .b { font-weight: 600; }
+.d-folio .fo-answer .c { font: 0.82em/1 var(--fo-mono); padding: 1px 4px; border-radius: 4px; background: var(--fo-panel); }
+.d-folio .fo-answer pre {
+  margin-left: 0; margin-right: 0; padding: 14px 16px; border-radius: 8px; background: var(--fo-panel);
+  font: 400 13.5px/21px var(--fo-mono); white-space: pre; tab-size: 2; overflow-x: auto; overscroll-behavior-x: contain;
+  touch-action: pan-x pan-y pinch-zoom; scrollbar-width: thin; scrollbar-color: var(--fo-rule) transparent;
+}
+.d-folio .fo-answer pre code { font: inherit; }
+
+/* A paragraph you can pick. The marker is drawn behind it and swept in with clip-path. */
+.d-folio .fo-blk { position: relative; isolation: isolate; border-radius: 2px; }
+.d-folio .fo-answer[data-done] .fo-blk { cursor: pointer; } /* also what makes iOS treat the paragraph as tappable */
+.d-folio .fo-blk::before {
+  content: ""; position: absolute; z-index: -1; inset: -3px -8px -4px; border-radius: 3px; background: var(--fo-marker);
+  clip-path: inset(0 100% 0 0); opacity: 0; pointer-events: none;
+  transition: opacity 150ms ease, clip-path 0s linear 150ms;
+}
+.d-folio .fo-blk.fo-on::before { clip-path: inset(0 0 0 0); opacity: 1; transition: clip-path 250ms var(--fo-move), opacity 100ms ease; }
+.d-folio .fo-blk:focus-visible { outline-offset: 4px; }
+
+/* Focus: everything but the chosen paragraph and its notes dims. */
+.d-folio .fo-head, .d-folio .fo-answer > *, .d-folio .fo-answer > ul > li > *, .d-folio .fo-after, .d-folio .fo-next, .d-folio .fo-tip { transition: opacity 200ms ease; }
+.d-folio .fo-article[data-focus] :is(.fo-head, .fo-answer > :not(ul), .fo-answer > ul > li > *, .fo-after, .fo-next, .fo-tip) { opacity: 0.4; }
+.d-folio .fo-article[data-focus] .fo-answer li::before { opacity: 0.4; }
+.d-folio .fo-article[data-focus] .fo-answer li:has(> .fo-on)::before { opacity: 1; }
+.d-folio .fo-article[data-focus] .fo-answer .fo-blk.fo-on, .d-folio .fo-article[data-focus] .fo-answer .fo-on ~ .fo-note { opacity: 1; }
+.d-folio .fo-article[data-focus] :is(.fo-after, .fo-next) { pointer-events: none; }
+
+/* A note under its paragraph: indented, a size smaller, the mark hanging in the indent. */
+.d-folio .fo-ref { position: relative; top: -0.5em; margin-left: 1px; font-size: 0.72em; line-height: 0; vertical-align: baseline; }
+.d-folio .fo-note { margin-top: 10px !important; font-size: var(--fo-note); line-height: var(--fo-note-lh); text-wrap: wrap; }
+.d-folio .fo-note-in { position: relative; padding: 0 0 2px 22px; }
+.d-folio .fo-note-end { margin-top: 6px; color: var(--fo-soft); }
+.d-folio .fo-note-q .fo-mark { position: absolute; left: 3px; top: 0; }
+.d-folio .fo-note-q i { font-style: italic; }
+.d-folio .fo-note-a > * { margin-top: 6px; }
+.d-folio .fo-note-a h3 { font: 600 1em/inherit var(--fo-serif); }
+.d-folio .fo-note-a li { padding-left: 18px; }
+
+/* Colophon and the text actions under an answer. */
+.d-folio .fo-after { margin-top: 26px; }
+.d-folio .fo-sec:not([data-state="done"]) .fo-after { opacity: 0; visibility: hidden; transition: opacity 150ms ease, visibility 0s linear 150ms; }
+.d-folio .fo-colo-line { display: grid; }
+.d-folio .fo-colo-line > * { grid-area: 1 / 1; transition: opacity 200ms ease 100ms; }
+.d-folio .fo-after[data-mode="base"] .fo-ask, .d-folio .fo-after:not([data-mode="base"]) .fo-colo { opacity: 0; transition: opacity 150ms ease; }
+.d-folio .fo-acts { display: grid; margin: 2px -10px 0; }
+.d-folio .fo-acts-p { grid-area: 1 / 1; display: flex; flex-wrap: wrap; align-items: center; opacity: 0; visibility: hidden; transition: opacity 150ms ease, visibility 0s linear 150ms; }
+.d-folio .fo-after[data-mode="base"] [data-p="base"], .d-folio .fo-after[data-mode="sent"] [data-p="base"],
+.d-folio .fo-after[data-mode="report"] [data-p="report"], .d-folio .fo-after[data-mode="model"] [data-p="model"] { opacity: 1; visibility: visible; transition: opacity 200ms ease 100ms, visibility 0s; }
+.d-folio .fo-act { min-height: 44px; padding: 0 10px; font: 500 15px/20px var(--fo-sans); color: var(--fo-ink); white-space: nowrap; transition: transform 120ms var(--fo-move), color 200ms ease; }
+.d-folio .fo-act-quiet, .d-folio .fo-act:disabled { color: var(--fo-soft); }
+.d-folio .fo-act-quiet { font-weight: 400; }
+.d-folio .fo-swap { position: relative; display: inline-block; }
+.d-folio .fo-swap > * { transition: opacity 200ms ease 90ms; }
+.d-folio .fo-swap-b { position: absolute; left: 0; top: 0; white-space: nowrap; }
+.d-folio .fo-swap-b, .d-folio [data-flash] .fo-swap-a { opacity: 0; transition: opacity 90ms ease; }
+.d-folio [data-flash] .fo-swap-b { opacity: 1; transition: opacity 200ms ease 90ms; }
+
+.d-folio .fo-next { margin-top: 36px; padding-top: 18px; border-top: 1px solid var(--fo-rule); }
+.d-folio .fo-next-link { display: block; width: 100%; min-height: 44px; padding: 10px 0; text-align: left; font: 400 17px/24px var(--fo-serif); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; text-decoration-color: color-mix(in srgb, var(--fo-ink) 30%, transparent); transition: transform 120ms var(--fo-move), text-decoration-color 200ms ease; }
+.d-folio .fo-next .fo-label { margin-bottom: 4px; }
+.d-folio .fo-tip { margin-top: 28px; }
+
+/* ---------- the outline rail ---------- */
+
+.d-folio .fo-rail {
+  position: absolute; z-index: 1; top: 28%; right: 0; width: 44px; padding: 14px 0; cursor: pointer; touch-action: none;
+  user-select: none; -webkit-user-select: none; outline-offset: -6px; border-radius: 10px;
+  opacity: 0; visibility: hidden; transition: opacity 200ms ease, visibility 0s linear 200ms;
+}
+.d-folio .fo-page[data-rail] .fo-rail { opacity: 1; visibility: visible; transition: opacity 200ms ease, visibility 0s; }
+.d-folio .fo-page[data-rail][data-tray] .fo-rail { opacity: 0; visibility: hidden; transition: opacity 200ms ease, visibility 0s linear 200ms; } /* one paragraph in focus: the rail steps back with the rest */
+.d-folio .fo-tick { display: block; position: relative; height: var(--fo-pitch, 16px); }
+.d-folio .fo-tick::after {
+  content: ""; position: absolute; right: 8px; top: 50%; width: 6px; height: 2px; margin-top: -1px; border-radius: 1px; background: var(--fo-tick);
+  transform-origin: 100% 50%; transition: background-color 200ms ease, transform 200ms var(--fo-move);
+}
+.d-folio .fo-tick[data-kind="sec"]::after { width: 10px; }
+.d-folio .fo-tick[data-on]::after { background: var(--fo-rubric); transform: scaleX(1.3); }
+.d-folio .fo-rail-at { position: absolute; top: 0; right: 42px; height: 0; pointer-events: none; }
+.d-folio .fo-rail-label {
+  position: absolute; right: 0; top: 0; display: flex; align-items: baseline; gap: 8px; max-width: calc(100cqw - 72px); padding: 8px 12px; border-radius: 10px;
+  background: var(--fo-ink); color: var(--fo-paper); font: 500 14px/18px var(--fo-sans); white-space: nowrap;
+  transform-origin: 100% 50%; transform: translateY(-50%) scale(0.97); opacity: 0; transition: opacity 100ms ease, transform 100ms var(--fo-move);
+}
+.d-folio .fo-rail[data-label] .fo-rail-label { opacity: 1; transform: translateY(-50%); transition-duration: 150ms; }
+.d-folio .fo-rail-n { flex: none; font: 600 14px/18px var(--fo-serif); color: var(--fo-rubric-inv); }
+.d-folio .fo-rail-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- the tray that rises above the field ---------- */
+
+.d-folio .fo-tray {
+  position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; background: var(--fo-paper); border-top: 1px solid var(--fo-rule);
+  transform: translateY(100%); visibility: hidden; transition: transform 200ms var(--fo-move), visibility 0s linear 200ms;
+}
+.d-folio .fo-page[data-tray] .fo-tray { visibility: visible; transition: transform 300ms var(--fo-move), visibility 0s; }
+.d-folio .fo-page[data-tray="acts"] .fo-tray { transform: translateY(calc(100% - 48px)); }
+.d-folio .fo-page[data-tray="quote"] .fo-tray { transform: none; }
+.d-folio .fo-page[data-tray="quote"] .fo-dock { border-top-color: transparent; }
+.d-folio .fo-tray-acts { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 2px; height: 48px; padding: 0 14px; opacity: 0; transition: opacity 150ms ease; }
+.d-folio .fo-page[data-tray="acts"] .fo-tray-acts { opacity: 1; transition: opacity 200ms ease; }
+.d-folio .fo-tbtn { min-height: 44px; padding: 0 10px; font: 500 15px/20px var(--fo-sans); white-space: nowrap; }
+.d-folio .fo-tbtn-main { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; }
+.d-folio .fo-tbtn-end { margin-left: auto; color: var(--fo-soft); }
+.d-folio .fo-tray-quote { min-height: 48px; padding: 4px 12px 0 24px; opacity: 0; transition: opacity 150ms ease; }
+.d-folio .fo-page[data-tray="quote"] .fo-tray-quote { opacity: 1; transition: opacity 200ms ease 80ms; }
+.d-folio .fo-quote { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.d-folio .fo-quote-text { flex: 1; min-width: 0; font: italic 400 16px/22px var(--fo-serif); color: var(--fo-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.d-folio .fo-quote-x { flex: none; display: grid; place-items: center; width: 44px; height: 44px; color: var(--fo-soft); border-radius: 50%; }
+.d-folio .fo-hint { display: flex; align-items: center; max-width: 100%; min-height: 44px; padding: 0 12px 4px 0; margin-top: -4px; font: 500 15px/20px var(--fo-sans); color: var(--fo-ink); }
+.d-folio .fo-hint span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; text-decoration-color: color-mix(in srgb, var(--fo-ink) 30%, transparent); transition: text-decoration-color 200ms ease; }
+
+/* ---------- pointer devices ---------- */
+
+@media (hover: hover) and (pointer: fine) {
+  .d-folio .fo-row:hover .fo-row-title { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+  .d-folio .fo-sugg-link:hover, .d-folio .fo-tbtn-end:hover, .d-folio .fo-quote-x:hover { color: var(--fo-ink); }
+  .d-folio .fo-act:hover:not(:disabled), .d-folio .fo-tbtn:hover, .d-folio .fo-back:hover, .d-folio .fo-aa:hover, .d-folio .fo-size:hover { background: var(--fo-panel); }
+  .d-folio .fo-next-link:hover, .d-folio .fo-hint:hover span { text-decoration-color: var(--fo-ink); }
+  .d-folio .fo-list-scroll { scrollbar-width: thin; }
+}
+
+/* ---------- short screens ---------- */
+
+@container (max-height: 600px) {
+  .d-folio .fo-sugg-label, .d-folio .fo-sugg-link:nth-of-type(n + 3) { display: none; }
+  .d-folio .fo-mast { padding-top: 16px; }
+  .d-folio .fo-group-name { padding-top: 18px; }
+  .d-folio .fo-article { padding-top: 20px; }
+}
+
+/* ---------- reduced motion: opacity stays, movement goes ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .d-folio button:active { transform: none; opacity: 0.6; }
+  .d-folio .fo-view { transform: none; opacity: 0; transition: opacity 200ms ease, visibility 0s linear 200ms; }
+  .d-folio .fo[data-view="page"] .fo-contents { transform: none; }
+  .d-folio .fo[data-view="contents"] .fo-contents, .d-folio .fo[data-view="page"] .fo-page { opacity: 1; transition: opacity 200ms ease, visibility 0s; }
+  .d-folio .fo[data-drag] .fo-view { opacity: 1; }
+  .d-folio .fo-scrim { transition: none; }
+  .d-folio .fo-blk::before { clip-path: none; transition: opacity 150ms ease; }
+  .d-folio .fo-blk.fo-on::before { clip-path: none; transition: opacity 200ms ease; }
+  .d-folio .fo-tray { opacity: 0; transition: opacity 150ms ease, visibility 0s linear 150ms; }
+  .d-folio .fo-page[data-tray] .fo-tray { opacity: 1; transition: opacity 200ms ease, visibility 0s; }
+  .d-folio .fo-pop, .d-folio .fo-pop[data-open] { transform: none; }
+  .d-folio .fo-rail-label, .d-folio .fo-rail[data-label] .fo-rail-label { transform: translateY(-50%); }
+  .d-folio .fo-tick::after { transition: background-color 200ms ease; }
+  .d-folio .fo-send-i { transition: opacity 150ms ease; transform: none !important; }
+  .d-folio .fo-hair i, .d-folio .fo-page[data-hair] .fo-hair i { width: 100%; transform: none; animation: none; }
+}
