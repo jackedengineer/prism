@@ -1,46 +1,51 @@
-# Step 4 todo
+# Step 5 todo
 
-## Task 1: Models and prices
-- [x] Three Claude models with dated prices; distinct `bestFor` lines, checked by a test
-- [x] Cost in whole micro-dollars, including cache reads and writes and Haiku's higher price over 100K
+## Task 1: Delete an account (server)
+- [x] `DELETE /v1/account` signs every device out and erases the workspace, its answers, reports and sign-in details
+- [x] A late device with a valid token is refused, and nothing is recreated
+- [x] The hourly job finishes deletions that failed, and removes empty records after 31 days
 
-## Task 2: Anthropic provider
-- [x] Streams text; reports usage so far; end, cut-off, refusal, fallback and every error kind mapped
-- [x] No provider text in errors or logs
-- [x] Runner picks the provider by model; stop during thinking is charged; blocked answers keep no text
+## Task 2: Report an answer, block an account (server)
+- [x] `POST /v1/reports` stores the question and answer as the server has them, once
+- [x] A blocked account can read but not ask
 
-## Task 3: Server rules
-- [x] `welcome.models`; only listed models accepted (simulated ones outside production)
-- [x] No answer without current consent; history kept
-- [x] Daily limit held and settled; parallel answers can't pass it by more than one answer
-- [x] Threads over the length limit are refused with a way forward
+### Checkpoint A: server done, deletion checked in every place data is stored
 
-## Task 4: Client core
-- [x] Answer options from local data; consent and default model actions
+## Task 3: Web
+- [ ] Settings: account, AI companies, policies, contact, sign out, delete account
+- [ ] Privacy, terms, support and delete-account pages, readable signed out and without JavaScript
+- [ ] Report on every finished answer
+- [ ] Sign-in links to the terms and privacy policy
 
-### Checkpoint A: server and shared code tested end to end with a stand-in Anthropic
+## Task 4: Phone
+- [ ] Settings, delete account and Report, as on the web
+- [ ] Sign-in codes on Android go only to our app
+- [ ] App icon, splash screen, and only the permissions we need
 
-## Task 5: Web
-- [x] Picker in the message box, by keyboard too; permission screen before the first message; withdraw
+### Checkpoint B: web and phone tested end to end
 
-## Task 6: Phone
-- [x] The same on the phone
+## Task 5: Production
+- [ ] One deploy workflow for staging and production; production in its own database
+- [ ] Production app builds: an APK for the owner's phone, a bundle for Google Play
+- [ ] Privacy and deletion pages checked by the smoke test
 
-## Task 7: Ship
-- [x] Deploy passes the key to the runner; Verify settings checks it; runbook; ADR 0003
-- [x] Browser tests for permission, picker and a real-shaped answer
-- [ ] A live answer on staging (needs the owner's key)
+## Task 6: Google Play
+- [ ] Data safety, content rating and other declarations written down, matching the code
+- [ ] Listing text and images
 
-### Checkpoint B: the owner gets a real answer on web, iPhone and Android
+### Checkpoint C: production runs, and the owner's phone has the app
 
-## Found while building
-- [x] A reply sent the moment an answer finished left that answer out of what the model read: reads on a device now see one moment in time (ADR 0003, decision 10)
+## With the owner
+- [ ] Real answers checked on web, Android and iPhone (Expo Go)
+- [ ] Production address added to the Google sign-in client
+- [ ] Monthly spend limit in the Claude Console
+- [ ] Play Console: app created, testers added (12 or more, for 14 days in a row)
+- [ ] A Google account for Google's reviewers
 
 ## Carried over
-- [ ] Step 3: checked on a real Android phone and in Expo Go (owner)
-- [ ] Report entry point, with the report screen (a later design batch)
-- [ ] Before launch: phone sign-in returns through verified App Links and Universal Links (https), not the prism:// scheme another app could claim (security review)
-- [ ] Before launch: our own safety check on questions and answers (architecture §12)
+- [ ] Our own safety check on questions and answers, before a second AI company is added (architecture §12)
+- [ ] Verified links on iPhone, with the paid Apple account
 - [ ] Smoke test a signed-in socket on staging (needs a test account)
 - [ ] Sign-out with changes not yet sent: say how many and ask first
 - [ ] After a restore, send devices' changes newer than the restore point back to the server (review finding 7)
+- [ ] Notifications, search, background sending

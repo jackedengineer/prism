@@ -7,6 +7,7 @@ import {
   modelInfo,
   SIMULATED_MODEL,
 } from "@prism/models";
+import { SUPPORT_EMAIL } from "@prism/protocol";
 
 /** What this deployment can answer with, and how much one person may spend. */
 export interface AnswerPolicy {
@@ -48,12 +49,15 @@ export function policyFrom(env: PolicyEnv): AnswerPolicy {
 }
 
 /** Why an answer didn't start. The question is kept, and nothing is sent anywhere. */
-export type Refusal = "model_unavailable" | "no_permission" | "too_long" | "daily_limit";
+export type Refusal =
+  "blocked" | "model_unavailable" | "no_permission" | "too_long" | "daily_limit";
 
 export function refusalMessage(why: Refusal, modelId: string, policy: AnswerPolicy): string {
   const model = modelInfo(modelId)?.label ?? "That model";
   const company = companyOf(modelId)?.name ?? "the company that runs it";
   switch (why) {
+    case "blocked":
+      return `This account can't ask for new answers. You can still read your threads. If you think this is a mistake, write to ${SUPPORT_EMAIL}.`;
     case "model_unavailable":
       return `${model} isn't available right now. Pick another model.`;
     case "no_permission":

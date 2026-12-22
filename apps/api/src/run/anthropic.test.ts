@@ -79,6 +79,7 @@ describe("Anthropic", () => {
     expect(body).not.toHaveProperty("temperature");
     expect(headers?.get("anthropic-beta")).toContain("server-side-fallback");
     expect(JSON.stringify(body.system)).toContain("22 December 2026");
+    expect(JSON.stringify(body.system)).toContain("Never write sexually explicit content");
   });
 
   it("leaves the fallback out for Haiku, which doesn't take one", async () => {

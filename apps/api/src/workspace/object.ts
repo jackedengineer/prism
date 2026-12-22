@@ -16,8 +16,9 @@ import {
 } from "@prism/protocol";
 import { SOCKET_PROTOCOL } from "../auth";
 import type { AppEnv } from "../env";
+import { errorResponse, workspaceGone } from "../http";
 import { makeLogger, makeMetrics } from "../telemetry";
-import { type Peer, SyncHub } from "./hub";
+import { EXPIRED, type Peer, SyncHub } from "./hub";
 import { policyFrom } from "./policy";
 import { migrate } from "./schema";
 import { type Effect, type RunResult, WorkspaceStore } from "./store";
@@ -26,6 +27,11 @@ const DISPATCH_RETRY_MS = 2_000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Change log and Recovered list are kept this long (architecture §8). */
 const HISTORY_KEEP_MS = 30 * DAY_MS;
+/** Key-value marker of a workspace whose account was deleted. All that is left of it. */
+const GONE = "gone";
+/** Answers erased in one call: each is a call to another object. */
+const ERASE_BATCH = 300;
+const ERASE_AT_ONCE = 25;
 const PING = JSON.stringify({ type: "ping" });
 const PONG = JSON.stringify({ type: "pong" });
 
@@ -37,6 +43,7 @@ interface Attachment {
   ready: boolean;
   /** Token expiry (ms). The socket is closed on the first frame after it. */
   expiresAt: number;
+  blocked?: boolean;
 }
 
 export interface Caller {
@@ -46,6 +53,16 @@ export interface Caller {
   traceparent: string | null;
   /** Token expiry (ms). Infinity for internal callers. */
   expiresAt: number;
+  /** Blocked for abuse: may read, but gets no new answers. */
+  blocked: boolean;
+}
+
+/** An answer someone reports, in our own copy of its words. */
+export interface ReportedAnswer {
+  model: string;
+  servedBy: string | null;
+  question: string;
+  answer: string;
 }
 
 /**
@@ -56,6 +73,8 @@ export class WorkspaceObject extends DurableObject<AppEnv> {
   private readonly store: WorkspaceStore;
   private readonly log: Logger;
   private readonly hub: SyncHub;
+  /** The account was deleted: refuse everyone and store nothing again. */
+  private gone = false;
 
   constructor(ctx: DurableObjectState, env: AppEnv) {
     super(ctx, env);
@@ -78,7 +97,8 @@ export class WorkspaceObject extends DurableObject<AppEnv> {
       metrics: makeMetrics(env),
     });
     ctx.blockConcurrencyWhile(async () => {
-      migrate(ctx.storage.sql);
+      this.gone = (await ctx.storage.get<boolean>(GONE)) === true;
+      if (!this.gone) migrate(ctx.storage.sql);
     });
     // Keep-alive pings are answered without waking the object.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
@@ -90,6 +110,7 @@ export class WorkspaceObject extends DurableObject<AppEnv> {
     if (request.headers.get("Upgrade") !== "websocket") {
       return new Response("Expected a WebSocket upgrade", { status: 426 });
     }
+    if (this.gone) return errorResponse(workspaceGone());
     const caller = callerFrom(request);
     this.rememberWorkspaceId(caller.workspaceId);
     const trace = parseTraceparent(caller.traceparent) ?? newTraceContext();
@@ -102,6 +123,7 @@ export class WorkspaceObject extends DurableObject<AppEnv> {
       traceId: trace.traceId,
       ready: false,
       expiresAt: caller.expiresAt,
+      blocked: caller.blocked,
     } satisfies Attachment);
     this.log.info("socket.opened", {
       traceId: trace.traceId,
@@ -118,6 +140,7 @@ export class WorkspaceObject extends DurableObject<AppEnv> {
   override async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
     const att = ws.deserializeAttachment() as Attachment | null;
     if (!att) return ws.close(1011, "missing state");
+    if (this.gone) return socketPeer(ws, att).close(4401, "account deleted");
     const trace = childSpan({ traceId: att.traceId, spanId: "0".repeat(16) });
     try {
       this.hub.receive(socketPeer(ws, att), raw, trace);
@@ -149,28 +172,64 @@ export class WorkspaceObject extends DurableObject<AppEnv> {
   // ---- RPC from the Worker ----
 
   /** HTTP fallback for devices that can't hold a socket, such as a locked phone (§8). */
-  async push(caller: Caller, ops: ClientOp[]): Promise<PushResult> {
+  async push(caller: Caller, ops: ClientOp[]): Promise<PushResult | null> {
+    if (this.gone) return null;
     this.rememberWorkspaceId(caller.workspaceId);
-    return this.hub.push(
-      caller.deviceId,
-      ops,
-      parseTraceparent(caller.traceparent) ?? newTraceContext(),
-    );
+    return this.hub.push(caller, ops, parseTraceparent(caller.traceparent) ?? newTraceContext());
   }
 
-  async snapshot(caller: Caller): Promise<Snapshot> {
+  /** Null when the account was deleted, as for `push`. */
+  async snapshot(caller: Caller): Promise<Snapshot | null> {
+    if (this.gone) return null;
     this.rememberWorkspaceId(caller.workspaceId);
     return this.store.snapshot();
+  }
+
+  /** The answer a report names, or null if there is none with any words. */
+  async reportedAnswer(runId: string): Promise<ReportedAnswer | null> {
+    return this.gone ? null : this.store.reportedAnswer(runId);
+  }
+
+  /**
+   * The account was deleted: erases every answer's own copy, then everything here. Call again
+   * until `done`. Nothing is lost if a call fails: answers still to erase stay listed until
+   * they are gone.
+   */
+  async erase(): Promise<{ done: boolean }> {
+    const first = !this.gone;
+    this.gone = true; // before anything is awaited, so no request can slip in between
+    await this.ctx.storage.put(GONE, true);
+    if (first) {
+      await this.ctx.storage.deleteAlarm();
+      for (const ws of this.ctx.getWebSockets()) {
+        send(ws, EXPIRED); // the device asks for a new token and learns the account is gone
+        ws.close(4401, "account deleted");
+      }
+    }
+    if (!this.store.exists()) return { done: true };
+    const runs = this.store.runIds(ERASE_BATCH);
+    for (let i = 0; i < runs.length; i += ERASE_AT_ONCE) {
+      const some = runs.slice(i, i + ERASE_AT_ONCE);
+      await Promise.all(some.map((id) => this.env.RUN.getByName(id).purge()));
+      this.store.forgetRuns(some);
+    }
+    if (this.store.runIds(1).length > 0) return { done: false };
+    await this.ctx.storage.deleteAll();
+    await this.ctx.storage.put(GONE, true);
+    this.log.info("workspace.erased");
+    return { done: true };
   }
 
   // ---- RPC from Run objects ----
 
   async runUpdate(runId: string, status: RunStatus): Promise<void> {
+    if (this.gone) return;
     const change = this.store.updateRun(runId, status);
     if (change) this.hub.broadcast([change]);
   }
 
   async completeRun(runId: string, result: RunResult): Promise<void> {
+    if (this.gone) return;
     const changes = this.store.completeRun(runId, result);
     if (changes.length > 0) {
       this.hub.broadcast(changes);
@@ -189,12 +248,14 @@ export class WorkspaceObject extends DurableObject<AppEnv> {
    * set before the outside call so a crash can't lose it, §9) and daily housekeeping.
    */
   override async alarm(): Promise<void> {
+    if (this.gone) return;
     await this.dispatchPending();
     this.housekeep();
     await this.scheduleAlarm();
   }
 
   private async dispatchPending(): Promise<void> {
+    if (this.gone) return;
     const pending = this.store.undispatchedRuns();
     if (pending.length === 0) return;
     await this.ctx.storage.setAlarm(Date.now() + DISPATCH_RETRY_MS);
@@ -213,6 +274,9 @@ export class WorkspaceObject extends DurableObject<AppEnv> {
           context,
           traceparent: formatTraceparent(childSpan(trace)),
         });
+        // Erased while the call was in flight. `erase` told the Run object too, and one that
+        // has been told never starts.
+        if (this.gone) return;
         this.store.markDispatched(run.id);
         log.info("run.dispatched", {
           contextMessages: context.length,
@@ -230,6 +294,7 @@ export class WorkspaceObject extends DurableObject<AppEnv> {
       } catch (err) {
         log.warn("run.dispatch_failed", { err });
       }
+      if (this.gone) return;
     }
     await this.scheduleAlarm();
   }
@@ -244,6 +309,7 @@ export class WorkspaceObject extends DurableObject<AppEnv> {
 
   /** Dispatch retry if a Run is waiting, otherwise the next housekeeping time. */
   private async scheduleAlarm(): Promise<void> {
+    if (this.gone) return;
     if (this.store.undispatchedRuns().length > 0) {
       await this.ctx.storage.setAlarm(Date.now() + DISPATCH_RETRY_MS);
       return;
@@ -257,6 +323,7 @@ export class WorkspaceObject extends DurableObject<AppEnv> {
   }
 
   private async stopRun(runId: string): Promise<void> {
+    if (this.gone) return;
     const run = this.store.findRun(runId);
     if (!run) return;
     if (run.status === "queued" && this.store.undispatchedRuns().some((r) => r.id === runId)) {
@@ -331,6 +398,7 @@ function socketPeer(ws: WebSocket, att: Attachment): Peer {
     deviceId: att.deviceId,
     ready: att.ready,
     expiresAt: att.expiresAt ?? Number.POSITIVE_INFINITY,
+    blocked: att.blocked ?? false,
     markReady: () => ws.serializeAttachment({ ...att, ready: true } satisfies Attachment),
     send: (msg) => send(ws, msg),
     close: (code, reason) => ws.close(code, reason),
@@ -359,5 +427,6 @@ function callerFrom(request: Request): Caller {
     workspaceId,
     traceparent: h.get("traceparent"),
     expiresAt: Number.isFinite(exp) && exp > 0 ? exp : Number.POSITIVE_INFINITY,
+    blocked: h.get("x-prism-blocked") === "1",
   };
 }

@@ -138,6 +138,8 @@ export class AnthropicProvider implements Provider {
       `Today is ${today} (UTC).`,
       "Write in Markdown. Maths is shown as plain text, so write it in words and Unicode symbols, not LaTeX.",
       "You can't browse the web, open links or run code here. If an answer needs that, say so.",
+      // What Google Play doesn't allow an AI app to produce (docs/adr/0004-safety-at-launch.md).
+      "Never write sexually explicit content, anything sexual about minors, hatred of a group of people, or practical help with hurting people or breaking the law. That includes stories, role play and hypotheticals. Factual answers about health, history, law and safety are welcome.",
     ].join("\n");
   }
 }

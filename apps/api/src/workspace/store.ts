@@ -183,7 +183,7 @@ export class WorkspaceStore {
   }
 
   /** Apply one device change. Same op id twice returns the first result. */
-  apply(op: ClientOp, traceparent: string | null = null): ApplyResult {
+  apply(op: ClientOp, traceparent: string | null = null, blocked = false): ApplyResult {
     const existing = this.sql
       .exec<{ seq: number }>("SELECT seq FROM ops WHERE op_id = ?", op.opId)
       .toArray()[0];
@@ -192,7 +192,7 @@ export class WorkspaceStore {
       return this.transact(() => {
         const effects: Effect[] = [];
         const now = this.now();
-        const outcome = this.applyInner(op, effects, traceparent, now);
+        const outcome = this.applyInner(op, effects, traceparent, now, blocked);
         if (outcome.kind === "noop") return { ok: true, seq: outcome.seq, changes: [], effects };
         const change = this.log(op.opId, op.deviceId, op, now);
         const changes = [change];
@@ -231,6 +231,7 @@ export class WorkspaceStore {
     effects: Effect[],
     traceparent: string | null,
     now: number,
+    blocked: boolean,
   ): { kind: "applied"; refused?: Refusal } | { kind: "noop"; seq: number } {
     switch (op.type) {
       case "thread.create": {
@@ -424,7 +425,7 @@ export class WorkspaceStore {
           now,
           op.continueMessageId ?? null,
         );
-        const refused = this.admit(op.runId, op.modelId, now);
+        const refused = blocked ? "blocked" : this.admit(op.runId, op.modelId, now);
         if (refused) return { kind: "applied", refused };
         effects.push({ kind: "dispatchRun", runId: op.runId });
         return { kind: "applied" };
@@ -669,6 +670,55 @@ export class WorkspaceStore {
       )
       .toArray()
       .map(rowToMessage);
+  }
+
+  /** An answer in our own copy of its words, with its question. Null if it has none. */
+  reportedAnswer(
+    runId: string,
+  ): { model: string; servedBy: string | null; question: string; answer: string } | null {
+    const run = this.findRun(runId);
+    if (!run) return null;
+    const text = (id: string) =>
+      this.sql
+        .exec<{ parts: string }>("SELECT parts FROM messages WHERE id = ?", id)
+        .toArray()
+        .flatMap((r) => JSON.parse(r.parts) as MessagePart[])
+        .map((p) => (p.type === "text" ? String(p.text) : ""))
+        .join("");
+    const answer = text(run.answerMessageId);
+    if (answer.trim() === "") return null;
+    const { usage } = this.sql
+      .exec<{ usage: string | null }>("SELECT usage FROM runs WHERE id = ?", runId)
+      .one();
+    return {
+      model: run.modelId,
+      servedBy: usage ? ((JSON.parse(usage) as Usage).servedBy ?? null) : null,
+      question: text(run.promptMessageId),
+      answer,
+    };
+  }
+
+  // ---- Erasing the workspace ----
+
+  /** False once everything here has been erased. */
+  exists(): boolean {
+    return (
+      this.sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'runs'").toArray()
+        .length > 0
+    );
+  }
+
+  runIds(limit: number): string[] {
+    return this.sql
+      .exec<{ id: string }>("SELECT id FROM runs LIMIT ?", limit)
+      .toArray()
+      .map((r) => r.id);
+  }
+
+  forgetRuns(ids: string[]): void {
+    this.transact(() => {
+      for (const id of ids) this.sql.exec("DELETE FROM runs WHERE id = ?", id);
+    });
   }
 
   snapshot(): Snapshot {

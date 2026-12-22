@@ -103,7 +103,7 @@ export async function refreshSession(request: Request, env: AppEnv): Promise<Res
     }
     return res;
   } catch (err) {
-    if (!(err instanceof HttpError) || err.body.code !== "unauthorized") throw err;
+    if (!(err instanceof HttpError) || err.status !== 401) throw err;
     const res = errorResponse(err);
     const headers = new Headers(res.headers);
     headers.append("Set-Cookie", clearCookie(SESSION_COOKIE));
@@ -135,7 +135,12 @@ async function sessionResponse(env: AppEnv, p: SessionPrincipal): Promise<Respon
   const now = Date.now();
   const token = await issueToken(
     env.AUTH_SECRET,
-    { userId: p.userId, deviceId: p.deviceId, workspaceIds: p.workspaceIds },
+    {
+      userId: p.userId,
+      deviceId: p.deviceId,
+      workspaceIds: p.workspaceIds,
+      blocked: p.blocked,
+    },
     now,
   );
   const [workspaceId] = p.workspaceIds;
@@ -174,7 +179,7 @@ function sessionCookie(name: string, value: string, maxAgeSeconds: number): stri
   return `${name}=${value}; Max-Age=${Math.floor(maxAgeSeconds)}; Path=/; Secure; HttpOnly; SameSite=Strict`;
 }
 
-function clearCookie(name: string): string {
+export function clearCookie(name: string): string {
   return `${name}=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict`;
 }
 

@@ -1,3 +1,4 @@
+import type { AccountInfo, ReportReason } from "@prism/protocol";
 import pg from "pg";
 import { uuidv7 } from "uuidv7";
 import { fail } from "../http";
@@ -41,6 +42,8 @@ export interface SessionPrincipal {
   deviceId: string;
   sessionId: string;
   workspaceIds: string[];
+  /** Blocked for abuse: may read, but gets no new answers. */
+  blocked: boolean;
 }
 
 export interface SignedIn extends SessionPrincipal {
@@ -51,6 +54,18 @@ export interface SignedIn extends SessionPrincipal {
 export interface Refreshed extends SessionPrincipal {
   /** The new refresh token, or null when an earlier one was used inside the grace period. */
   refreshToken: string | null;
+}
+
+export interface ReportInput {
+  id: string;
+  userId: string;
+  runId: string;
+  model: string;
+  servedBy: string | null;
+  reason: ReportReason;
+  note?: string | undefined;
+  question: string;
+  answer: string;
 }
 
 /** A connected client; call `end()` when done. Hyperdrive pools the real connections. */
@@ -67,16 +82,18 @@ export async function connectAccounts(connectionString: string): Promise<pg.Clie
 export async function withAccounts<T>(
   connectionString: string,
   fn: (accounts: Accounts) => Promise<T>,
+  now?: () => Date,
 ): Promise<T> {
   const db = await connectAccounts(connectionString);
   try {
-    return await fn(new Accounts(db));
+    return await fn(new Accounts(db, now));
   } finally {
     await db.end().catch(() => {});
   }
 }
 
 const signedOut = () => fail("unauthorized", "Please sign in again.", { action: "sign_in" });
+const accountDeleted = () => fail("account_deleted", "This account was deleted.");
 
 export class Accounts {
   constructor(
@@ -195,9 +212,10 @@ export class Accounts {
       throw signedOut();
     }
     return this.transaction(async () => {
-      const user = await this.db.query("SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL", [
-        row.user_id,
-      ]);
+      const user = await this.db.query(
+        "SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL FOR SHARE",
+        [row.user_id],
+      );
       if (user.rows.length === 0) throw signedOut();
       const device: DeviceInput = {
         platform: input.platform,
@@ -229,7 +247,7 @@ export class Accounts {
       userId,
       deviceId,
       sessionId,
-      workspaceIds: await this.workspaces(userId),
+      ...(await this.access(userId)),
       refreshToken,
     };
   }
@@ -253,6 +271,7 @@ export class Accounts {
     );
     const row = rotated.rows[0];
     if (row) return { ...(await this.principal(row)), refreshToken: next };
+    if (await this.endedByDeletion(hash)) throw accountDeleted();
 
     const earlier = await this.db.query<{
       id: string;
@@ -301,9 +320,152 @@ export class Accounts {
     user_id: string;
     device_id: string;
   }): Promise<SessionPrincipal> {
-    const workspaceIds = await this.workspaces(row.user_id);
-    if (workspaceIds.length === 0) throw signedOut();
-    return { userId: row.user_id, deviceId: row.device_id, sessionId: row.id, workspaceIds };
+    const access = await this.access(row.user_id);
+    if (access.workspaceIds.length === 0) {
+      const { rows } = await this.db.query(
+        "SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NOT NULL",
+        [row.user_id],
+      );
+      throw rows.length > 0 ? accountDeleted() : signedOut();
+    }
+    return { userId: row.user_id, deviceId: row.device_id, sessionId: row.id, ...access };
+  }
+
+  private async endedByDeletion(hash: Uint8Array): Promise<boolean> {
+    const { rows } = await this.db.query(
+      `SELECT 1 FROM sessions
+       WHERE (token_hash = $1 OR previous_hash = $1) AND revoked_reason = 'account_deleted'`,
+      [hash],
+    );
+    return rows.length > 0;
+  }
+
+  // ---- The account itself ----
+
+  async account(userId: string): Promise<AccountInfo | null> {
+    const { rows } = await this.db.query<{
+      provider: IdentityProvider;
+      email: string | null;
+      created_at: Date;
+    }>(
+      `SELECT i.provider, i.email, u.created_at FROM users u
+         JOIN auth_identities i ON i.user_id = u.id
+       WHERE u.id = $1 AND u.deleted_at IS NULL ORDER BY i.last_used_at DESC LIMIT 1`,
+      [userId],
+    );
+    const row = rows[0];
+    return row
+      ? { provider: row.provider, email: row.email, createdAt: row.created_at.getTime() }
+      : null;
+  }
+
+  /**
+   * Records that the account is deleted and ends it here: sign-in details and reports go, and
+   * every device is signed out. Its threads live elsewhere and are erased next; until
+   * `markPurged` says so, `awaitingPurge` keeps returning it.
+   */
+  async deleteAccount(userId: string): Promise<void> {
+    const now = this.now();
+    await this.transaction(async () => {
+      const marked = await this.db.query(
+        "UPDATE users SET deleted_at = $2 WHERE id = $1 AND deleted_at IS NULL",
+        [userId, now],
+      );
+      if (marked.rowCount === 0) return; // deleted before, or never existed
+      // Before the sessions: this waits for a sign-in under way, so its session is seen below.
+      await this.db.query("DELETE FROM auth_identities WHERE user_id = $1", [userId]);
+      await this.db.query("DELETE FROM app_codes WHERE user_id = $1", [userId]);
+      await this.db.query("DELETE FROM content_reports WHERE user_id = $1", [userId]);
+      await this.db.query(
+        `UPDATE sessions SET revoked_at = COALESCE(revoked_at, $2), revoked_reason = 'account_deleted',
+           next_token_enc = NULL
+         WHERE user_id = $1`,
+        [userId, now],
+      );
+      await this.db.query(
+        "INSERT INTO audit_events (user_id, kind, at) VALUES ($1, 'account_deleted', $2)",
+        [userId, now],
+      );
+    });
+  }
+
+  /** Deleted accounts whose threads may still exist, oldest first. */
+  async awaitingPurge(
+    limit: number,
+    onlyUser?: string,
+  ): Promise<{ userId: string; workspaceIds: string[]; deletedAt: Date }[]> {
+    const { rows } = await this.db.query<{
+      id: string;
+      deleted_at: Date;
+      workspace_ids: string[];
+    }>(
+      // A workspace someone else still belongs to is theirs too, so it stays.
+      `SELECT u.id, u.deleted_at, COALESCE(array_agg(m.workspace_id::text) FILTER (
+         WHERE m.workspace_id IS NOT NULL AND NOT EXISTS (
+           SELECT 1 FROM memberships o JOIN users ou ON ou.id = o.user_id
+           WHERE o.workspace_id = m.workspace_id AND ou.deleted_at IS NULL)), '{}') AS workspace_ids
+       FROM users u LEFT JOIN memberships m ON m.user_id = u.id
+       WHERE u.deleted_at IS NOT NULL AND u.purged_at IS NULL AND ($2::uuid IS NULL OR u.id = $2)
+       GROUP BY u.id ORDER BY u.deleted_at LIMIT $1`,
+      [limit, onlyUser ?? null],
+    );
+    return rows.map((r) => ({
+      userId: r.id,
+      workspaceIds: r.workspace_ids,
+      deletedAt: r.deleted_at,
+    }));
+  }
+
+  async markPurged(userId: string): Promise<void> {
+    await this.db.query("UPDATE users SET purged_at = $2 WHERE id = $1", [userId, this.now()]);
+  }
+
+  /** Removes what is left of accounts erased before `before`: random ids and dates. */
+  async removeTombstones(before: Date): Promise<number> {
+    return this.transaction(async () => {
+      const gone = "SELECT id FROM users WHERE purged_at < $1";
+      await this.db.query(
+        `DELETE FROM workspaces w WHERE EXISTS (
+           SELECT 1 FROM memberships m WHERE m.workspace_id = w.id AND m.user_id IN (${gone}))
+         AND NOT EXISTS (
+           SELECT 1 FROM memberships m WHERE m.workspace_id = w.id AND m.user_id NOT IN (${gone}))`,
+        [before],
+      );
+      const removed = await this.db.query("DELETE FROM users WHERE purged_at < $1", [before]);
+      return removed.rowCount ?? 0;
+    });
+  }
+
+  // ---- Reports ----
+
+  /** Saves a report once. False when it was already saved. */
+  async saveReport(r: ReportInput): Promise<boolean> {
+    const saved = await this.db.query(
+      `INSERT INTO content_reports
+         (id, user_id, run_id, model, served_by, reason, note, question, answer, created_at)
+       SELECT $1, id, $3, $4, $5, $6, $7, $8, $9, $10 FROM users WHERE id = $2 AND deleted_at IS NULL
+       ON CONFLICT (id) DO NOTHING`,
+      [
+        r.id,
+        r.userId,
+        r.runId,
+        r.model,
+        r.servedBy,
+        r.reason,
+        r.note || null,
+        r.question,
+        r.answer,
+        this.now(),
+      ],
+    );
+    return saved.rowCount === 1;
+  }
+
+  async removeReports(before: Date): Promise<number> {
+    const removed = await this.db.query("DELETE FROM content_reports WHERE created_at < $1", [
+      before,
+    ]);
+    return removed.rowCount ?? 0;
   }
 
   private async device(userId: string, input: DeviceInput, now: Date): Promise<string> {
@@ -323,13 +485,14 @@ export class Accounts {
     return id;
   }
 
-  private async workspaces(userId: string): Promise<string[]> {
-    const { rows } = await this.db.query<{ workspace_id: string }>(
-      `SELECT m.workspace_id FROM memberships m JOIN users u ON u.id = m.user_id
+  private async access(userId: string): Promise<{ workspaceIds: string[]; blocked: boolean }> {
+    const { rows } = await this.db.query<{ workspace_id: string; blocked: boolean }>(
+      `SELECT m.workspace_id, u.blocked_at IS NOT NULL AS blocked
+       FROM memberships m JOIN users u ON u.id = m.user_id
        WHERE m.user_id = $1 AND u.deleted_at IS NULL ORDER BY m.created_at LIMIT 50`,
       [userId],
     );
-    return rows.map((r) => r.workspace_id);
+    return { workspaceIds: rows.map((r) => r.workspace_id), blocked: rows[0]?.blocked ?? false };
   }
 
   private async audit(

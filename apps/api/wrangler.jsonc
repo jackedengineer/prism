@@ -19,6 +19,9 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["WorkspaceObject"] }],
   "analytics_engine_datasets": [{ "binding": "METRICS", "dataset": "prism_metrics" }],
+  // Finishes account deletions and clears what has reached the end of its time (every
+  // environment inherits this).
+  "triggers": { "crons": ["17 * * * *"] },
   // Sign-in endpoints, per client address: slows down guessing and floods.
   "ratelimits": [
     { "name": "AUTH_RATE_LIMIT", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } }

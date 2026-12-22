@@ -3,6 +3,7 @@ import type { ErrorBody, ErrorCode } from "@prism/protocol";
 const STATUS: Record<ErrorCode, number> = {
   bad_request: 400,
   unauthorized: 401,
+  account_deleted: 401,
   forbidden: 403,
   not_found: 404,
   conflict: 409,
@@ -34,6 +35,10 @@ export function fail(
     ...(extra.action ? { action: extra.action } : {}),
   });
 }
+
+/** What a device of a deleted account hears. Asking for a new token tells it the rest. */
+export const workspaceGone = () =>
+  fail("unauthorized", "Please sign in again.", { action: "sign_in" });
 
 export function errorResponse(err: HttpError, headers: HeadersInit = {}): Response {
   return Response.json({ error: err.body }, { status: err.status, headers });

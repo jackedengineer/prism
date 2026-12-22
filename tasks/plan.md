@@ -1,44 +1,28 @@
-# Step 4: real answers from Anthropic
+# Step 5: ready to launch
 
-Source: `docs/02-architecture.md` (§9, §10, §17), `docs/03-design-brief.md` (A5, A7), `docs/04-store-rules.md` (Phase 1 consent row), `prism-design/flows.js`.
+Goal: a production Prism the owner can install on their own Android phone, that meets Google Play's rules, so the closed test (12 people, 14 days) can start.
 
-## Goal
-
-The owner asks a question on the web or in Expo Go and a Claude model answers, straight from Anthropic, on staging.
-
-Done when: nothing goes to Anthropic before a clear yes; the person can pick a model; a day's spending per person is capped by the server; stops, cut-offs, refusals and outages each say what happened; and staging without an Anthropic key still works with simulated answers.
+Decided by the owner on 22 December 2026: the name is Prism. Production uses the same Neon project as staging. Apple sign-in waits for a paid Apple account. Android is tested on a real phone, iPhone in Expo Go. The support contact is the owner's Gmail address.
 
 ## Decisions
 
-- **The official SDK, in the runner only.** `ANTHROPIC_API_KEY` is a secret of the runner Worker. The API Worker gets only the fact that Anthropic is set up (`AI_COMPANIES`).
-- **Models are data** in `packages/models`: name, what each is best for, prices (dated, from Anthropic's page), output limit. Default: Claude Opus 5.6.
-- **The server says which models it can answer with**, in the sync `welcome`. The app keeps the list with its data, so it is there offline. Older apps ignore the field.
-- **Consent is a synced setting, `consent.<company>`**, holding the version of the wording agreed to; empty means withdrawn. The workspace object also keeps a `consents` history and checks it in the same transaction that starts an answer. (The architecture put this table in Postgres; the check then needs a network call and can race a withdrawal. See ADR 0003.)
-- **A refused answer is a failed answer.** No permission, over the daily limit, or too long: the question is saved, the answer says why, and Try again works. Nothing is sent.
-- **Spending: hold, then settle.** Starting an answer holds its maximum cost against the day (UTC); finishing replaces the hold with the real cost. An answer whose thread is deleted keeps its hold. Overspend is at most one answer.
-- **Usage is a running tally.** The provider reports usage so far with every event, so a stop during silent thinking is still charged.
-- **Continue is an instruction**, because current Claude models refuse a prefilled answer.
-- **Refusals:** Anthropic's own fallback model may answer instead on Opus and Sonnet; the receipt names the model that really answered. If all decline, the answer is `blocked` and its partial text is dropped.
+1. **One Neon project, two databases.** Production's tables live in their own database, `prism_production`, inside the owner's existing Neon project, reached with the same login. Sharing the very same tables would let a staging deploy change production, and deleting an account on one side would strand its threads on the other.
+2. **Deleting is a request that can't be lost.** Postgres records it and signs every device out in one transaction; the workspace and its answers are then erased. If that part fails, an hourly job finishes it. The empty record (random ids, no email) is removed 31 days later, after backups have expired.
+3. **A deleted workspace refuses everyone**, including devices whose 15-minute token is still valid, and never recreates itself.
+4. **Reports are read by the server from the thread**, not taken from the app, so nobody can report words an answer never said. Each one raises its own Sentry issue (ids only), which emails the owner.
+5. **Our own safety check waits.** Every model today is Claude, which declines restricted requests itself, and declined answers keep no text. We add plain rules to the instructions, reports, and blocking. A separate check on every question returns when a second AI company does (ADR 0004).
+6. **Sign-in codes on Android go to one named app.** The page opens an `intent:` address with our package name, so another app that claims `prism://` never sees the code. This needs no certificate files, unlike verified links. iPhone's sign-in sheet already returns only to the app that opened it.
+7. **Public pages are plain HTML**, readable without JavaScript, on the same host as the app.
 
-Not in this step: Auto, Fast, Balanced and Deep modes, favourites, filters, compare, other companies, our own safety check, shortening long threads, a settings screen.
+## Order
 
-## Tasks
-
-1. Models, prices and cost arithmetic.
-2. Anthropic provider and the runner.
-3. Server rules: which models, consent, daily limit, length limit.
-4. Client core: answer options, consent, model choice.
-5. Web: picker and permission screen.
-6. Phone: picker and permission screen.
-7. Deploy, settings check, runbook, ADR; browser tests against a stand-in Anthropic server.
-
-### Checkpoint: the owner gets a real answer on web, iPhone and Android.
+Server (deletion, reports, blocking) → shared client → web (settings, public pages, report) → phone → icon and app settings → production deploy → documents for the Play Console → review → ship.
 
 ## Risks
 
-| Risk | Impact | Mitigation |
-|---|---|---|
-| Strangers with a Google account spend the owner's money | High | Per-person daily limit here; a low monthly limit on the Anthropic workspace |
-| The provider's error text quotes the prompt into logs | High | Only a kind, status and short code leave the provider; tested with a secret in the error body |
-| Long silent thinking looks like a stall | Medium | Every event resets the stall timer; the screen says Thinking |
-| Permission wording that isn't true | High | Each line sourced and dated in the ADR; versioned, so a change asks again |
+| Risk | What we do |
+|---|---|
+| Something of a deleted account survives | A test lists every table and object and checks each one |
+| Privacy page says something the code doesn't do | Tests tie its facts to the code; each data type is listed with where it is stored |
+| Production deploy breaks staging | Same workflow file for both, with the environment as its only difference |
+| Strangers run up the AI bill | Daily limit per person already there; the owner sets a monthly limit in the Claude Console |

@@ -27,7 +27,8 @@ export default defineConfig({
         bindings: {
           AUTH_SECRET: "test-secret-that-is-at-least-32-characters-long",
           SIM_TOKEN_DELAY_MS: "0",
-          RUN_STALL_MS: "200",
+          // Long enough for a test to act on a silent answer first, on a busy machine too.
+          RUN_STALL_MS: "600",
           LOG_LEVEL: "warn",
           ENVIRONMENT: "development",
           AI_COMPANIES: "anthropic",

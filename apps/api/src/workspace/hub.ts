@@ -24,10 +24,15 @@ export interface Peer {
   readonly ready: boolean;
   /** When the token this connection was opened with expires, in ms. */
   readonly expiresAt: number;
+  /** Blocked for abuse: may read, but gets no new answers. */
+  readonly blocked?: boolean;
   markReady(): void;
   send(msg: ServerMessage): void;
   close(code: number, reason: string): void;
 }
+
+/** Whose changes these are, from their token. */
+export type Sender = Pick<Peer, "deviceId" | "blocked">;
 
 export interface HubDeps {
   store: WorkspaceStore;
@@ -47,7 +52,7 @@ export interface HubDeps {
  * Sent before closing a socket whose token has expired. Idle sockets get no frames from the
  * server after expiry either: the next change sent to them closes them instead.
  */
-const EXPIRED: ServerMessage = {
+export const EXPIRED: ServerMessage = {
   type: "error",
   error: {
     code: "unauthorized",
@@ -99,7 +104,7 @@ export class SyncHub {
           return;
         }
         for (const op of msg.ops) {
-          const r = this.apply(op, peer.deviceId, formatTraceparent(trace), log, "socket");
+          const r = this.apply(op, peer, formatTraceparent(trace), log, "socket");
           peer.send(
             r.ok
               ? { type: "ack", opId: op.opId, seq: r.seq }
@@ -115,11 +120,15 @@ export class SyncHub {
   }
 
   /** HTTP fallback for devices that can't hold a socket, such as a locked phone (§8). */
-  push(deviceId: string, ops: ClientOp[], trace: TraceContext): PushResult {
-    const log = this.deps.log.child({ traceId: trace.traceId, entryPoint: "http", deviceId });
+  push(from: Sender, ops: ClientOp[], trace: TraceContext): PushResult {
+    const log = this.deps.log.child({
+      traceId: trace.traceId,
+      entryPoint: "http",
+      deviceId: from.deviceId,
+    });
     return {
       results: ops.map((op) => {
-        const r = this.apply(op, deviceId, formatTraceparent(trace), log, "http");
+        const r = this.apply(op, from, formatTraceparent(trace), log, "http");
         return r.ok
           ? { opId: op.opId, ok: true as const, seq: r.seq }
           : { opId: op.opId, ok: false as const, error: r.error };
@@ -194,13 +203,13 @@ export class SyncHub {
 
   private apply(
     op: ClientOp,
-    deviceId: string,
+    from: Sender,
     traceparent: string,
     log: Logger,
     entry: "socket" | "http",
   ): { ok: true; seq: number } | { ok: false; error: ErrorBody } {
     const started = performance.now();
-    if (op.deviceId !== deviceId) {
+    if (op.deviceId !== from.deviceId) {
       log.warn("sync.rejected", { opId: op.opId, type: op.type, code: "forbidden" });
       return {
         ok: false,
@@ -211,7 +220,7 @@ export class SyncHub {
         },
       };
     }
-    const r = this.deps.store.apply(op, traceparent);
+    const r = this.deps.store.apply(op, traceparent, from.blocked ?? false);
     const durationMs = performance.now() - started;
     this.deps.metrics.record(
       "sync_apply",

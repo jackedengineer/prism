@@ -3,6 +3,8 @@ import { z } from "zod";
 export const ErrorCode = z.enum([
   "bad_request",
   "unauthorized",
+  /** Only from a refresh: the account is gone, so the device erases its own copy. */
+  "account_deleted",
   "forbidden",
   "not_found",
   "conflict",

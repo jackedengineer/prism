@@ -95,7 +95,12 @@ async function appSessionResponse(
   const session: AuthSession = {
     token: await issueToken(
       env.AUTH_SECRET,
-      { userId: p.userId, deviceId: p.deviceId, workspaceIds: p.workspaceIds },
+      {
+        userId: p.userId,
+        deviceId: p.deviceId,
+        workspaceIds: p.workspaceIds,
+        blocked: p.blocked,
+      },
       now,
     ),
     expiresAt: Math.floor(now / 1000) * 1000 + TOKEN_TTL_SECONDS * 1000,

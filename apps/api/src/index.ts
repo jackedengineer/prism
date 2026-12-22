@@ -6,15 +6,34 @@ import {
   statusClass,
   type TraceContext,
 } from "@prism/observability";
-import { ClientOp, Id, MAX_OPS_PER_PUSH, TelemetryBatch } from "@prism/protocol";
+import {
+  type AccountDeletion,
+  type AccountInfo,
+  ClientOp,
+  ContentReport,
+  Id,
+  MAX_OPS_PER_PUSH,
+  TelemetryBatch,
+} from "@prism/protocol";
 import * as Sentry from "@sentry/cloudflare";
 import { uuidv7 } from "uuidv7";
 import { z } from "zod";
 import { appCode, appRedeem, appRefresh, appSignOut } from "./accounts/app";
-import { authNonce, devSignIn, googleSignIn, refreshSession, signOut } from "./accounts/http";
+import { deleteAccount, finishDeletions } from "./accounts/deletion";
+import {
+  authNonce,
+  clearCookie,
+  devSignIn,
+  googleSignIn,
+  refreshSession,
+  requireAuthRequest,
+  SESSION_COOKIE,
+  signOut,
+} from "./accounts/http";
+import { withAccounts } from "./accounts/index";
 import { authenticate, issueToken, type Principal, requireWorkspace } from "./auth";
 import type { AppEnv } from "./env";
-import { errorResponse, fail, HttpError } from "./http";
+import { errorResponse, fail, HttpError, workspaceGone } from "./http";
 import { makeLogger, makeMetrics, sentryOptions } from "./telemetry";
 import type { Caller } from "./workspace/object";
 import { WorkspaceObject as WorkspaceObjectBase } from "./workspace/object";
@@ -98,6 +117,7 @@ route("GET", "/v1/workspaces/:id/sync", async (ctx, { id }) => {
   headers.set("x-prism-device", caller.deviceId);
   headers.set("x-prism-workspace", caller.workspaceId);
   headers.set("x-prism-exp", String(caller.expiresAt));
+  headers.set("x-prism-blocked", caller.blocked ? "1" : "0");
   headers.set("traceparent", formatTraceparent(ctx.trace));
   return env.WORKSPACE.getByName(caller.workspaceId).fetch(new Request(request, { headers }));
 });
@@ -107,13 +127,60 @@ route("POST", "/v1/workspaces/:id/changes", async (ctx, { id }) => {
   const caller = await callerFor(ctx, workspaceParam(id));
   const body = PushBody.parse(await readJson(ctx.request));
   const result = await ctx.env.WORKSPACE.getByName(caller.workspaceId).push(caller, body.ops);
+  if (!result) throw workspaceGone();
   return Response.json(result);
 });
 
 route("GET", "/v1/workspaces/:id/snapshot", async (ctx, { id }) => {
   const caller = await callerFor(ctx, workspaceParam(id));
   const snap = await ctx.env.WORKSPACE.getByName(caller.workspaceId).snapshot(caller);
+  if (!snap) throw workspaceGone();
   return Response.json(snap, { headers: { "Cache-Control": "no-store" } });
+});
+
+route("GET", "/v1/account", async ({ request, env }) => {
+  const p = await authenticate(request, env.AUTH_SECRET);
+  const account = await withAccounts(env.ACCOUNTS.connectionString, (a) => a.account(p.userId));
+  if (!account) throw workspaceGone();
+  return Response.json(account satisfies AccountInfo, { headers: { "Cache-Control": "no-store" } });
+});
+
+/** From the app and from the public page (Google Play and the App Store require both). */
+route("DELETE", "/v1/account", async ({ request, env, log }) => {
+  await requireAuthRequest(request, env);
+  const p = await authenticate(request, env.AUTH_SECRET);
+  const done = await deleteAccount(env, p.userId, log);
+  const body: AccountDeletion = { status: done ? "deleted" : "deleting" };
+  return Response.json(body, {
+    headers: { "Set-Cookie": clearCookie(SESSION_COOKIE), "Cache-Control": "no-store" },
+  });
+});
+
+/** Someone reports an answer. The app names it; the words come from our own copy. */
+route("POST", "/v1/reports", async ({ request, env, log }) => {
+  await requireAuthRequest(request, env);
+  const p = await authenticate(request, env.AUTH_SECRET);
+  const report = ContentReport.parse(await readJson(request));
+  const missing = () => fail("not_found", "That answer doesn't exist any more.");
+  if (!p.workspaceIds.includes(report.workspaceId)) throw missing();
+  const said = await env.WORKSPACE.getByName(report.workspaceId).reportedAnswer(report.runId);
+  if (!said) throw missing();
+  const { id, runId, reason, note } = report;
+  const isNew = await withAccounts(env.ACCOUNTS.connectionString, (a) =>
+    a.saveReport({ id, userId: p.userId, runId, reason, note, ...said }),
+  );
+  if (isNew) {
+    makeMetrics(env).record("content_report", { reason, model: said.model });
+    // An error, so that Sentry tells the owner. Ids only: the words stay in our database.
+    log.error("report.received", {
+      issue: id,
+      runId,
+      reason,
+      model: said.model,
+      err: new Error(`An answer was reported: ${reason}`),
+    });
+  }
+  return new Response(null, { status: 201 });
 });
 
 /**
@@ -191,6 +258,18 @@ export default Sentry.withSentry(sentryOptions, {
       headers,
     });
   },
+
+  /** Every hour (`triggers` in wrangler.jsonc). */
+  async scheduled(_controller, env): Promise<void> {
+    const { traceId } = newTraceContext();
+    const log = makeLogger(env, "api").child({ traceId, entryPoint: "cron" });
+    try {
+      await finishDeletions(env, log);
+    } catch (err) {
+      log.error("job.deletions_failed", { err });
+      throw err;
+    }
+  },
 } satisfies ExportedHandler<AppEnv>);
 
 // ---- helpers ----
@@ -204,6 +283,7 @@ async function callerFor(ctx: Ctx, workspaceId: string): Promise<Caller> {
     workspaceId,
     traceparent: formatTraceparent(ctx.trace),
     expiresAt: p.expiresAt ?? Number.POSITIVE_INFINITY,
+    blocked: p.blocked ?? false,
   };
 }
 

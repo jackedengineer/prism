@@ -27,7 +27,14 @@ const sentryReporter: ErrorReporter = {
       const v = context[k];
       if (typeof v === "string") tags[k] = v;
     }
-    Sentry.captureException(err, { tags, extra: context });
+    Sentry.captureException(err, {
+      tags,
+      extra: context,
+      // Sentry groups errors that look alike. `issue` keeps those that each need an answer apart.
+      ...(typeof context.issue === "string"
+        ? { fingerprint: [String(context.event), context.issue] }
+        : {}),
+    });
   },
 };
 

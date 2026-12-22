@@ -79,3 +79,19 @@ export type AppSession = z.infer<typeof AppSession>;
 /** Refresh or sign out with the token the app keeps in its secure storage. */
 export const AppRefresh = z.object({ refreshToken: RefreshToken });
 export type AppRefresh = z.infer<typeof AppRefresh>;
+
+/** `GET /v1/account`: which account this is, for Settings and before deleting it. */
+export const AccountInfo = z.object({
+  provider: z.enum(["google", "apple", "email", "dev"]),
+  email: z.string().nullable(),
+  /** When the account was made, in ms since the epoch. */
+  createdAt: z.number().int(),
+});
+export type AccountInfo = z.infer<typeof AccountInfo>;
+
+/**
+ * `DELETE /v1/account`. The account is gone in both cases. "deleting" means some of its content
+ * is still being erased, which finishes within a day without anyone doing anything.
+ */
+export const AccountDeletion = z.object({ status: z.enum(["deleted", "deleting"]) });
+export type AccountDeletion = z.infer<typeof AccountDeletion>;

@@ -87,6 +87,49 @@ GROUP BY model ORDER BY dollars DESC
 - A stop or delete that lands while an answer is being handed to its Run object shows as `run.cancelled_after_dispatch`.
 - A change that fails for an unexpected reason is rejected on its own with code `internal` and logged as `sync.apply_failed` (error level, reaches Sentry). The rest of the batch still applies.
 
+## Reports
+
+Someone reported an answer. Sentry emails about each one ("An answer was reported"), with its id and reason. The words are only in the accounts database. In the Neon console, open the SQL editor on the environment's database:
+
+```sql
+-- Open reports, oldest first
+SELECT id, created_at, reason, note, model, question, answer FROM content_reports
+WHERE closed_at IS NULL ORDER BY created_at;
+
+-- Close one, saying what was decided
+UPDATE content_reports SET closed_at = now(), outcome = 'fine: wrong but harmless' WHERE id = '…';
+```
+
+Look at new ones every day. "Dangerous or illegal" and "Sexual" come first. If an answer should never have been given, add the case to the instructions in `apps/api/src/run/anthropic.ts` with a test. Anything sexual about a child must be reported to the authorities: don't copy it anywhere, and get legal advice the same day.
+
+**Block an account** that keeps trying to get such answers. It can still read and delete what it has. It takes hold within 15 minutes, when its token is renewed.
+
+```sql
+UPDATE users SET blocked_at = now() WHERE id = (SELECT user_id FROM content_reports WHERE id = '…');
+UPDATE users SET blocked_at = NULL WHERE id = '…';   -- undo
+```
+
+## Deleted accounts
+
+`account.deleted` is logged when someone deletes their account and `account.purged` when the last of it is erased, normally in the same second. An hourly job (`job.deletions_finished`) finishes any that were cut off.
+
+- **`account.purge_failed` in Sentry:** the job will try again within the hour. If `waitingHours` passes 20, act: the privacy policy says one day. The error says which call failed.
+- **Someone emails asking for deletion:** they must write from the address they sign in with. Find the account, then have the job do the rest within the hour:
+
+```sql
+SELECT u.id FROM users u JOIN auth_identities i ON i.user_id = u.id WHERE i.email = '…';
+-- then, for that id, in one go:
+BEGIN;
+UPDATE users SET deleted_at = now() WHERE id = '…' AND deleted_at IS NULL;
+DELETE FROM auth_identities WHERE user_id = '…';
+DELETE FROM app_codes WHERE user_id = '…';
+DELETE FROM content_reports WHERE user_id = '…';
+UPDATE sessions SET revoked_at = COALESCE(revoked_at, now()), revoked_reason = 'account_deleted', next_token_enc = NULL WHERE user_id = '…';
+COMMIT;
+```
+
+**Restore.** After restoring the accounts database from a backup, repeat every deletion made since that backup, using the ids in the `account.deleted` log lines. Their threads are already erased.
+
 ## Alerts
 
 Symptom-based, two severities. Set up at the first deploy (Cloudflare notifications on Analytics Engine queries, and Sentry alert rules).
