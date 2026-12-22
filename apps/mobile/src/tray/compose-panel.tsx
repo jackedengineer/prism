@@ -32,10 +32,11 @@ export interface ComposePanelProps {
   /** null for a new thread. */
   threadId: string | null;
   /**
-   * What can be written here. "gone": the thread no longer exists, so there is no message
+   * What can be written here. "wait": the thread is still being read, so the box is drawn
+   * but can't be typed in yet. "gone": the thread no longer exists, so there is no message
    * box, nothing can be sent and nothing is saved for it; the threads button is the way out.
    */
-  reply: "ready" | "gone";
+  reply: "ready" | "wait" | "gone";
   /** Called with a model the person has allowed. */
   onSend: (text: string, modelId: string) => Promise<void>;
   onThreads: (e: GestureResponderEvent) => void;
@@ -74,6 +75,7 @@ export function ComposePanel(props: ComposePanelProps) {
   // saved, here or in the hook, and must not be saved for a thread that isn't there.
   const dead = useRef(new Set<string>());
   const gone = props.reply === "gone";
+  const ready = props.reply === "ready";
   useEffect(() => {
     if (!gone || threadId === null) return;
     dead.current.add(threadId);
@@ -113,7 +115,7 @@ export function ComposePanel(props: ComposePanelProps) {
   const boxHeight = Math.max(line, Math.min(content, line * LINES));
   const scrolls = content > line * LINES + 1;
   const open = !gone && (focused || draft.text.length > 0);
-  const canSend = !gone && draft.text.trim().length > 0 && !sending;
+  const canSend = ready && draft.text.trim().length > 0 && !sending;
 
   const { onScrolls } = props;
   useEffect(() => onScrolls(scrolls), [scrolls, onScrolls]);
@@ -132,13 +134,13 @@ export function ComposePanel(props: ComposePanelProps) {
   }));
 
   // Send fills with yellow when there is something to send.
-  const ready = useSharedValue(canSend ? 1 : 0);
+  const lit = useSharedValue(canSend ? 1 : 0);
   useEffect(() => {
-    ready.set(withTiming(canSend ? 1 : 0, { duration: MS.press, easing: EASE_OUT, ...ALWAYS }));
-  }, [canSend, ready]);
+    lit.set(withTiming(canSend ? 1 : 0, { duration: MS.press, easing: EASE_OUT, ...ALWAYS }));
+  }, [canSend, lit]);
   const fillStyle = useAnimatedStyle(() => ({
-    opacity: ready.get(),
-    transform: [{ scale: 0.9 + 0.1 * ready.get() }],
+    opacity: lit.get(),
+    transform: [{ scale: 0.9 + 0.1 * lit.get() }],
   }));
 
   const typed = (text: string) => {
@@ -179,7 +181,7 @@ export function ComposePanel(props: ComposePanelProps) {
     <View style={{ paddingTop: open ? TOP + boxHeight + GAP : 0 }}>
       {!gone && (
         <Animated.View
-          pointerEvents={focused ? "auto" : "none"}
+          pointerEvents={ready && focused ? "auto" : "none"}
           style={[styles.box, { bottom: row + GAP }, boxStyle]}
         >
           <TextInput
@@ -190,6 +192,7 @@ export function ComposePanel(props: ComposePanelProps) {
             selectionColor={color.accent}
             cursorColor={color.accent}
             value={draft.text}
+            editable={ready}
             onChangeText={typed}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
@@ -206,7 +209,7 @@ export function ComposePanel(props: ComposePanelProps) {
           />
         </Animated.View>
       )}
-      {open && !focused && (
+      {ready && open && !focused && (
         // Over a draft that is not being typed in.
         <Pressable
           testID="message-box-draft"
@@ -230,7 +233,7 @@ export function ComposePanel(props: ComposePanelProps) {
         >
           <Icon name="threads" color={color.onTray} />
         </Press>
-        {gone ? (
+        {!ready ? (
           <View pointerEvents="none" style={styles.rest} />
         ) : (
           // Where the empty box rests, and the free part of the row once it has moved up.

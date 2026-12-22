@@ -1,4 +1,6 @@
+import { threadView } from "@prism/client";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { Keyboard } from "react-native";
 import type { Services } from "@/app-context";
 import { answer, Signed, testServices } from "@/test/harness";
 import { Chat } from "./chat";
@@ -20,6 +22,12 @@ function holdReads(services: Services): () => void {
     return read(fn);
   }) as typeof store.read);
   return release;
+}
+
+/** As when the thread was started some time ago: no screen here has just sent to it. */
+function startedEarlier(services: Services, threadId: string): void {
+  const { sent } = services.actions;
+  for (const m of sent.of(threadId)) sent.remove(threadId, m.messageId);
 }
 
 describe("a message you send", () => {
@@ -64,6 +72,67 @@ describe("a message you send", () => {
     await waitFor(() => expect(screen.queryAllByText("Waiting to send")).not.toHaveLength(0));
     expect(screen.getByLabelText("You: And if it is unique?")).toBe(sent);
     expect(drawn).toHaveBeenCalledTimes(1);
+    services.app.workspace.close();
+  });
+});
+
+describe("a thread that is being answered when it is opened", () => {
+  it("offers nothing to type in until it is known what the thread is doing", async () => {
+    const services = await testServices();
+    const id = await services.actions.startThread("Being answered", "sim/echo");
+    startedEarlier(services, id);
+    const release = holdReads(services);
+    await render(
+      <Signed services={services}>
+        <Chat initialThreadId={id} />
+      </Signed>,
+    );
+    // A box that became the pill a moment later would leave the keyboard up over nothing.
+    const box = await screen.findByLabelText("Reply");
+    expect(box.props.editable).toBe(false);
+    expect(screen.queryByTestId("message-box-rest")).toBeNull();
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Threads" })).toBeEnabled();
+    release();
+    expect(await screen.findByRole("button", { name: "Stop" })).toBeTruthy();
+    services.app.workspace.close();
+  });
+
+  it("offers the message box once a thread at rest has been read", async () => {
+    const services = await testServices();
+    const id = await services.actions.startThread("Which index?", "sim/echo");
+    await answer(services, "Use the one on lower(email).");
+    startedEarlier(services, id);
+    const release = holdReads(services);
+    await render(
+      <Signed services={services}>
+        <Chat initialThreadId={id} />
+      </Signed>,
+    );
+    await screen.findByLabelText("Reply");
+    expect(screen.queryByTestId("message-box-rest")).toBeNull();
+    release();
+    expect(await screen.findByTestId("message-box-rest")).toBeTruthy();
+    expect(screen.getByLabelText("Reply").props.editable).toBe(true);
+    services.app.workspace.close();
+  });
+
+  it("puts the keyboard away when an answer starts without a send from this box", async () => {
+    const services = await testServices();
+    const id = await services.actions.startThread("Which index?", "sim/echo");
+    await answer(services, "Use the one on lower(email).");
+    await render(
+      <Signed services={services}>
+        <Chat initialThreadId={id} />
+      </Signed>,
+    );
+    await screen.findByText("Use the one on lower(email).");
+    const away = jest.spyOn(Keyboard, "dismiss");
+    const view = await threadView(services.app.workspace.store, id);
+    if (!view) throw new Error("no thread");
+    await services.actions.reply(view, "Again?", "sim/echo");
+    await screen.findByRole("button", { name: "Stop" });
+    expect(away).toHaveBeenCalled();
     services.app.workspace.close();
   });
 });

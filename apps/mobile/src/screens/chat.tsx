@@ -130,6 +130,10 @@ export function Chat(props: { initialThreadId?: string | null }) {
   const end = openEnd(view, sent);
   const { unshown, stopRunId } = end;
   const answering = end.answering && !gone;
+  // Until the thread has been read it is not known what it is doing. The tray waits: a
+  // message box that turned into the pill a moment later would leave the keyboard up over
+  // nothing. A message just sent from here is enough to know (it is being answered).
+  const known = threadId === null || view !== undefined || unshown.length > 0;
   const head = view?.thread.head_message_id;
   const headAnswer = head ? view?.answers.get(head) : undefined;
 
@@ -196,6 +200,8 @@ export function Chat(props: { initialThreadId?: string | null }) {
   const moved = useEffectEvent(move);
   useEffect(() => {
     moved({ type: "answering", on: answering });
+    // However the answer started, the pill has no use for the keyboard.
+    if (answering) Keyboard.dismiss();
   }, [answering]);
   // Nothing the tray had open applies to a thread that is gone. The threads sheet is not
   // about this thread, so it is left as it is (nothing can be open under it).
@@ -381,7 +387,7 @@ export function Chat(props: { initialThreadId?: string | null }) {
           compose: (
             <ComposePanel
               threadId={threadId}
-              reply={gone ? "gone" : "ready"}
+              reply={gone ? "gone" : known ? "ready" : "wait"}
               landRef={landAt("compose")}
               onSend={send}
               onThreads={openThreads}
