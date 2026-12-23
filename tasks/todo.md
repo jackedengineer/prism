@@ -145,6 +145,6 @@ Not checked: the signed-in app on staging or production; Safari, Firefox.
 - [x] One publish script for both channels; CI runs it for production up to publishing
 - [x] A production build made with the new rule (25d347aa, 23 December): runtime fd8c3103
 - [x] Found and fixed: the deploy computed another runtime (e312fcd8) because Expo guessed the platform list; `app.json` now names it and all three ways of computing agree with the build
-- [ ] The first production deploy's summary counts at least one build that takes the update
+- [x] First production deploy with a phone update (23 December, 4ea4103): published for Android runtime fd8c3103, the runtime of build 25d347aa, with no warning
 - [ ] With the owner: the new build installed, and a later change seen arriving in it
 
