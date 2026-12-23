@@ -2,6 +2,7 @@ import { whatToDo } from "@prism/client";
 import { PAGES } from "@prism/protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Account, SessionManager } from "../data/session";
+import { isDark } from "../data/theme";
 import { Icon } from "./icon";
 
 const DEV_SIGN_IN = import.meta.env.VITE_DEV_SIGN_IN === "1";
@@ -231,7 +232,12 @@ function GoogleButton(props: {
         id.renderButton(el.current, {
           type: "standard",
           // What you act with is the opposite of the page (ADR 0005), Google's button too.
-          theme: matchMedia("(prefers-color-scheme: dark)").matches ? "outline" : "filled_black",
+          theme: isDark(
+            document.documentElement,
+            matchMedia("(prefers-color-scheme: dark)").matches,
+          )
+            ? "outline"
+            : "filled_black",
           size: "large",
           text: "continue_with",
           shape: "pill",
@@ -260,6 +266,15 @@ function GoogleButton(props: {
       </div>
     </>
   );
+}
+
+/**
+ * Starts loading Google's script when someone reaches for Sign in, so the button is nearly
+ * there when the dialog opens. Not before that: nothing of Google's loads for a visitor who
+ * never goes to sign in.
+ */
+export function warmGoogleSignIn(): void {
+  if (GOOGLE_CLIENT_ID && navigator.onLine) void loadScript(GSI_SCRIPT).catch(() => {});
 }
 
 let loading: Promise<void> | null = null;

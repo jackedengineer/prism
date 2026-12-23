@@ -3,6 +3,7 @@ import { PAGES } from "@prism/protocol";
 import { Link } from "@tanstack/react-router";
 import {
   createContext,
+  type KeyboardEvent,
   type ReactNode,
   useContext,
   useEffect,
@@ -105,44 +106,28 @@ export function useSignOut(): { ask: () => void; busy: boolean; dialog: ReactNod
 }
 
 /**
- * The foot of the sidebar: who is signed in, with the sync line under it, always in view. The
- * row opens the account menu (Settings, help, sign out). The menu is the browser's own
- * popover: Escape and a press beside it close it, and focus goes back to the row.
+ * The account menu (Settings, help, sign out), and what its button needs. The menu is the
+ * browser's own popover: a press beside it closes it. Escape is handled here, so it closes the
+ * menu and nothing behind it, and focus goes back to the button.
  */
-export function AccountRow() {
+function useAccountMenu() {
   const { who } = useWho();
   const out = useSignOut();
   const id = useId();
   const menu = useRef<HTMLDivElement>(null);
-  const close = () => menu.current?.hidePopover();
-  const initial = initialOf(who);
   const button = useRef<HTMLButtonElement>(null);
-  return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: hears Escape for the menu inside it; the button and the menu's items take the keys.
-    <div
-      className="account"
-      onKeyDown={(e) => {
-        // Escape is for the open menu and nothing behind it: in a thread, Escape on its own
-        // selects the last message. Closed here, not left to the browser, so it is one step.
-        if (e.key !== "Escape" || !menu.current?.matches(":popover-open")) return;
-        e.stopPropagation();
-        e.preventDefault();
-        close();
-        button.current?.focus();
-      }}
-    >
-      <span className="avatar" aria-hidden="true">
-        {initial ?? <Icon name="person" small />}
-      </span>
-      <div className="account-lines">
-        <button ref={button} type="button" className="account-button" popoverTarget={id}>
-          <span className="account-name">{whoLabel(who)}</span>
-          <span className="sr-only">, account menu</span>
-        </button>
-        <SyncStatus />
-      </div>
-      <Icon name="updown" small />
-      <div id={id} ref={menu} popover="auto" className="account-menu">
+  const close = () => menu.current?.hidePopover();
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    // In a thread, Escape on its own selects the last message: not while a menu is open.
+    if (e.key !== "Escape" || !menu.current?.matches(":popover-open")) return;
+    e.stopPropagation();
+    e.preventDefault();
+    close();
+    button.current?.focus();
+  };
+  const items = (at: "foot" | "top") => (
+    <>
+      <div id={id} ref={menu} popover="auto" className="account-menu" data-at={at}>
         <p className="account-menu-who">{who ? signedInAs(who) : "You’re signed in"}</p>
         <Link to="/settings" onClick={close}>
           Settings
@@ -160,6 +145,54 @@ export function AccountRow() {
         </button>
       </div>
       {out.dialog}
+    </>
+  );
+  return { who, id, button, onKeyDown, items };
+}
+
+/**
+ * The foot of the sidebar: who is signed in, with the sync line under it, always in view. The
+ * row opens the account menu.
+ */
+export function AccountRow() {
+  const { who, id, button, onKeyDown, items } = useAccountMenu();
+  const initial = initialOf(who);
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: hears Escape for the menu inside it; the button and the menu's items take the keys.
+    <div className="account" onKeyDown={onKeyDown}>
+      <span className="avatar" aria-hidden="true">
+        {initial ?? <Icon name="person" small />}
+      </span>
+      <div className="account-lines">
+        <button ref={button} type="button" className="account-button" popoverTarget={id}>
+          <span className="account-name">{whoLabel(who)}</span>
+          <span className="sr-only">, account menu</span>
+        </button>
+        <SyncStatus />
+      </div>
+      <Icon name="updown" small />
+      {items("foot")}
+    </div>
+  );
+}
+
+/**
+ * The top right of every screen: the account, where Sign in was before there was one. The
+ * same menu as the sidebar's row, which isn't there on a narrow window or when it is hidden.
+ */
+export function AccountSpot() {
+  const { who, id, button, onKeyDown, items } = useAccountMenu();
+  const initial = initialOf(who);
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: hears Escape for the menu inside it; the button and the menu's items take the keys.
+    <div className="account-spot" onKeyDown={onKeyDown}>
+      <button ref={button} type="button" className="account-spot-button" popoverTarget={id}>
+        <span className="avatar" aria-hidden="true">
+          {initial ?? <Icon name="person" small />}
+        </span>
+        <span className="sr-only">Account</span>
+      </button>
+      {items("top")}
     </div>
   );
 }

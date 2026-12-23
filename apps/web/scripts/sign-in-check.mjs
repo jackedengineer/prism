@@ -33,6 +33,8 @@ async function problem(browser, path) {
   });
   try {
     await page.goto(`https://${host}${path}`, { waitUntil: "load" });
+    // The app itself opens on the chat interface: sign-in is the dialog behind "Sign in".
+    if (path === "/") await page.click(".top-sign-in", { timeout: LIMIT_MS });
     await page.waitForFunction(
       () => (document.querySelector(".google-button iframe")?.offsetHeight ?? 0) > 0,
       undefined,

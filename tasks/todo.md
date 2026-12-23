@@ -66,6 +66,27 @@
 - [x] Production deploy (web, ae3c23b): sign-in page loads in full Chromium, light, dark and phone-sized
 - [ ] Not checked: the signed-in app on staging or production (needs the owner's Google account); Safari, Firefox
 
+## Step 8: chat first, sign-in second (web)
+
+Slice A, the way in:
+- [x] Signed out, the interface itself is the first screen: Home, the tray, "Sign in" at the top right and the sidebar's foot
+- [x] Sign-in is a dialog that says why it opened; Escape, a press beside it and its close button put focus back
+- [x] What was typed is carried: sent once when Send asked for the sign-in, left in the box otherwise
+- [x] Nothing moves on signing in; the screen is never empty
+- [x] The account at the top right of every screen, with the same menu; signing out ends on the interface, which says so once
+- [x] A link to a thread, opened signed out, asks to sign in and opens there
+- [x] Settings as groups of rows; theme (device, light, dark) applied before the first frame; the keys listed; Settings without an account
+- [x] The deploy check opens the dialog on `/` against real Google
+- [ ] Looked at on staging in a full browser: Google's button in the dialog, light and dark
+
+Slice B, chatting:
+- [ ] Jump to latest, copy feedback, thread list by day, actions on the question, the limit beside the message box
+
+Slice C, the allowance:
+- [ ] Today's use in Settings and near the limit (needs a read on the server)
+
+Not checked: the signed-in app on staging or production; Safari, Firefox.
+
 ## With the owner
 - [ ] Tray tried on a real phone: web, Android, iPhone (Expo Go)
   - Threads sheet: drag up from the tray (also starting on the message box), pull down from the top of the list, flick both ways

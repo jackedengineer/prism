@@ -3,6 +3,7 @@ const PATHS = {
   compose: <path d="M19.5 12.5v7h-15v-15h7M10 14l.8-3.2L18 3.5l2.5 2.5-7.3 7.2z" />,
   sidebar: <path d="M3.5 5h17v14h-17zM9.5 5v14" />,
   back: <path d="M15 4.5 7.5 12l7.5 7.5" />,
+  forward: <path d="m9 4.5 7.5 7.5L9 19.5" />,
   send: <path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" />,
   stop: <rect x="7" y="7" width="10" height="10" rx="2.5" fill="currentColor" stroke="none" />,
   copy: (

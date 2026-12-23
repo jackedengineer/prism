@@ -49,3 +49,29 @@ Goal: fix what makes the web app feel like a phone screen on a desktop, without 
 | A change near Google's button stops sign-in again | Nothing around it is hidden, faded or moved; the deploy check against real Google must pass on staging before production |
 | Google's button looks wrong in its new shape | Looked at on staging in a full browser before production |
 | The new landing place leaves too little room for an answer on a short window | The distance scales with the window's height and is capped; checked at 420 px tall |
+
+---
+
+# Step 8: Chat first, sign-in second (web)
+
+The owner's words (23 December): "the person should directly land on the chat interface, and there has to be a small button on the top right, maybe for the sign in and everything. keep the user experience as the top most priority … for sign in, settings page as well", then: "engineer the best possible user experience on this application in every aspect of it, whether it's chatting, sign in, sign out, upgrading to pro, or whatever it is", keeping the design system. Decisions are in ADR 0006, 10 to 14.
+
+## What it covers
+
+1. **Web only**, as in Step 7. Nothing under `apps/mobile` changes.
+2. **Slice A (this commit): the way in.** Guest landing, sign-in dialog, what was typed is carried and sent, the account at the top right, Settings as rows with a theme and the keys.
+3. **Slice B: chatting.** From measured references (research of 23 December): jump to latest with hysteresis, copy feedback in place, thread list grouped by day, actions on the question, the limit said beside the message box with its reset time.
+4. **Slice C: the allowance.** A usage line in Settings and near the limit. It needs a new read on the server, so it is its own slice.
+
+## Not in this step
+
+- **Paid plans.** There is no plan to upgrade to: no price is decided, no payment provider is set up, and in the Android app Google requires its own billing for digital goods. Slice C shows the allowance honestly; a paid plan is the owner's decision.
+- **Answers without an account.** They would be paid for by the owner with nothing to count them against.
+
+## Risks
+
+| Risk | What we do |
+|---|---|
+| The sign-in dialog stops Google's button | The dialog is moved, never faded or hidden; the deploy check opens the dialog on staging against real Google |
+| A typed message is lost or sent twice on sign-in | Carried once, tested: sent once when Send asked for the sign-in, left in the box otherwise |
+| The guest interface reads or writes something | Its database holds nothing and drops every write; it is never the tab that syncs |

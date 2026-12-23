@@ -2,6 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { useApp } from "../app-context";
 import { AiNote } from "../components/ai-note";
+import { useGuest } from "../components/guest";
 import { Icon } from "../components/icon";
 import { Topbar } from "../components/topbar";
 import { type TrayScreen, useTray, useTrayScreen } from "../tray/context";
@@ -23,6 +24,7 @@ export function HomeScreen() {
   const { actions } = useApp();
   const navigate = useNavigate();
   const { fill } = useTray();
+  const guest = useGuest();
   const first = useMemo(() => {
     const was = greeted;
     greeted = true;
@@ -55,6 +57,11 @@ export function HomeScreen() {
       </Topbar>
       <div className="home-scroll">
         <div className="home-in">
+          {guest?.signedOut && (
+            <p className="sign-in-note" role="status">
+              You’re signed out. Your threads are no longer kept on this browser.
+            </p>
+          )}
           <h1 className="greet">What do you want to figure out?</h1>
           <ul className="sugs">
             {EXAMPLES.map((e) => (

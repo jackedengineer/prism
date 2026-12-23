@@ -404,6 +404,21 @@
   .side-foot {
     padding: var(--space-tight) var(--space-small) var(--space-small);
   }
+  /* Nobody signed in: what an account is for, and the way in. */
+  .guest-foot {
+    display: grid;
+    gap: 10px;
+    padding: var(--space-small);
+  }
+  .guest-foot p {
+    color: var(--text-soft);
+    font-size: var(--type-meta-size);
+    line-height: var(--type-meta-line);
+    text-wrap: pretty;
+  }
+  .guest-foot .btn {
+    width: 100%;
+  }
   /* Who is signed in, always in view; the whole row opens the account menu. */
   .account {
     position: relative;
@@ -492,6 +507,12 @@
       transform var(--time-exit) var(--ease-out),
       overlay var(--time-exit) allow-discrete,
       display var(--time-exit) allow-discrete;
+  }
+  /* Opened from the top right, it hangs under its button and grows from it. */
+  .account-menu[data-at="top"] {
+    inset: calc(var(--header-height) - 2px) var(--space-small) auto auto;
+    width: 15rem;
+    transform-origin: top right;
   }
   .account-menu:popover-open {
     opacity: 1;
@@ -599,6 +620,92 @@
   .topbar > .sidebar-toggle,
   .topbar > .back-link {
     margin-inline-start: calc(var(--space-medium) * -1);
+  }
+  /* The account, top right of every screen: Sign in until someone has, then who they are. */
+  .topbar-end {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-tight);
+    margin-inline-start: auto;
+  }
+  /* The one thing to do next is the opposite of the page, like everything you act with. */
+  .top-sign-in {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    height: 32px;
+    margin-inline-end: var(--space-small);
+    padding: 0 14px;
+    border-radius: var(--radius-pill);
+    background: var(--tray);
+    color: var(--on-tray);
+    font-size: var(--type-ui-size);
+    line-height: var(--type-ui-line);
+    font-weight: var(--weight-strong);
+    white-space: nowrap;
+    transition:
+      transform var(--time-press) var(--ease-out),
+      background-color var(--time-press) ease;
+  }
+  /* Small to look at, a full target to press. */
+  .top-sign-in::after {
+    content: "";
+    position: absolute;
+    inset: -6px -4px;
+  }
+  .top-sign-in:active {
+    transform: scale(0.97);
+  }
+  .account-spot {
+    display: flex;
+  }
+  .account-spot-button {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius-round);
+    transition: transform var(--time-press) var(--ease-out);
+  }
+  .account-spot-button:active {
+    transform: scale(0.97);
+  }
+  .account-spot-button .avatar {
+    transition: background-color var(--time-press) ease;
+  }
+  .account-spot:has(.account-menu:popover-open) .avatar {
+    box-shadow: 0 0 0 3px var(--surface-strong);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .top-sign-in:hover {
+      background: color-mix(in srgb, var(--tray) 86%, var(--page));
+    }
+    .account-spot-button:hover .avatar {
+      box-shadow: 0 0 0 3px var(--surface-strong);
+    }
+  }
+  /* A screen with nothing on it but one thing to say and one thing to do. */
+  .blank {
+    display: grid;
+    flex: 1;
+    place-content: center;
+    justify-items: center;
+    gap: var(--space-medium);
+    padding: var(--space-page);
+    text-align: center;
+  }
+  .blank h1 {
+    font-size: var(--type-lead-size);
+    line-height: var(--type-lead-line);
+    font-weight: var(--weight-strong);
+  }
+  .blank p {
+    max-width: 24rem;
+    font-size: var(--type-ui-size);
+    line-height: var(--type-ui-line);
+    color: var(--text-soft);
+    text-wrap: pretty;
   }
   /* The sidebar already says Prism. */
   .shell[data-sidebar="shown"] .brand-mark {
@@ -1271,6 +1378,25 @@
   }
   .ask::backdrop {
     background: var(--scrim);
+    transition: opacity var(--time-appear) var(--ease-out);
+  }
+  /* A dialog rises into place as the page dims. It moves and is never faded: the sign-in
+     dialog holds Google's frame, which stops drawing inside anything hidden (sign-in.tsx).
+     What a key opened is there at once (ADR 0005, decision 10). */
+  @media (prefers-reduced-motion: no-preference) {
+    .ask:not([data-snap]) {
+      transition: transform var(--time-panel) var(--ease-out);
+    }
+    @starting-style {
+      .ask[open]:not([data-snap]) {
+        transform: translateY(12px) scale(0.98);
+      }
+    }
+  }
+  @starting-style {
+    .ask[open]:not([data-snap])::backdrop {
+      opacity: 0;
+    }
   }
   .ask-body {
     display: grid;
@@ -1445,10 +1571,6 @@
   .shell > .stage:has(> .opening-note) {
     display: grid;
   }
-  /* The first frame is the app's; someone who isn't signed in is shown sign-in instead. */
-  html[data-signed-out] #root > .shell[aria-hidden] {
-    visibility: hidden;
-  }
   .sign-in-lede {
     margin: 0;
     font-size: var(--type-lead-size);
@@ -1463,11 +1585,11 @@
     font-weight: var(--weight-medium);
     color: var(--text-soft);
   }
-  .sign-in .ways {
+  :is(.sign-in, .ask-sign-in) .ways {
     display: grid;
     gap: var(--space-small);
   }
-  .sign-in .ways .btn {
+  :is(.sign-in, .ask-sign-in) .ways .btn {
     width: 100%;
   }
   .google-button {
@@ -1497,6 +1619,20 @@
     margin: 0;
     color: var(--text-soft);
   }
+  /* On Home, right after signing out: said once, above the question. */
+  .home .sign-in-note {
+    width: fit-content;
+    margin-bottom: var(--space-base);
+  }
+  /* The way out of a dialog that has no "no" of its own. */
+  .ask-close {
+    position: absolute;
+    top: var(--space-small);
+    right: var(--space-small);
+  }
+  .ask:has(.ask-close) h2 {
+    padding-inline-end: var(--tap);
+  }
   .sign-in-note {
     margin: 0;
     padding: 10px var(--space-medium);
@@ -1505,14 +1641,26 @@
     font-size: var(--type-ui-size);
     line-height: var(--type-ui-line);
   }
-  .sign-in .terms {
+  :is(.sign-in, .ask-sign-in) .terms {
     margin: 0;
     font-size: var(--type-ui-size);
     line-height: var(--type-ui-line);
     color: var(--text-soft);
     text-wrap: pretty;
   }
-  .sign-in .terms a {
+  /* Signing in from the app (ADR 0006, decision 12): one column, Google's button, the terms. */
+  .ask.ask-sign-in {
+    width: min(25rem, calc(100% - var(--space-section)));
+  }
+  .ask-sign-in .terms {
+    font-size: var(--type-meta-size);
+    line-height: var(--type-meta-line);
+  }
+  .sign-in-opening {
+    margin: 0;
+    animation: fade-in var(--time-appear) var(--ease-out) both;
+  }
+  :is(.sign-in, .ask-sign-in) .terms a {
     color: var(--text);
     text-decoration: underline;
     text-underline-offset: 0.2em;
@@ -1613,36 +1761,45 @@
     min-height: 0;
     overflow-y: auto;
   }
+  /* The bar stays while the page scrolls under it. */
+  .settings > .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--page);
+  }
   .settings-column {
     display: grid;
     gap: var(--space-section);
-    width: min(var(--measure), 100% - var(--space-page) * 2);
+    width: min(40rem, 100% - var(--space-page) * 2);
     margin-inline: auto;
-    padding-block: var(--space-small) var(--space-turn);
+    padding-block: var(--space-medium) var(--space-turn);
   }
   .settings h1 {
-    font-size: var(--type-lead-size);
-    line-height: var(--type-lead-line);
+    font-family: var(--font-display);
+    font-size: var(--type-display-size);
+    line-height: var(--type-display-line);
     font-weight: var(--weight-strong);
+    letter-spacing: -0.5px;
   }
   .settings section {
     display: grid;
-    justify-items: start;
     gap: var(--space-small);
   }
+  /* A group's name is a quiet label: the rows are what is read. */
   .settings h2 {
-    font-size: var(--type-heading-size);
-    line-height: var(--type-heading-line);
-    font-weight: var(--weight-strong);
+    color: var(--text-soft);
+    font-size: var(--type-meta-size);
+    line-height: var(--type-meta-line);
+    font-weight: var(--weight-medium);
   }
   .settings h3 {
-    font-size: var(--type-ui-size);
-    line-height: var(--type-ui-line);
-    font-weight: var(--weight-strong);
+    font: inherit;
   }
   .settings p,
-  .settings li,
-  .settings summary {
+  .settings summary,
+  .set-title,
+  .settings dd {
     font-size: var(--type-ui-size);
     line-height: var(--type-ui-line);
   }
@@ -1650,31 +1807,179 @@
     color: var(--text-soft);
     overflow-wrap: anywhere;
   }
-  .settings p > a,
-  .settings-links a {
+  .settings p > a {
     color: var(--text);
     text-decoration: underline;
     text-underline-offset: 0.2em;
   }
-  .settings-links a,
+  .set-note {
+    margin-bottom: var(--space-tight);
+  }
+  /* Rows between two rules, each ruled off from the next: a list, not a stack of cards. */
+  .set-rows {
+    margin: 0;
+    border-block: var(--border) solid var(--line);
+  }
+  .set-rows > * + * {
+    border-top: var(--border) solid var(--line);
+  }
+  .set-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-small) var(--space-base);
+    min-height: 60px;
+    padding-block: var(--space-medium);
+  }
+  .set-what {
+    display: grid;
+    flex: 1 1 14rem;
+    gap: 2px;
+    min-width: 0;
+  }
+  .settings .set-title {
+    margin: 0;
+    color: var(--text);
+    font-weight: var(--weight-medium);
+    overflow-wrap: anywhere;
+  }
+  .set-do {
+    display: flex;
+    flex: none;
+    max-width: 100%;
+  }
+  .set-link {
+    min-height: 52px;
+    justify-content: space-between;
+    color: var(--text);
+    text-decoration: none;
+    transition: background-color var(--time-press) var(--ease-out);
+  }
+  .set-link .icon {
+    flex: none;
+    color: var(--text-muted);
+    transition: transform var(--time-press) var(--ease-out);
+  }
+  .set-link:active {
+    background: var(--surface);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .set-link:hover .icon {
+      color: var(--text);
+      transform: translateX(2px);
+    }
+  }
   .settings summary {
     display: inline-flex;
     align-items: center;
     min-height: var(--tap);
-    overflow-wrap: anywhere;
-  }
-  .settings summary {
     cursor: pointer;
     text-decoration: underline;
     text-underline-offset: 0.2em;
+    overflow-wrap: anywhere;
   }
-  .company {
+  .company > .set-row {
+    padding-bottom: var(--space-tight);
+  }
+  .company > details {
+    padding-bottom: var(--space-small);
+  }
+
+  /* One of a few, side by side. The chosen one is the opposite of the page, and the mark
+     slides to it: where the choice went is the feedback. */
+  .seg {
+    position: relative;
     display: grid;
-    justify-items: start;
-    gap: var(--space-small);
-    width: 100%;
-    padding-top: var(--space-medium);
-    border-top: var(--border) solid var(--line);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    min-width: 0;
+    margin: 0;
+    padding: 3px;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--surface);
+  }
+  .seg::before {
+    content: "";
+    position: absolute;
+    inset-block: 3px;
+    inset-inline-start: 3px;
+    width: calc((100% - 6px) / 3);
+    border-radius: var(--radius-pill);
+    background: var(--tray);
+    transition: transform var(--time-appear) var(--ease-out);
+  }
+  .seg[data-at="1"]::before {
+    transform: translateX(100%);
+  }
+  .seg[data-at="2"]::before {
+    transform: translateX(200%);
+  }
+  .seg label {
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-width: 4.5rem;
+    min-height: calc(var(--tap) - 6px);
+    padding-inline: var(--space-medium);
+    border-radius: var(--radius-pill);
+    font-size: var(--type-ui-size);
+    line-height: var(--type-ui-line);
+    font-weight: var(--weight-medium);
+    cursor: pointer;
+    transition: color var(--time-press) ease;
+  }
+  .seg input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .seg label:has(:checked) {
+    color: var(--on-tray);
+  }
+  .seg label:has(:focus-visible) {
+    outline: var(--border-strong) solid var(--text);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .seg::before {
+      transition: none;
+    }
+  }
+
+  /* The keys are for a window with a keyboard. */
+  .set-keys {
+    display: none;
+  }
+  @media (pointer: fine) {
+    .settings .set-keys {
+      display: grid;
+    }
+  }
+  .set-keys .set-row {
+    min-height: 0;
+    justify-content: space-between;
+    padding-block: 10px;
+  }
+  .set-keys dd {
+    display: flex;
+    gap: var(--space-tight);
+    margin: 0;
+  }
+  .set-keys kbd {
+    display: inline-grid;
+    place-items: center;
+    min-width: 24px;
+    height: 24px;
+    padding-inline: 6px;
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--text-soft);
+    font-family: inherit;
+    font-size: var(--type-meta-size);
+    line-height: 1;
+    font-weight: var(--weight-medium);
   }
 }
 

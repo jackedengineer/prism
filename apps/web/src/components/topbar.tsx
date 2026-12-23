@@ -1,5 +1,8 @@
 import { createContext, type ReactNode, useContext } from "react";
+import { AccountSpot } from "./account";
+import { useGuest } from "./guest";
 import { Icon } from "./icon";
+import { warmGoogleSignIn } from "./sign-in";
 
 const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -15,10 +18,12 @@ export const ShellContext = createContext<ShellState | null>(null);
 
 /**
  * The bar at the top of a screen. On a wide window it starts with the button that hides and
- * shows the sidebar; what follows is the screen's own (its name, its options).
+ * shows the sidebar; what follows is the screen's own (its name, its options). It ends, at the
+ * top right, with the account: Sign in until someone has, then who they are.
  */
 export function Topbar(props: { className?: string; children?: ReactNode }) {
   const shell = useContext(ShellContext);
+  const guest = useGuest();
   return (
     <header className={props.className ? `topbar ${props.className}` : "topbar"}>
       {shell && !shell.narrow && (
@@ -34,6 +39,21 @@ export function Topbar(props: { className?: string; children?: ReactNode }) {
         </button>
       )}
       {props.children}
+      <div className="topbar-end">
+        {guest ? (
+          <button
+            type="button"
+            className="top-sign-in"
+            onPointerEnter={warmGoogleSignIn}
+            onFocus={warmGoogleSignIn}
+            onClick={() => guest.signIn("button")}
+          >
+            Sign in
+          </button>
+        ) : (
+          shell && <AccountSpot />
+        )}
+      </div>
     </header>
   );
 }

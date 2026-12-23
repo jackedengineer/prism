@@ -1,7 +1,9 @@
 import { createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
+import { useGuest } from "./components/guest";
 import { Shell } from "./components/shell";
 import { HomeScreen } from "./routes/home";
 import { SettingsScreen } from "./routes/settings";
+import { SignInToOpen } from "./routes/sign-in-to-open";
 import { ThreadScreen } from "./routes/thread";
 
 const rootRoute = createRootRoute({ component: Shell });
@@ -15,7 +17,10 @@ const homeRoute = createRoute({
 export const threadRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/t/$threadId",
-  component: ThreadScreen,
+  // A thread belongs to an account: a link to one, opened signed out, asks to sign in.
+  component: function Thread() {
+    return useGuest() ? <SignInToOpen /> : <ThreadScreen />;
+  },
 });
 
 const settingsRoute = createRoute({

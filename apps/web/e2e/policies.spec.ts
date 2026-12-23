@@ -1,11 +1,13 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { PAGES, SUPPORT_EMAIL } from "@prism/protocol";
-import { openSettings, signInIfAsked } from "./sign-in";
+import { openSettings, signIn, signInIfAsked } from "./sign-in";
 
 /** What the stores require: deleting an account, reporting an answer, and the public pages. */
 
 const signInButton = (page: Page) => page.getByRole("button", { name: "Continue (development)" });
+const topSignIn = (page: Page) =>
+  page.locator(".topbar").getByRole("button", { name: "Sign in", exact: true });
 const box = (page: Page) => page.locator(".composer textarea");
 
 async function ready(page: Page) {
@@ -88,7 +90,7 @@ test("deleting the account in Settings empties every device and can't be done by
   await dialog.getByRole("button", { name: "Delete for good" }).click();
   await expect(page.getByRole("heading", { name: "Your account is deleted" })).toBeVisible();
   expect(await page.evaluate(() => localStorage.length)).toBe(0);
-  await expect(signInButton(other)).toBeVisible();
+  await expect(topSignIn(other)).toBeVisible();
   await expect.poll(() => filesLeft(page)).toEqual([]);
 });
 
@@ -100,7 +102,7 @@ test("the deletion page works without the app: sign in, confirm, done", async ({
   await page.getByRole("button", { name: "Delete for good" }).click();
   await expect(page.getByRole("heading", { name: "Your account is deleted" })).toBeVisible();
   await page.goto("/");
-  await expect(signInButton(page)).toBeVisible();
+  await expect(topSignIn(page)).toBeVisible();
 });
 
 test("the deletion page never deletes someone who signed in later in another tab", async ({
@@ -117,7 +119,7 @@ test("the deletion page never deletes someone who signed in later in another tab
   await openSettings(app);
   await app.getByRole("main").getByRole("button", { name: "Sign out" }).click();
   await expect(signInButton(page)).toBeVisible(); // the page doesn't keep showing the old one
-  await signInButton(app).click();
+  await signIn(app);
   await expect(app.locator(".composer textarea")).toBeVisible();
   expect(await app.evaluate(() => localStorage.getItem("prism.account"))).not.toBe(first);
 });

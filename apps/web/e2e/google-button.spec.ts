@@ -64,6 +64,15 @@ const aboutGoogle = (reports: string[]) =>
 
 const finish = (page: Page) =>
   page.evaluate(() => (window as unknown as { finishGoogle(): void }).finishGoogle());
+/** Signing in from the app: the dialog that Sign in, at the top right, opens. */
+async function openSignIn(page: Page): Promise<void> {
+  await page.locator(".topbar").getByRole("button", { name: "Sign in", exact: true }).click();
+  // The dialog rises into place: what is measured in it is measured once it has stopped.
+  await page
+    .locator("dialog.ask-sign-in")
+    .evaluate((d) => Promise.all(d.getAnimations().map((a) => a.finished)));
+}
+
 /** True when we hide Google's frame or anything around it. */
 const frameHidden = (page: Page) =>
   page.locator(".google-button iframe").evaluate((frame) => {
@@ -79,6 +88,7 @@ for (const path of ["/", PAGES.deleteAccount]) {
   test(`shows Google's button on ${path}, and never hides its frame`, async ({ page }) => {
     const { reports } = await google(page, "draws");
     await page.goto(path);
+    if (path === "/") await openSignIn(page);
     await page.waitForFunction(() => "finishGoogle" in window);
     await expect(page.getByText("Loading Google sign-in")).toBeVisible();
     await expect(page.getByText("Placeholder")).toBeHidden();
@@ -102,6 +112,7 @@ for (const scheme of ["light", "dark"] as const) {
     await google(page, "draws");
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
+    await openSignIn(page);
     await page.waitForFunction(() => "finishGoogle" in window);
     const asked = await page.evaluate(
       () =>
@@ -118,7 +129,7 @@ for (const scheme of ["light", "dark"] as const) {
         .evaluate((frame) => getComputedStyle(frame).colorScheme),
     ).toBe("light");
     // As wide as the column it is in, so nothing beside it is left over.
-    const column = await page.locator(".sign-in-card").boundingBox();
+    const column = await page.locator(".ask-sign-in .ways").boundingBox();
     expect(asked.width).toBe(Math.round(column?.width ?? 0));
   });
 }
@@ -128,6 +139,7 @@ test("says so when Google never finishes, and still shows a button that comes la
 }) => {
   await google(page, "stalls");
   await page.goto("/");
+  await openSignIn(page);
   await page.waitForFunction(() => "finishGoogle" in window);
   await expect(page.getByRole("alert")).toBeHidden();
   await page.clock.fastForward(11_000);
@@ -142,6 +154,7 @@ test("says so when Google never finishes, and still shows a button that comes la
 test("says so at once when Google's script is blocked", async ({ page }) => {
   await google(page, "fails to load");
   await page.goto("/");
+  await openSignIn(page);
   await expect(page.getByRole("alert")).toContainText("Google sign-in didn’t load");
 });
 
@@ -160,5 +173,6 @@ test("reports a button that never came, though nobody is signed in", async ({ pa
 test("reports a script that was blocked", async ({ page }) => {
   const { reports } = await google(page, "fails to load");
   await page.goto("/");
+  await openSignIn(page);
   await expect.poll(() => aboutGoogle(reports)).toContain('"code":"no_script"');
 });

@@ -1,17 +1,20 @@
 import { AccountApi, Actions, StreamRegistry, Telemetry, Timings } from "@prism/client";
 import { AnsweringProvider, WorkspaceProvider } from "@prism/client/react";
+import { consoleSink, createLogger } from "@prism/observability";
 import { PAGES } from "@prism/protocol";
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { onCLS, onINP, onLCP } from "web-vitals";
-import { AppProvider } from "./app-context";
+import { AppProvider, type AppServices } from "./app-context";
+import { GuestProvider } from "./components/guest";
 import { Opening } from "./components/opening";
 import { PermissionDialog } from "./components/permission-dialog";
-import { SignIn } from "./components/sign-in";
+import { type GoogleMissing, SignIn } from "./components/sign-in";
 import { boot } from "./data/boot";
 import { API_URL, SENTRY_DSN } from "./data/config";
 import { BufferedReporter, startSentry } from "./data/error-reporting";
+import { openGuestWorkspace } from "./data/guest";
 import { eraseLeftovers } from "./data/leftovers";
 import { type Account, SessionManager } from "./data/session";
 import { forget } from "./data/who";
@@ -30,13 +33,16 @@ const early = (e: ErrorEvent | PromiseRejectionEvent) =>
 window.addEventListener("error", early);
 window.addEventListener("unhandledrejection", early);
 
-/** Set by signing out here, read once by the sign-in page that follows. */
+/** Set by signing out here, read once by the page that follows. */
 const LEFT_KEY = "prism.left";
 const justLeft = sessionStorage.getItem(LEFT_KEY) !== null;
 sessionStorage.removeItem(LEFT_KEY);
 
-/** What drew the sign-in page, kept so the app can be drawn in the same place. */
-let signInScreen: Root | null = null;
+/** What drew the first screen, kept so the app can be drawn in the same place. */
+let screen: Root | null = null;
+
+/** The id the interface is given while nobody is signed in. It is never sent anywhere. */
+const NOBODY = "00000000-0000-0000-0000-000000000000";
 
 const sessions = new SessionManager();
 // Signed out here or in another tab, signed in as someone else, or the server ended the
@@ -66,7 +72,9 @@ if (location.pathname === "/app-sign-in") {
   await new Promise(() => {}); // this page is all there is; the app below doesn't start
 }
 
-const account = sessions.account() ?? (await signInFirst(root, sessions, justLeft));
+// Nobody signed in: the interface itself is the first screen, and signing in is one press
+// away in it (ADR 0006, decision 10). It stays on screen until the account's data is open.
+const account = sessions.account() ?? (await asGuest(root, sessions, justLeft));
 const opening = bootOrExplain(root, sessions, account);
 sessions.onAccountDeleted(async () => (await opening).db.wipe());
 const app = await opening;
@@ -85,7 +93,7 @@ onCLS((m) => telemetry.record("cls", m.value));
 
 const timings = new Timings((name, value) => telemetry.record(name, value));
 const accountApi = new AccountApi({ url: API_URL, getToken: () => app.sessions.getToken() });
-const services = {
+const services: AppServices = {
   account: accountApi,
   userId: app.session.userId,
   workspaceId: app.session.workspaceId,
@@ -105,7 +113,7 @@ const services = {
     } catch (err) {
       app.log.warn("auth.wipe_failed", { err });
     }
-    // Said once, on the sign-in page this ends at.
+    // Said once, on the page this ends at.
     sessionStorage.setItem(LEFT_KEY, "1");
     await sessions.signOut().catch(() => location.replace("/"));
   },
@@ -119,10 +127,11 @@ const services = {
 // nothing for a frame: an empty screen between the frame and the app.
 await router.load();
 
-// After the sign-in page, the app is drawn in its place in one step: no empty screen between.
-(signInScreen ?? createRoot(root)).render(
+// Whatever was on screen before, the app is drawn in its place in one step: no empty screen
+// between. Keyed, so nothing of the signed-out interface carries over by accident.
+(screen ?? createRoot(root)).render(
   <StrictMode>
-    <WorkspaceProvider workspace={app.workspace}>
+    <WorkspaceProvider key="member" workspace={app.workspace}>
       <AppProvider services={services}>
         <AnsweringProvider
           actions={services.actions}
@@ -167,40 +176,104 @@ function sendErrors(): Promise<void> {
   return sending;
 }
 
-/** Nobody is signed in on this browser: show sign-in until someone is. */
+/** The phone app's sign-in page: show sign-in until someone has signed in, afresh. */
 function signInFirst(
   el: HTMLElement,
   sessions: SessionManager,
   signedOut = false,
 ): Promise<Account> {
   return new Promise((resolve) => {
-    const screen = createRoot(el);
-    signInScreen = screen;
-    screen.render(
+    const page = createRoot(el);
+    screen = page;
+    page.render(
       <StrictMode>
         <SignIn
           sessions={sessions}
           signedOut={signedOut}
           onSignedIn={(a) => {
             // The app's frame stays on screen while this device's data is opened.
-            screen.render(
+            page.render(
               <StrictMode>
                 <Opening />
               </StrictMode>,
             );
             resolve(a);
           }}
-          // Nobody can sign in, so nobody would reach the place where reporting starts.
-          onGoogleMissing={(why) => {
-            reporter.capture(new Error("Google's sign-in button didn't show"), {
-              event: "web.sign_in.google_missing",
-              code: why,
-            });
-            void sendErrors();
-          }}
+          onGoogleMissing={googleMissing}
         />
       </StrictMode>,
     );
+  });
+}
+
+/** Nobody can sign in, so nobody would reach the place where reporting starts. */
+function googleMissing(why: GoogleMissing): void {
+  reporter.capture(new Error("Google's sign-in button didn't show"), {
+    event: "web.sign_in.google_missing",
+    code: why,
+  });
+  void sendErrors();
+}
+
+/**
+ * Nobody is signed in on this browser: draw the interface over a workspace that holds nothing,
+ * and resolve once someone has signed in through it. The interface stays on screen after that;
+ * the caller draws the account's own over it when it is ready.
+ */
+async function asGuest(
+  el: HTMLElement,
+  sessions: SessionManager,
+  signedOut: boolean,
+): Promise<Account> {
+  const log = createLogger({
+    service: "web",
+    sink: consoleSink,
+    level: import.meta.env.DEV ? "debug" : "warn",
+    reporter,
+  });
+  const workspace = await openGuestWorkspace(log);
+  const nobody = () => Promise.reject(new Error("nobody is signed in"));
+  const timings = new Timings(() => {});
+  const guest: AppServices = {
+    account: new AccountApi({ url: API_URL, getToken: nobody }),
+    userId: NOBODY,
+    workspaceId: NOBODY,
+    deviceId: NOBODY,
+    actions: new Actions(workspace, NOBODY, Date.now, timings),
+    timings,
+    streams: new StreamRegistry({
+      url: (runId) => `${API_URL}/v1/runs/${runId}/events`,
+      getToken: nobody,
+      onTokenRefused: () => {},
+    }),
+    log,
+    signOut: async () => {},
+    deleteAccount: nobody,
+  };
+  await router.load();
+  return new Promise((resolve) => {
+    const page = createRoot(el);
+    screen = page;
+    page.render(
+      <StrictMode>
+        <WorkspaceProvider key="guest" workspace={workspace}>
+          <AppProvider services={guest}>
+            <AnsweringProvider actions={guest.actions} renderRequest={() => null}>
+              <GuestProvider
+                sessions={sessions}
+                signedOut={signedOut}
+                onSignedIn={resolve}
+                onGoogleMissing={googleMissing}
+              >
+                <RouterProvider router={router} />
+              </GuestProvider>
+            </AnsweringProvider>
+          </AppProvider>
+        </WorkspaceProvider>
+      </StrictMode>,
+    );
+    // The first screen is drawn: errors on it are heard of, signed in or not.
+    requestAnimationFrame(() => void sendErrors());
   });
 }
 
@@ -213,8 +286,8 @@ async function bootOrExplain(
     try {
       return await boot(sessions, account, reporter);
     } catch {
-      signInScreen?.unmount();
-      signInScreen = null;
+      screen?.unmount();
+      screen = null;
       el.innerHTML = "";
       const p = document.createElement("p");
       p.className = "boot-error";

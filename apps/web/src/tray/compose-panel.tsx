@@ -11,7 +11,9 @@ import {
   useState,
 } from "react";
 import { useApp } from "../app-context";
+import { useGuest } from "../components/guest";
 import { Icon } from "../components/icon";
+import { carry } from "../data/carry";
 import { useTray } from "./context";
 import { coarsePointer, prefersReducedMotion } from "./input";
 
@@ -39,9 +41,16 @@ export function ComposePanel(props: {
   const field = useRef<HTMLTextAreaElement>(null);
   const [sending, setSending] = useState(false);
   const [focused, setFocused] = useState(false);
+  const guest = useGuest();
   const threadId = screen?.threadId ?? null;
-  const draft = useDraft(threadId, deviceId, (id, t) => actions.saveDraft(id, t));
+  // Nobody signed in: there is nowhere to save a draft, so it is carried instead (below).
+  const draft = useDraft(threadId, deviceId, (id, t) =>
+    guest ? Promise.resolve() : actions.saveDraft(id, t),
+  );
   const { text } = draft;
+  useEffect(() => {
+    if (guest) carry.keep(text);
+  }, [guest, text]);
   // On a phone the box is one row until it is used. With a mouse it stays open, so clicking
   // around the page doesn't make it change size.
   const open = text.length > 0 || focused || !coarsePointer();
@@ -110,6 +119,11 @@ export function ComposePanel(props: {
     if (!canSend || !screen || !el) return;
     const value = text;
     const hadFocus = document.activeElement === el;
+    if (guest) {
+      // The text stays in the box, and is sent once they are in (ADR 0006, decision 11).
+      guest.signIn("send");
+      return;
+    }
     setSending(true);
     try {
       const modelId = await permittedModel();
@@ -126,6 +140,25 @@ export function ComposePanel(props: {
       setSending(false);
     }
   };
+
+  // What was typed before signing in arrives with the person, on Home, where it was typed;
+  // sent at once if sending is what asked for the sign-in.
+  const [arrived, setArrived] = useState(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the box is first drawn.
+  useEffect(() => {
+    if (guest || threadId !== null) return;
+    const carried = carry.take();
+    if (!carried) return;
+    draft.setText(carried.text);
+    setArrived(carried.send);
+  }, []);
+  const sendArrived = useRef(send);
+  sendArrived.current = send;
+  useEffect(() => {
+    if (!arrived || !canSend) return;
+    setArrived(false);
+    void sendArrived.current();
+  }, [arrived, canSend]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || coarsePointer()) return;
@@ -188,7 +221,7 @@ export function ComposePanel(props: {
         type="button"
         className="tray-chip"
         disabled={!options || noModels}
-        onClick={() => dispatch({ type: "models" })}
+        onClick={() => (guest ? guest.signIn("model") : dispatch({ type: "models" }))}
       >
         <span className="sr-only">
           Model: {noModels ? "No model available" : (model?.label ?? "")}

@@ -2,16 +2,27 @@ import { companiesOf, isAllowed, whatToDo } from "@prism/client";
 import { useAnswering } from "@prism/client/react";
 import { PAGES, SUPPORT_EMAIL } from "@prism/protocol";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useApp } from "../app-context";
 import { signedInAs, useSignOut, useWho } from "../components/account";
 import { CompanyFacts, CompanyLinks } from "../components/company-facts";
 import { Dialog } from "../components/dialog";
+import { useGuest } from "../components/guest";
 import { Icon } from "../components/icon";
 import { Topbar } from "../components/topbar";
+import { applyTheme, readTheme, saveTheme, THEME_KEY, THEMES, type Theme } from "../data/theme";
+import { initialOf } from "../data/who";
 
-/** Settings (brief B13): who is signed in, who gets messages, help, and the way out. */
+const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+const MOD = MAC ? "⌘" : "Ctrl";
+
+/**
+ * Settings (brief B13; ADR 0006, decision 13). One column of groups; in each, what a thing is
+ * on the left and the one control for it on the right. Nothing here has a Save button: a
+ * choice applies as it is made.
+ */
 export function SettingsScreen() {
+  const guest = useGuest();
   return (
     <main className="settings">
       <Topbar>
@@ -22,28 +33,58 @@ export function SettingsScreen() {
       </Topbar>
       <div className="settings-column">
         <h1>Settings</h1>
-        <Account />
-        <Companies />
-        <section aria-labelledby="set-help">
-          <h2 id="set-help">Help and policies</h2>
-          <ul className="settings-links">
-            <li>
-              <a href={`mailto:${SUPPORT_EMAIL}`}>Write to us: {SUPPORT_EMAIL}</a>
-            </li>
-            <li>
-              <a href={PAGES.support}>Help</a>
-            </li>
-            <li>
-              <a href={PAGES.privacy}>Privacy policy</a>
-            </li>
-            <li>
-              <a href={PAGES.terms}>Terms</a>
-            </li>
-          </ul>
-        </section>
-        <DeleteAccount />
+        {guest ? <NoAccount /> : <Account />}
+        <Appearance />
+        {!guest && <Companies />}
+        <Keys />
+        <Group id="set-help" title="Help and policies">
+          <LinkRow href={`mailto:${SUPPORT_EMAIL}`} title={`Write to us: ${SUPPORT_EMAIL}`} />
+          <LinkRow href={PAGES.support} title="Help" />
+          <LinkRow href={PAGES.privacy} title="Privacy policy" />
+          <LinkRow href={PAGES.terms} title="Terms" />
+        </Group>
+        {!guest && <DeleteAccount />}
       </div>
     </main>
+  );
+}
+
+/** A named group of rows, ruled off from the next. */
+function Group(props: { id: string; title: string; note?: string; children: ReactNode }) {
+  return (
+    <section aria-labelledby={props.id}>
+      <h2 id={props.id}>{props.title}</h2>
+      {props.note && <p className="set-note">{props.note}</p>}
+      <div className="set-rows">{props.children}</div>
+    </section>
+  );
+}
+
+/** What it is on the left, the one thing to do about it on the right. */
+function Row(props: {
+  title: ReactNode;
+  about?: ReactNode;
+  lead?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="set-row">
+      {props.lead}
+      <div className="set-what">
+        <p className="set-title">{props.title}</p>
+        {props.about && <p className="set-about">{props.about}</p>}
+      </div>
+      {props.children && <div className="set-do">{props.children}</div>}
+    </div>
+  );
+}
+
+function LinkRow(props: { href: string; title: string }) {
+  return (
+    <a className="set-row set-link" href={props.href}>
+      <span className="set-title">{props.title}</span>
+      <Icon name="forward" small />
+    </a>
   );
 }
 
@@ -51,20 +92,89 @@ function Account() {
   const { who, unreachable } = useWho();
   const out = useSignOut();
   return (
-    <section aria-labelledby="set-account">
-      <h2 id="set-account">Account</h2>
-      <p aria-live="polite">
-        {who
-          ? signedInAs(who)
-          : unreachable
-            ? "You’re signed in. Connect to see which account this is."
-            : "Checking which account this is"}
-      </p>
-      <button type="button" className="btn" disabled={out.busy} onClick={out.ask}>
-        {out.busy ? "Signing out" : "Sign out"}
-      </button>
+    <Group id="set-account" title="Account">
+      <Row
+        lead={
+          <span className="avatar" aria-hidden="true">
+            {initialOf(who) ?? <Icon name="person" small />}
+          </span>
+        }
+        title={
+          <span aria-live="polite">
+            {who
+              ? signedInAs(who)
+              : unreachable
+                ? "You’re signed in. Connect to see which account this is."
+                : "Checking which account this is"}
+          </span>
+        }
+        about={who?.provider === "google" ? "With Google" : undefined}
+      >
+        <button type="button" className="btn" disabled={out.busy} onClick={out.ask}>
+          {out.busy ? "Signing out" : "Sign out"}
+        </button>
+      </Row>
       {out.dialog}
-    </section>
+    </Group>
+  );
+}
+
+function NoAccount() {
+  const guest = useGuest();
+  return (
+    <Group id="set-account" title="Account">
+      <Row
+        title="You’re not signed in"
+        about="Sign in to keep your threads, on your phone and the web."
+      >
+        <button type="button" className="btn btn-ink" onClick={() => guest?.signIn("button")}>
+          Sign in
+        </button>
+      </Row>
+    </Group>
+  );
+}
+
+const THEME_NAME: Record<Theme, string> = { system: "Device", light: "Light", dark: "Dark" };
+
+/** Light, dark, or the device's own. Applied as it is chosen, here and in other tabs. */
+function Appearance() {
+  const [theme, setTheme] = useState<Theme>(() => readTheme(localStorage));
+  useEffect(() => {
+    const other = (e: StorageEvent) => {
+      if (e.key !== null && e.key !== THEME_KEY) return;
+      const now = readTheme(localStorage);
+      applyTheme(document.documentElement, now);
+      setTheme(now);
+    };
+    window.addEventListener("storage", other);
+    return () => window.removeEventListener("storage", other);
+  }, []);
+  const choose = (t: Theme) => {
+    setTheme(t);
+    saveTheme(localStorage, t);
+    applyTheme(document.documentElement, t);
+  };
+  return (
+    <Group id="set-look" title="Appearance">
+      <Row title="Theme" about="Kept on this browser.">
+        <fieldset className="seg" data-at={THEMES.indexOf(theme)}>
+          <legend className="sr-only">Theme</legend>
+          {THEMES.map((t) => (
+            <label key={t}>
+              <input
+                type="radio"
+                name="theme"
+                value={t}
+                checked={theme === t}
+                onChange={() => choose(t)}
+              />
+              <span>{THEME_NAME[t]}</span>
+            </label>
+          ))}
+        </fieldset>
+      </Row>
+    </Group>
   );
 }
 
@@ -74,32 +184,37 @@ function Companies() {
   const companies = companiesOf(options?.models ?? []);
   if (!options || companies.length === 0) return null;
   return (
-    <section aria-labelledby="set-companies">
-      <h2 id="set-companies">AI companies</h2>
-      <p>Your messages go to a company only after you allow it.</p>
+    <Group
+      id="set-companies"
+      title="AI companies"
+      note="Your messages go to a company only after you allow it."
+    >
       {companies.map((c) => {
         const allowed = isAllowed(options, c);
         return (
           <div key={c.id} className="company">
-            <h3>{c.name}</h3>
-            <p>
-              {allowed
-                ? "Can receive your messages."
-                : "Not allowed. Prism asks you before anything is sent."}
-            </p>
-            {allowed && (
-              <button
-                type="button"
-                className="btn"
-                onClick={() =>
-                  void disallowCompany(c.id).catch((err: unknown) =>
-                    log.error("models.save_failed", { err }),
-                  )
-                }
-              >
-                Stop sending to {c.name}
-              </button>
-            )}
+            <Row
+              title={<h3>{c.name}</h3>}
+              about={
+                allowed
+                  ? "Can receive your messages."
+                  : "Not allowed. Prism asks you before anything is sent."
+              }
+            >
+              {allowed && (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() =>
+                    void disallowCompany(c.id).catch((err: unknown) =>
+                      log.error("models.save_failed", { err }),
+                    )
+                  }
+                >
+                  Stop sending to {c.name}
+                </button>
+              )}
+            </Row>
             <details>
               <summary>What {c.name} gets</summary>
               <CompanyFacts company={c} />
@@ -108,6 +223,38 @@ function Companies() {
           </div>
         );
       })}
+    </Group>
+  );
+}
+
+const KEYS: readonly { does: string; keys: readonly string[] }[] = [
+  { does: "Send", keys: ["Enter"] },
+  { does: "New line", keys: ["Shift", "Enter"] },
+  { does: "New thread", keys: [MOD, "Shift", "O"] },
+  { does: "Hide or show threads", keys: [MOD, "B"] },
+  { does: "Stop an answer", keys: ["Esc"] },
+  { does: "Select the last message", keys: ["Esc"] },
+  { does: "Next or previous message", keys: ["J", "K"] },
+  { does: "Copy the selected message", keys: ["C"] },
+];
+
+/** The keys, for a window with a keyboard. On a touch screen there is nothing to list. */
+function Keys() {
+  return (
+    <section aria-labelledby="set-keys" className="set-keys">
+      <h2 id="set-keys">Keyboard</h2>
+      <dl className="set-rows">
+        {KEYS.map((k) => (
+          <div key={k.does} className="set-row">
+            <dt className="set-title">{k.does}</dt>
+            <dd>
+              {k.keys.map((key) => (
+                <kbd key={key}>{key}</kbd>
+              ))}
+            </dd>
+          </div>
+        ))}
+      </dl>
     </section>
   );
 }
@@ -127,15 +274,20 @@ function DeleteAccount() {
     }
   };
   return (
-    <section aria-labelledby="set-delete">
-      <h2 id="set-delete">Delete account</h2>
-      <p>
-        Deletes your account, threads and settings for good, on every device.{" "}
-        <a href={PAGES.deleteAccount}>What is deleted, and when</a>
-      </p>
-      <button type="button" className="btn" onClick={() => setState("asking")}>
-        Delete account
-      </button>
+    <Group id="set-delete" title="Delete account">
+      <Row
+        title="Delete your account"
+        about={
+          <>
+            Deletes your account, threads and settings for good, on every device.{" "}
+            <a href={PAGES.deleteAccount}>What is deleted, and when</a>
+          </>
+        }
+      >
+        <button type="button" className="btn" onClick={() => setState("asking")}>
+          Delete account
+        </button>
+      </Row>
       {state !== "idle" && (
         <Dialog
           title="Delete your account?"
@@ -170,6 +322,6 @@ function DeleteAccount() {
           </div>
         </Dialog>
       )}
-    </section>
+    </Group>
   );
 }

@@ -1,12 +1,21 @@
 import { threadList } from "@prism/client";
 import { useLiveQuery } from "@prism/client/react";
 import { Link, Outlet, useNavigate } from "@tanstack/react-router";
-import { type TransitionEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type TransitionEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useApp } from "../app-context";
 import { TrayProvider } from "../tray/context";
 import { prefersReducedMotion } from "../tray/input";
 import { Tray } from "../tray/tray";
 import { AccountRow, WhoProvider } from "./account";
+import { useGuest } from "./guest";
 import { Icon } from "./icon";
 import { RejectionNotices } from "./rejection-notices";
 import { ThreadList } from "./thread-list";
@@ -19,12 +28,34 @@ const SHIFT = MAC ? "⇧" : "Shift+";
 /** Longer than the sidebar's slide (app.css), for a slide that never reports its end. */
 const SLIDE_LIMIT_MS = 600;
 
+/** Who is signed in is asked for once, for everything in the shell; a guest is nobody. */
+function Who(props: { guest: boolean; children: ReactNode }) {
+  return props.guest ? props.children : <WhoProvider>{props.children}</WhoProvider>;
+}
+
+/**
+ * The foot of the sidebar while nobody is signed in: what an account is for, and the way in.
+ */
+function GuestFoot() {
+  const guest = useGuest();
+  if (!guest) return null;
+  return (
+    <div className="guest-foot">
+      <p>Sign in to keep your threads, on your phone and the web.</p>
+      <button type="button" className="btn" onClick={() => guest.signIn("button")}>
+        Sign in
+      </button>
+    </div>
+  );
+}
+
 /**
  * The page for reading and one tray for everything else (ADR 0005). On a wide window the
  * threads sit in a sidebar; on a phone, or with the sidebar hidden, they are in the tray.
  */
 export function Shell() {
   const { deviceId } = useApp();
+  const guest = useGuest();
   const narrow = useMedia(NARROW);
   const [hidden, setHidden] = useState(false);
   // Hidden by its button, the sidebar slides out of sight and is only then taken away. Until
@@ -87,12 +118,13 @@ export function Shell() {
     <TrayProvider>
       <div
         className="shell"
+        data-who={guest ? "guest" : "member"}
         data-sidebar={showSidebar ? "shown" : "hidden"}
         data-snap={snap ? "" : undefined}
         onTransitionEnd={slid}
       >
         <ShellContext.Provider value={shell}>
-          <WhoProvider>
+          <Who guest={guest !== null}>
             <a href="#main" className="skip-link">
               Skip to conversation
             </a>
@@ -118,10 +150,12 @@ export function Shell() {
                     <kbd>{`${MOD}${SHIFT}O`}</kbd>
                   </Link>
                 </div>
-                {threads && <ThreadList threads={threads} />}
-                <div className="side-foot">
-                  <AccountRow />
-                </div>
+                {guest ? (
+                  <div className="thread-list" />
+                ) : (
+                  threads && <ThreadList threads={threads} />
+                )}
+                <div className="side-foot">{guest ? <GuestFoot /> : <AccountRow />}</div>
               </aside>
             )}
             <div className="stage" ref={setStage}>
@@ -132,7 +166,7 @@ export function Shell() {
               {/* The tray puts itself away on a screen with nothing to ask (Settings). */}
               <Tray stage={stage} page={page} threadsInTray={!showSidebar} threads={threads} />
             </div>
-          </WhoProvider>
+          </Who>
         </ShellContext.Provider>
       </div>
     </TrayProvider>
