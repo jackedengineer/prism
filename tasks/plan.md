@@ -61,7 +61,8 @@ The owner's words (23 December): "the person should directly land on the chat in
 1. **Web only**, as in Step 7. Nothing under `apps/mobile` changes.
 2. **Slice A (this commit): the way in.** Guest landing, sign-in dialog, what was typed is carried and sent, the account at the top right, Settings as rows with a theme and the keys.
 3. **Slice B: chatting.** From measured references (research of 23 December): jump to latest with hysteresis, copy feedback in place, thread list grouped by day, actions on the question, the limit said beside the message box with its reset time.
-4. **Slice C: the allowance.** A usage line in Settings and near the limit. It needs a new read on the server, so it is its own slice.
+4. **Slice C: the allowance.** A usage bar in Settings and a note beside the message box near the limit, as a share of the day and never as an amount of money (the owner's decision). It needs a new read on the server, so it is its own slice.
+5. **Slice D: the tray on the web.** The list of models closes where it was opened (the chip stays in place), and on a wide window the home question is in the middle of the room above the tray, so the tray opens over none of it. ADR 0006, decisions 17 to 19.
 
 ## Not in this step
 

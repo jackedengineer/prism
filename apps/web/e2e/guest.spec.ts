@@ -93,7 +93,7 @@ test("a suggestion goes into the box, and the model button asks to sign in", asy
   await page.goto("/");
   await page.getByRole("button", { name: /Compare usage-based/ }).click();
   await expect(box(page)).toHaveValue("Compare usage-based and seat pricing for a developer tool");
-  await page.locator(".tray-chip").click();
+  await page.locator(".tray-compose .tray-chip").click();
   await expect(
     signInDialog(page).getByRole("heading", { name: "Sign in to choose a model" }),
   ).toBeVisible();

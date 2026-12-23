@@ -50,10 +50,10 @@ describe("answerNotice", () => {
   });
 
   it("explains a later try that wrote nothing beside the earlier answer it left on screen", () => {
-    const limit = { status: "failed" as const, error: "You've used today's $1.00 of answers." };
+    const limit = { status: "failed" as const, error: "You've used today's allowance." };
     expect(
       answerNotice({ status: "interrupted", error: null, lastTry: limit }, true, true),
-    ).toEqual({ message: "You've used today's $1.00 of answers.", actions: ["continue", "retry"] });
+    ).toEqual({ message: "You've used today's allowance.", actions: ["continue", "retry"] });
     const stopped = { status: "stopped" as const, error: null };
     expect(answerNotice({ status: "stopped", error: null, lastTry: stopped }, true, true)).toEqual({
       message: "You stopped the new answer before it began. This is the earlier one.",

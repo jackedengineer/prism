@@ -35,6 +35,7 @@ How to tell whether Prism is healthy, and what to do when it isn't. Step 1 has n
 | Does the app start fast? | `client_timing` `app_start_ms`: navigation start to the first frame with this device's data |
 | Do pages load and respond well? | `lcp_ms`, `inp_ms`, `cls` (Core Web Vitals; good is LCP under 2.5 s, INP under 200 ms, CLS under 0.1 at p75) |
 | Can people sign in? | Sentry, `event` tag `web.sign_in.google_missing`: the sign-in dialog (or the phone app's sign-in page) couldn't show Google's button. `code` says why: `no_script`, `no_nonce` or `no_button`. After each deploy, the sign-in check |
+| Can people see what they have left today? | Logs, `allowance.read_failed` from the web (a warning, with how long it took): the app couldn't read `GET /v1/workspaces/:id/allowance`. The route's own rate, errors and duration are under its template, as for every route. Nothing is charged or refused by this read. |
 | Are people hitting errors? | Sentry, web project (`VITE_SENTRY_DSN`); `store.read_failed` and `composer.send_failed` among them |
 
 - **Timings** come from `POST /v1/telemetry`: numbers only, at most 50 per request, sent every 30 s and when the page is hidden. A failed send is dropped, never retried. They land in `prism_metrics` as `client_timing`: `blob2` is `metric=…`, `blob3` is `platform=…` (`web`, later `ios` and `android`), `double1` is the value. p95 echo by hour:

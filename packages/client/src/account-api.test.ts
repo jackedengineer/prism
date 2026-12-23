@@ -29,6 +29,20 @@ describe("AccountApi", () => {
     expect(headers.get("X-Prism-Request")).toBe("1");
   });
 
+  it("reads today's allowance for a workspace, and refuses a reply that isn't one", async () => {
+    const today = { spentMicros: 420_000, limitMicros: 1_000_000, resetsAt: 1_798_070_400_000 };
+    const { client, calls } = api(() => Response.json(today));
+    expect(await client.allowance(ID)).toEqual(today);
+    expect(calls[0]).toMatchObject({
+      path: `/v1/workspaces/${ID}/allowance`,
+      init: { method: "GET" },
+    });
+    const wrong = api(() => Response.json({ spentMicros: "a lot" }));
+    await expect(wrong.client.allowance(ID)).rejects.toThrow();
+    const down = api(() => Response.json({ error: {} }, { status: 503 }));
+    await expect(down.client.allowance(ID)).rejects.toThrow("503");
+  });
+
   it("never reports a deletion that didn't happen", async () => {
     const { client } = api(() => Response.json({ error: {} }, { status: 500 }));
     await expect(client.deleteAccount(ID)).rejects.toThrow("500");

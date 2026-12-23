@@ -478,19 +478,34 @@
     max-height: calc(100dvh - var(--tray-peek) - var(--tray-edge) - var(--safe-bottom));
     padding: 8px;
   }
-  .tray-models-head {
+  /*
+   * The row the list grew from, out to the tray's own edges as the message box's row is: what
+   * the list is for, and the model's chip exactly where it was pressed, so it closes there too.
+   */
+  .tray-models-foot-row {
     display: flex;
     flex: none;
     align-items: center;
     justify-content: space-between;
-    height: 38px;
-    padding: 0 0 0 14px;
+    height: var(--tray-row);
+    margin: -6px -8px -8px;
+    padding-inline: 22px var(--tray-row);
     color: var(--tray-soft);
   }
-  .tray-models-head h2 {
+  .tray-models-foot-row h2 {
     font-size: var(--type-meta-size);
     line-height: var(--type-meta-line);
     font-weight: var(--weight-strong);
+  }
+  .tray-models-foot-row .tray-chip {
+    color: var(--on-tray);
+  }
+  .tray-chip[aria-expanded="true"] .icon {
+    transform: rotate(180deg);
+  }
+  /* No chip was pressed to answer again: a close button, in the send button's place. */
+  .tray-models-foot-row .tray-ic {
+    margin-inline-end: calc(6px - var(--tray-row));
   }
   .tray-models-list,
   .tray-models-list > [role="radiogroup"] {

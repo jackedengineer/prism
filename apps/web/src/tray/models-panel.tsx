@@ -1,6 +1,6 @@
 import { companiesOf, isAllowed, mustAllow } from "@prism/client";
 import { useAnswering } from "@prism/client/react";
-import { formatCost, typicalCostMicros } from "@prism/models";
+import { formatCost, modelInfo, typicalCostMicros } from "@prism/models";
 import type { KeyboardEvent, Ref } from "react";
 import { useApp } from "../app-context";
 import { Icon } from "../components/icon";
@@ -21,6 +21,7 @@ export function ModelsPanel(props: {
   const { state, dispatch } = useTray();
   const again = state.modelsFor === "retry";
   const models = options?.models ?? [];
+  const chosen = options ? modelInfo(options.modelId) : undefined;
 
   const save = (work: Promise<void>, event: string) =>
     void work.catch((err: unknown) => log.error(event, { err }));
@@ -61,18 +62,6 @@ export function ModelsPanel(props: {
       data-on={props.on || undefined}
       inert={!props.on}
     >
-      <div className="tray-models-head">
-        <h2 id="tray-models-title">{again ? "Answer again with" : "Answer with"}</h2>
-        <button
-          type="button"
-          className="tray-ic"
-          title="Close"
-          onClick={() => dispatch({ type: "close" })}
-        >
-          <Icon name="close" />
-          <span className="sr-only">Close</span>
-        </button>
-      </div>
       <div className="tray-models-list">
         <div role="radiogroup" aria-labelledby="tray-models-title" onKeyDown={onKeyDown}>
           {options &&
@@ -131,6 +120,38 @@ export function ModelsPanel(props: {
                 </button>
               </div>
             ))}
+      </div>
+      {/*
+        The row the list grew from. The model's chip stays where it was pressed, so the same
+        press that opened the list closes it (ADR 0006, decision 17). Opened from an answer's
+        actions there was no chip, so a close button is in its place.
+      */}
+      <div className="tray-models-foot-row">
+        <h2 id="tray-models-title">{again ? "Answer again with" : "Answer with"}</h2>
+        {again || !chosen ? (
+          <button
+            type="button"
+            className="tray-ic"
+            title="Close"
+            onClick={() => dispatch({ type: "close" })}
+          >
+            <Icon name="close" />
+            <span className="sr-only">Close</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="tray-chip"
+            aria-expanded="true"
+            aria-controls="tray-models"
+            title="Close"
+            onClick={() => dispatch({ type: "close" })}
+          >
+            <span className="sr-only">Model: {chosen.label}</span>
+            <span aria-hidden="true">{chosen.short}</span>
+            <Icon name="down" small />
+          </button>
+        )}
       </div>
     </div>
   );

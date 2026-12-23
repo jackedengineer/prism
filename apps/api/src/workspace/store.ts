@@ -9,6 +9,7 @@ import {
   maxCostMicros,
 } from "@prism/models";
 import {
+  type Allowance,
   type Change,
   type ClientOp,
   type ErrorBody,
@@ -200,7 +201,7 @@ export class WorkspaceStore {
           this.sql.exec("UPDATE runs SET start_seq = ? WHERE id = ?", change.seq, op.runId);
           if (outcome.refused) {
             // Kept as a failed answer, so the question stays and trying again works.
-            const error = refusalMessage(outcome.refused, op.modelId, this.policy);
+            const error = refusalMessage(outcome.refused, op.modelId);
             changes.push(...this.finishRun(op.runId, { status: "failed", parts: [], error }));
           }
         }
@@ -590,6 +591,16 @@ export class WorkspaceStore {
     if (!result.usage && (result.status === "interrupted" || result.costUnknown)) return;
     this.addSpend(held.day, (result.usage?.costMicros ?? 0) - held.micros);
     this.sql.exec("UPDATE runs SET held_micros = 0 WHERE id = ?", runId);
+  }
+
+  /** Today's spending against the day's limit, and when the UTC day ends. */
+  allowance(): Allowance {
+    const day = new Date(this.now()).toISOString().slice(0, 10);
+    return {
+      spentMicros: Math.max(0, this.spentOn(day)),
+      limitMicros: this.policy.dailyLimitMicros,
+      resetsAt: Date.parse(`${day}T00:00:00Z`) + 24 * 60 * 60 * 1000,
+    };
   }
 
   /** What answers cost on a UTC day, with what unfinished ones might still cost. */

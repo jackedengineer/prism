@@ -7,6 +7,7 @@ import {
   parseTraceparent,
 } from "@prism/observability";
 import {
+  type Allowance,
   type ClientOp,
   type PushResult,
   type RunStatus,
@@ -183,6 +184,13 @@ export class WorkspaceObject extends DurableObject<AppEnv> {
     if (this.gone) return null;
     this.rememberWorkspaceId(caller.workspaceId);
     return this.store.snapshot();
+  }
+
+  /** Null when the account was deleted, as for `push`. */
+  async allowance(caller: Caller): Promise<Allowance | null> {
+    if (this.gone) return null;
+    this.rememberWorkspaceId(caller.workspaceId);
+    return this.store.allowance();
   }
 
   /** What today's answers cost, for the record a deleted account leaves. */

@@ -50,6 +50,33 @@ describe("HTTP basics", () => {
   });
 });
 
+describe("today's allowance", () => {
+  it("is read by a signed-in device, for its own workspace only", async () => {
+    const s = await signIn();
+    const read = (workspaceId: string, token?: string) =>
+      exports.default.fetch(`${BASE}/v1/workspaces/${workspaceId}/allowance`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+    const res = await read(s.workspaceId, s.token);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    const body = (await res.json()) as {
+      spentMicros: number;
+      limitMicros: number;
+      resetsAt: number;
+    };
+    expect(body.spentMicros).toBe(0);
+    expect(body.limitMicros).toBeGreaterThan(0);
+    // The end of the UTC day: after now, and no more than a day away.
+    expect(body.resetsAt).toBeGreaterThan(Date.now());
+    expect(body.resetsAt).toBeLessThanOrEqual(Date.now() + 24 * 60 * 60 * 1000);
+    expect(body.resetsAt % (24 * 60 * 60 * 1000)).toBe(0);
+
+    expect((await read(s.workspaceId)).status).toBe(401);
+    expect((await read(uuidv7(), s.token)).status).toBe(404);
+  });
+});
+
 describe("sync", () => {
   it("welcomes a new device and says it is caught up", async () => {
     const d = await Device.connect(await signIn());

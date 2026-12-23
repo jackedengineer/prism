@@ -759,6 +759,21 @@
     transform: translateY(calc(var(--tray-lift, 0px) * -1));
     transition: transform var(--time-panel) var(--ease-grow);
   }
+  /*
+   * On a wide window the question is in the middle of the room above the tray, and stays in
+   * the middle of what is left as the tray grows, so the tray opens over nothing (ADR 0006,
+   * decision 18). It rises by half of what the tray grew, and never past the top.
+   */
+  @media (min-width: 47.5em) {
+    .home-in {
+      margin-block: auto;
+      transform: translateY(calc(-1 * min(var(--tray-rise, 0px) / 2, var(--home-room, 0px))));
+    }
+  }
+  /* What a key opened is there at once, and so is what moved for it. */
+  .stage:has(.tray[data-snap]) .home-in {
+    transition: none;
+  }
   .greet {
     max-width: 20rem;
     margin-bottom: var(--space-block);
@@ -812,6 +827,27 @@
   }
   .home .ai-note {
     margin-top: var(--space-base);
+  }
+  /* What is left of today's allowance, with the small print it sits over. */
+  .ai-note.limit-note + .ai-note {
+    margin-top: var(--space-tight);
+  }
+  .limit-note {
+    color: var(--text-soft);
+    font-weight: var(--weight-medium);
+  }
+  /* Used up: said plainly, on a surface, where the next question would be typed. */
+  .limit-note[data-out] {
+    padding: 10px var(--space-medium);
+    border-radius: var(--radius-control);
+    background: var(--surface);
+    color: var(--text);
+    font-size: var(--type-ui-size);
+    line-height: var(--type-ui-line);
+    font-weight: var(--weight-regular);
+  }
+  .ai-note.limit-note[data-out] + .ai-note {
+    margin-top: var(--space-small);
   }
   /* Once a visit: the question leads, the suggestions follow as one wave, the small print fades. */
   .home[data-first] .greet {
@@ -1932,6 +1968,47 @@
 
   /* One of a few, side by side. The chosen one is the opposite of the page, and the mark
      slides to it: where the choice went is the feedback. */
+  /*
+   * Today's usage: what it is and the share used on one line, the bar across the column under
+   * them, and when it starts again under that. Ink, like every mark.
+   */
+  .set-row.usage {
+    gap: var(--space-small) var(--space-base);
+  }
+  .settings .usage-figure {
+    flex: none;
+    color: var(--text);
+    font-size: var(--type-ui-size);
+    line-height: var(--type-ui-line);
+    font-weight: var(--weight-medium);
+    font-variant-numeric: tabular-nums;
+  }
+  .usage-about {
+    flex: 1 0 100%;
+  }
+  .meter {
+    flex: 1 0 100%;
+    height: 6px;
+    overflow: hidden;
+    border-radius: 3px;
+    background: var(--surface-strong);
+  }
+  .meter > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--tray);
+    transform-origin: 0 50%;
+    transition: transform var(--time-panel) var(--ease-out);
+  }
+  [dir="rtl"] .meter > span {
+    transform-origin: 100% 50%;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .meter > span {
+      transition: none;
+    }
+  }
   .seg {
     position: relative;
     display: grid;

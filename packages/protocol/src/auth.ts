@@ -90,6 +90,19 @@ export const AccountInfo = z.object({
 export type AccountInfo = z.infer<typeof AccountInfo>;
 
 /**
+ * `GET /v1/workspaces/:id/allowance`: what today's answers have cost against the day's limit.
+ * `spentMicros` counts an answer still being written at the most it can cost, as the limit does,
+ * so it can fall when that answer ends. The day is a UTC day; `resetsAt` is when it ends.
+ */
+export const Allowance = z.object({
+  spentMicros: z.number().int().nonnegative(),
+  limitMicros: z.number().int().nonnegative(),
+  /** In ms since the epoch. */
+  resetsAt: z.number().int(),
+});
+export type Allowance = z.infer<typeof Allowance>;
+
+/**
  * `DELETE /v1/account`. The account is gone in both cases. "deleting" means some of its content
  * is still being erased, which finishes within a day without anyone doing anything.
  */

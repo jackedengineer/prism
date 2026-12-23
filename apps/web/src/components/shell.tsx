@@ -15,6 +15,7 @@ import { TrayProvider } from "../tray/context";
 import { prefersReducedMotion } from "../tray/input";
 import { Tray } from "../tray/tray";
 import { AccountRow, WhoProvider } from "./account";
+import { AllowanceProvider } from "./allowance";
 import { useGuest } from "./guest";
 import { Icon } from "./icon";
 import { RejectionNotices } from "./rejection-notices";
@@ -30,7 +31,13 @@ const SLIDE_LIMIT_MS = 600;
 
 /** Who is signed in is asked for once, for everything in the shell; a guest is nobody. */
 function Who(props: { guest: boolean; children: ReactNode }) {
-  return props.guest ? props.children : <WhoProvider>{props.children}</WhoProvider>;
+  return props.guest ? (
+    props.children
+  ) : (
+    <WhoProvider>
+      <AllowanceProvider>{props.children}</AllowanceProvider>
+    </WhoProvider>
+  );
 }
 
 /**

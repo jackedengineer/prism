@@ -1,6 +1,7 @@
 import {
   AccountDeletion,
   AccountInfo,
+  Allowance,
   AUTH_REQUEST_HEADER,
   type ContentReport,
   type ReportReason,
@@ -54,6 +55,13 @@ export class AccountApi {
     const res = await this.call("GET", "/v1/account");
     if (!res.ok) throw new AccountApiError("account", res.status);
     return AccountInfo.parse(res.body);
+  }
+
+  /** What today's answers have cost against the day's limit. */
+  async allowance(workspaceId: string): Promise<Allowance> {
+    const res = await this.call("GET", `/v1/workspaces/${workspaceId}/allowance`);
+    if (!res.ok) throw new AccountApiError("allowance", res.status);
+    return Allowance.parse(res.body);
   }
 
   /**

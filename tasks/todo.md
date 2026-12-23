@@ -84,10 +84,17 @@ Slice B, chatting:
 - [x] Copy beside your own message, on a wide window with a mouse
 - [x] "Couldn't copy" when the browser refuses the clipboard
 - [ ] Rename and delete from a thread's row in the sidebar
-- [ ] The limit said beside the message box, with when it resets in local time (with slice C)
 
 Slice C, the allowance:
-- [ ] Today's use in Settings and near the limit (needs a read on the server)
+- [x] The server says what today's answers have cost against the limit, to the workspace's own devices only
+- [x] Settings: today's usage as a bar and a share ("42% used"), never an amount of money; "Connect to see…" when it can't be read
+- [x] Beside the message box: the share left from four fifths used; used up, with when to come back in local time; the box is never locked
+- [x] The server's refusal at the limit names no amount
+- [x] Read again when an answer ends, when the tab is looked at again, and when the day ends
+
+Slice D, the tray on the web:
+- [x] The list of models closes where it was opened: the chip stays in place
+- [x] On a wide window the home question is in the middle and the tray opens over none of it
 
 Not checked: the signed-in app on staging or production; Safari, Firefox.
 

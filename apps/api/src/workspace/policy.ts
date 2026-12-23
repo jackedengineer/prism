@@ -1,6 +1,5 @@
 import {
   companyOf,
-  formatCost,
   isCompanyId,
   MAX_INPUT_TOKENS,
   MODELS,
@@ -52,7 +51,7 @@ export function policyFrom(env: PolicyEnv): AnswerPolicy {
 export type Refusal =
   "blocked" | "model_unavailable" | "no_permission" | "too_long" | "daily_limit";
 
-export function refusalMessage(why: Refusal, modelId: string, policy: AnswerPolicy): string {
+export function refusalMessage(why: Refusal, modelId: string): string {
   const model = modelInfo(modelId)?.label ?? "That model";
   const company = companyOf(modelId)?.name ?? "the company that runs it";
   switch (why) {
@@ -65,6 +64,7 @@ export function refusalMessage(why: Refusal, modelId: string, policy: AnswerPoli
     case "too_long":
       return `This thread is too long to send: the limit is about ${Math.round((MAX_INPUT_TOKENS * 0.75) / 1000)},000 words. Start a new thread with the part you need.`;
     case "daily_limit":
-      return `You've used today's ${formatCost(policy.dailyLimitMicros)} of answers. You can ask again after midnight UTC.`;
+      // No amount: the apps show today's allowance as a share, and say when it starts again.
+      return "You've used today's allowance. You can ask again after midnight UTC.";
   }
 }

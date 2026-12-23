@@ -95,6 +95,7 @@ export class TrayMotion {
     for (const part of [page, el, base, sheet, scrim]) part.removeAttribute("style");
     stage.style.removeProperty("--tray-height");
     stage.style.removeProperty("--tray-lift");
+    stage.style.removeProperty("--tray-rise");
   }
 
   /** 0 closed, 1 open, and beyond either while a finger pulls past the end. */
@@ -229,11 +230,13 @@ export class TrayMotion {
     const height = this.stageSize.H - want.T;
     const { style } = this.parts.stage;
     style.setProperty("--tray-height", `${Math.round(height)}px`);
-    // How far the message box has grown past one row: what rests on the tray rises with it.
-    if (this.shape === "compose") {
-      const oneRow = tray.row + tray.edge + this.stageSize.safe;
-      style.setProperty("--tray-lift", `${Math.max(0, Math.round(height - oneRow))}px`);
-    }
+    // How far the tray has grown past one row, whatever it is showing: on a wide window, what
+    // is in the middle of the room above it stays in the middle of what room is left.
+    const oneRow = tray.row + tray.edge + this.stageSize.safe;
+    const grown = `${Math.max(0, Math.round(height - oneRow))}px`;
+    style.setProperty("--tray-rise", grown);
+    // And how far the message box has: what rests on the tray rises with it.
+    if (this.shape === "compose") style.setProperty("--tray-lift", grown);
     if (snap) this.paint();
     else this.kick();
   }

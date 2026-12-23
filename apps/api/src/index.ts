@@ -9,6 +9,7 @@ import {
 import {
   type AccountDeletion,
   type AccountInfo,
+  type Allowance,
   ClientOp,
   ContentReport,
   Id,
@@ -137,6 +138,14 @@ route("GET", "/v1/workspaces/:id/snapshot", async (ctx, { id }) => {
   const snap = await ctx.env.WORKSPACE.getByName(caller.workspaceId).snapshot(caller);
   if (!snap) throw await erased(ctx, caller);
   return Response.json(snap, { headers: { "Cache-Control": "no-store" } });
+});
+
+/** Today's spending against the day's limit: Settings shows it, and the app says when it is used up. */
+route("GET", "/v1/workspaces/:id/allowance", async (ctx, { id }) => {
+  const caller = await callerFor(ctx, workspaceParam(id));
+  const today = await ctx.env.WORKSPACE.getByName(caller.workspaceId).allowance(caller);
+  if (!today) throw await erased(ctx, caller);
+  return Response.json(today satisfies Allowance, { headers: { "Cache-Control": "no-store" } });
 });
 
 route("GET", "/v1/account", async ({ request, env }) => {

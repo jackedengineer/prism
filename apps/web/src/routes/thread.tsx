@@ -23,6 +23,7 @@ import {
 } from "react";
 import { useApp } from "../app-context";
 import { AiNote } from "../components/ai-note";
+import { useAllowance } from "../components/allowance";
 import { Answer } from "../components/answer";
 import { CopyButton } from "../components/copy-button";
 import { Icon } from "../components/icon";
@@ -83,6 +84,11 @@ export function ThreadScreen() {
   }, [view, answering, actions, threadId]);
 
   // "Answering" once and "Answer ready" once; never word by word (notes: Screen readers).
+  // An answer ended, here or before this thread was opened: what is left today may have changed.
+  const readAllowance = useAllowance()?.refresh;
+  useEffect(() => {
+    if (!answering) readAllowance?.();
+  }, [answering, readAllowance]);
   const wasAnswering = useRef(false);
   useEffect(() => {
     if (answering && !wasAnswering.current) setAnnounce("Answering");

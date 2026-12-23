@@ -220,6 +220,8 @@ export function ComposePanel(props: {
       <button
         type="button"
         className="tray-chip"
+        aria-expanded={guest ? undefined : false}
+        aria-controls={guest ? undefined : "tray-models"}
         disabled={!options || noModels}
         onClick={() => (guest ? guest.signIn("model") : dispatch({ type: "models" }))}
       >

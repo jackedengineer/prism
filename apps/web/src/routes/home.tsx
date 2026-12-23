@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { useApp } from "../app-context";
 import { AiNote } from "../components/ai-note";
 import { useGuest } from "../components/guest";
@@ -47,6 +47,22 @@ export function HomeScreen() {
   );
   useTrayScreen(screen);
 
+  // How much room is above the question, for the styles: it rises with the tray by no more.
+  const scroller = useRef<HTMLDivElement>(null);
+  const block = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const outer = scroller.current;
+    const inner = block.current;
+    if (!outer || !inner) return;
+    const measure = () =>
+      inner.style.setProperty("--home-room", `${Math.max(0, inner.offsetTop - outer.offsetTop)}px`);
+    measure();
+    const sizes = new ResizeObserver(measure);
+    sizes.observe(outer);
+    sizes.observe(inner);
+    return () => sizes.disconnect();
+  }, []);
+
   return (
     <main className="home" data-first={first || undefined}>
       <Topbar>
@@ -55,8 +71,8 @@ export function HomeScreen() {
           Prism
         </p>
       </Topbar>
-      <div className="home-scroll">
-        <div className="home-in">
+      <div className="home-scroll" ref={scroller}>
+        <div className="home-in" ref={block}>
           {guest?.signedOut && (
             <p className="sign-in-note" role="status">
               You’re signed out. Your threads are no longer kept on this browser.

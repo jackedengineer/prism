@@ -190,7 +190,27 @@ describe("spending", () => {
       expect(spent()).toBeLessThan(1_000_000 + 400_000);
       const refused = ask();
       expect(refused.refusal).toBe("daily_limit");
-      expect(refused.error).toContain("$1.00");
+      // In words, with no amount of money: the apps show a share of the day's allowance.
+      expect(refused.error).toBe(
+        "You've used today's allowance. You can ask again after midnight UTC.",
+      );
+    }));
+
+  it("says what today's answers have cost, the limit, and when the day ends", () =>
+    withStore({ dailyLimitMicros: 1_000_000 }, ({ store, ask, allow, clock }) => {
+      expect(store.allowance()).toEqual({
+        spentMicros: 0,
+        limitMicros: 1_000_000,
+        resetsAt: Date.UTC(2026, 11, 23),
+      });
+      allow();
+      const r = ask();
+      // Counted at the most it can cost while it is written, as the limit counts it.
+      expect(store.allowance().spentMicros).toBeGreaterThan(320_000);
+      store.completeRun(r.runId, { status: "done", parts: [], usage: cost(1_600) });
+      expect(store.allowance().spentMicros).toBe(1_600);
+      clock.now += DAY;
+      expect(store.allowance()).toMatchObject({ spentMicros: 0, resetsAt: Date.UTC(2026, 11, 24) });
     }));
 
   it("starts again the next day (UTC), and settles an answer on the day it began", () =>

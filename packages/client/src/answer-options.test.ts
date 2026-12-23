@@ -154,7 +154,7 @@ describe("a later try that wrote nothing", () => {
     expect(shown).toMatchObject({
       runId: half.runId,
       status: "interrupted",
-      lastTry: { status: "failed", error: expect.stringContaining("$0.30") },
+      lastTry: { status: "failed", error: expect.stringContaining("today's allowance") },
     });
   });
 });

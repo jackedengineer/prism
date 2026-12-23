@@ -5,11 +5,13 @@ import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 import { useApp } from "../app-context";
 import { signedInAs, useSignOut, useWho } from "../components/account";
+import { useAllowance } from "../components/allowance";
 import { CompanyFacts, CompanyLinks } from "../components/company-facts";
 import { Dialog } from "../components/dialog";
 import { useGuest } from "../components/guest";
 import { Icon } from "../components/icon";
 import { Topbar } from "../components/topbar";
+import { allowanceView } from "../data/allowance";
 import { applyTheme, readTheme, saveTheme, THEME_KEY, THEMES, type Theme } from "../data/theme";
 import { initialOf } from "../data/who";
 
@@ -34,6 +36,7 @@ export function SettingsScreen() {
       <div className="settings-column">
         <h1>Settings</h1>
         {guest ? <NoAccount /> : <Account />}
+        {!guest && <Usage />}
         <Appearance />
         {!guest && <Companies />}
         <Keys />
@@ -131,6 +134,52 @@ function NoAccount() {
           Sign in
         </button>
       </Row>
+    </Group>
+  );
+}
+
+/**
+ * Today's allowance: a bar and the share that is used, as the server counts it. No amount of
+ * money: an answer's cost is on its receipt.
+ */
+function Usage() {
+  const allowance = useAllowance();
+  const today = allowance?.today;
+  const view = today ? allowanceView(today, Date.now()) : null;
+  return (
+    <Group id="set-usage" title="Usage">
+      <div className="set-row usage">
+        <div className="set-what">
+          <p className="set-title" id="set-usage-what">
+            Today’s usage
+          </p>
+        </div>
+        <p className="usage-figure" aria-live="polite">
+          {view?.figure}
+        </p>
+        {view && (
+          // biome-ignore lint/a11y/useSemanticElements: a <meter> can't be drawn the same in every browser.
+          <div
+            className="meter"
+            role="meter"
+            aria-labelledby="set-usage-what"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={view.percent}
+            aria-valuetext={`${view.figure}. ${view.sentence}`}
+            data-state={view.state}
+          >
+            <span style={{ transform: `scaleX(${view.percent / 100})` }} />
+          </div>
+        )}
+        <p className="set-about usage-about">
+          {view
+            ? view.sentence
+            : allowance?.unreachable
+              ? "Connect to see what you’ve used today."
+              : "\u00a0"}
+        </p>
+      </div>
     </Group>
   );
 }

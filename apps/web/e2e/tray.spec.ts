@@ -124,6 +124,9 @@ test.describe("on a phone", () => {
     await expect(models(page).getByRole("heading")).toHaveText("Answer again with");
     await models(page).getByRole("button", { name: "Close", exact: true }).tap();
     await expect(tray(page)).toHaveAttribute("data-shape", "actions");
+    // Both close buttons are at the tray's lower right now. A second tap there before the
+    // actions have come back is a slip, as anywhere on the tray; after, it closes them.
+    await page.waitForTimeout(300);
     await actions(page).getByRole("button", { name: "Close", exact: true }).tap();
     await expect(tray(page)).toHaveAttribute("data-shape", "compose");
     await expect(page.locator(".turn[data-chosen]")).toHaveCount(0);
@@ -191,7 +194,7 @@ test.describe("on a phone", () => {
   }) => {
     await ready(page);
     await ask(page, "Something to list");
-    const chip = await page.locator(".tray-chip").boundingBox();
+    const chip = await page.locator(".tray-compose .tray-chip").boundingBox();
     const from = { x: (chip?.x ?? 0) + (chip?.width ?? 0) / 2, y: (chip?.y ?? 0) + 20 };
     const resting = await settled(page);
 
@@ -302,7 +305,7 @@ test.describe("on a phone", () => {
     await expect(tray(page)).toHaveAttribute("data-shape", "compose");
     await page.waitForTimeout(350);
     await expect(tray(page)).toHaveAttribute("data-shape", "compose");
-    await page.locator(".tray-chip").tap();
+    await page.locator(".tray-compose .tray-chip").tap();
     await expect(tray(page)).toHaveAttribute("data-shape", "models");
   });
 
@@ -491,7 +494,7 @@ test.describe("with a keyboard and mouse", () => {
     page,
   }) => {
     await ready(page);
-    const chip = await page.locator(".tray-chip").boundingBox();
+    const chip = await page.locator(".tray-compose .tray-chip").boundingBox();
     const at = { x: (chip?.x ?? 0) + (chip?.width ?? 0) / 2, y: (chip?.y ?? 0) + 18 };
     await page.mouse.click(at.x, at.y);
     await expect(tray(page)).toHaveAttribute("data-shape", "models");
@@ -541,4 +544,101 @@ test("a panel that is leaving the tray can't be used while it fades", async ({ p
   await expect(page.locator(".tray-panel:not([inert])")).toHaveCount(1);
   await threadsButton(page).click();
   await expect(sheet(page)).toBeVisible();
+});
+
+test("the model list closes where it was opened: the chip stays under the pointer", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await ready(page);
+  const chip = page.locator(".tray-compose .tray-chip");
+  await expect(chip).toHaveAttribute("aria-expanded", "false");
+  // Measured once the chip has its model's name, in the font it is read in.
+  await expect(chip).toContainText(/\S/);
+  await page.evaluate(() => document.fonts.ready);
+  await settled(page);
+  const was = await chip.boundingBox();
+  const at = {
+    x: (was?.x ?? 0) + (was?.width ?? 0) / 2,
+    y: (was?.y ?? 0) + (was?.height ?? 0) / 2,
+  };
+  await page.mouse.click(at.x, at.y);
+  await expect(tray(page)).toHaveAttribute("data-shape", "models");
+  await settled(page);
+
+  // The same chip, in the same place, now says the list is open.
+  const open = models(page).getByRole("button", { name: /^Model:/ });
+  await expect(open).toHaveAttribute("aria-expanded", "true");
+  const now = await open.boundingBox();
+  for (const k of ["x", "y", "width", "height"] as const) {
+    expect(Math.abs((now?.[k] ?? 0) - (was?.[k] ?? 0)), k).toBeLessThanOrEqual(1);
+  }
+  // What the list is for is said beside it, and nothing else closes it from the top.
+  await expect(models(page).getByRole("heading")).toHaveText("Answer with");
+  await expect(models(page).getByRole("button", { name: "Close", exact: true })).toHaveCount(0);
+
+  // Without moving the pointer, a second press closes it, and chooses nothing.
+  await page.mouse.click(at.x, at.y);
+  await expect(tray(page)).toHaveAttribute("data-shape", "compose");
+  await expect(chip).toHaveAttribute("aria-expanded", "false");
+  expect(await axe(page)).toEqual([]);
+});
+
+test.describe("the home question on a wide window", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  /** Where the question and its suggestions are, top to bottom. */
+  const block = async (page: Page) => {
+    const top = await page.locator(".greet").boundingBox();
+    const bottom = await page.locator(".home .ai-note").last().boundingBox();
+    return { top: top?.y ?? 0, bottom: (bottom?.y ?? 0) + (bottom?.height ?? 0) };
+  };
+  const trayTop = (page: Page) =>
+    tray(page).evaluate((el) => {
+      // The tray is drawn by a clip: its top edge is where the clip starts.
+      const inset = getComputedStyle(el).clipPath.match(/inset\(([\d.]+)px/);
+      return el.getBoundingClientRect().top + Number(inset?.[1] ?? 0);
+    });
+
+  test("is in the middle of the room above the tray, and the tray opens over none of it", async ({
+    page,
+  }) => {
+    await ready(page);
+    await settled(page);
+    const bar = await page.locator(".home .topbar").boundingBox();
+    const roomTop = (bar?.y ?? 0) + (bar?.height ?? 0);
+    const rest = await block(page);
+    const restingTray = await trayTop(page);
+    const above = rest.top - roomTop;
+    const below = restingTray - rest.bottom;
+    expect(Math.abs(above - below)).toBeLessThanOrEqual(24);
+    expect(above).toBeGreaterThan(100);
+
+    // The list of models opens: everything is still above it, and still in the middle.
+    await page.locator(".tray-compose .tray-chip").click();
+    await expect(tray(page)).toHaveAttribute("data-shape", "models");
+    await settled(page);
+    await expect
+      .poll(async () => (await block(page)).bottom)
+      .toBeLessThanOrEqual((await trayTop(page)) + 1);
+    const open = await block(page);
+    expect(open.top).toBeGreaterThanOrEqual(roomTop);
+
+    // Closed again, it is back where it was.
+    await page.keyboard.press("Escape");
+    await expect(tray(page)).toHaveAttribute("data-shape", "compose");
+    await expect.poll(async () => Math.round((await block(page)).top)).toBe(Math.round(rest.top));
+  });
+
+  test("never rises past the top when the window is short", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 520 });
+    await ready(page);
+    await settled(page);
+    const bar = await page.locator(".home .topbar").boundingBox();
+    await page.locator(".tray-compose .tray-chip").click();
+    await expect(tray(page)).toHaveAttribute("data-shape", "models");
+    await settled(page);
+    await page.waitForTimeout(400);
+    expect((await block(page)).top).toBeGreaterThanOrEqual((bar?.y ?? 0) + (bar?.height ?? 0) - 1);
+  });
 });
