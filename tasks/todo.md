@@ -143,6 +143,8 @@ Not checked: the signed-in app on staging or production; Safari, Firefox.
 - [ ] With the owner: sign in from Safari on the iPhone at prism.jacked.dev; install the new Android build
 - [x] Production deploys publish the phone update to the production channel, only for builds with the same native code (ADR 0009)
 - [x] One publish script for both channels; CI runs it for production up to publishing
-- [ ] A production build made with the new rule (started 23 December, 25d347aa), and its runtime equal to the one the deploy computes
+- [x] A production build made with the new rule (25d347aa, 23 December): runtime fd8c3103
+- [x] Found and fixed: the deploy computed another runtime (e312fcd8) because Expo guessed the platform list; `app.json` now names it and all three ways of computing agree with the build
+- [ ] The first production deploy's summary counts at least one build that takes the update
 - [ ] With the owner: the new build installed, and a later change seen arriving in it
 

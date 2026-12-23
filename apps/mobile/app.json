@@ -2,6 +2,7 @@
   "expo": {
     "name": "Prism",
     "slug": "prism",
+    "platforms": ["android", "ios"],
     "version": "1.0.0",
     "scheme": "prism",
     "orientation": "default",

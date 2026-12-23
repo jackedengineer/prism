@@ -57,6 +57,9 @@ jq -r '.[] | "published: \(.platform) runtime \(.runtimeVersion) group \(.group)
 if [ "$channel" = production ]; then
   # Who gets it: only builds made from the same native code. None means the native side changed
   # (a new library, a new Expo version) and the update waits for a new build.
+  # Ask with the runtime Expo gave the update, not the one worked out above: that is the one
+  # an installed app compares.
+  android_runtime=$(jq -r '.[] | select(.platform == "android") | .runtimeVersion' "${RUNNER_TEMP:-/tmp}/update.json")
   receivers=$(eas build:list --platform android --channel production --runtime-version "$android_runtime" \
     --status finished --limit 5 --non-interactive --json | jq length)
   {
