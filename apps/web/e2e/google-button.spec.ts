@@ -110,6 +110,13 @@ for (const scheme of ["light", "dark"] as const) {
     expect(asked.shape).toBe("pill");
     // What you act with is the opposite of the page (ADR 0005): dark on light, light on dark.
     expect(asked.theme).toBe(scheme === "light" ? "filled_black" : "outline");
+    // Google's frame is a light page. Unless ours says the frame is light too, a dark page
+    // makes the browser paint the frame's background white: a slab around the button.
+    expect(
+      await page
+        .locator(".google-button iframe")
+        .evaluate((frame) => getComputedStyle(frame).colorScheme),
+    ).toBe("light");
     // As wide as the column it is in, so nothing beside it is left over.
     const column = await page.locator(".sign-in-card").boundingBox();
     expect(asked.width).toBe(Math.round(column?.width ?? 0));

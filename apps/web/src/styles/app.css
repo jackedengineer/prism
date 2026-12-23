@@ -1479,6 +1479,12 @@
   .google-button :has(> iframe) [role="button"] {
     display: none;
   }
+  /* Google's frame is a light page. On a dark page the browser would paint a frame of the
+     other scheme with a white background, a slab around the button; saying the frame is light
+     keeps it see-through. This styles the frame; it does not hide it. */
+  .google-button iframe {
+    color-scheme: light;
+  }
   /* Nothing came: don't keep an empty space under the message. */
   .google-button[data-missing] {
     min-height: 0;
