@@ -139,6 +139,7 @@ Not checked: the signed-in app on staging or production; Safari, Firefox.
 - [x] Unit tests and browser tests for leaving, returning, saying no, a refused token and a foreign link
 - [x] On staging and production (23 December): an iPhone-sized browser gets our button and reaches Google; Google still answers `redirect_uri_mismatch`
 - [x] The owner added `/google-return` for both sites; Google now shows its sign-in page for both (checked 23 December)
-- [ ] With the owner: sign in from Expo Go on the iPhone, and from Safari on the iPhone
+- [x] The owner signed in from Expo Go on the iPhone (23 December)
+- [ ] With the owner: sign in from Safari on the iPhone at prism.jacked.dev; install the new Android build
 - [ ] Publish phone updates to the production channel when production is deployed, so the installed app keeps up
 
