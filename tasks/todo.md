@@ -128,5 +128,5 @@ Not checked: the signed-in app on staging or production; Safari, Firefox.
 - [x] Settings shows today's usage as a bar and a share; a note by the message box near and at the limit
 - [x] Receipts name the model and no amount, on phone and web
 - [x] The list of models closes from the chip, in the place it was opened
-- [x] ADR 0007; `pnpm check`, `pnpm test`, the web's browser tests (96); staging deployed and opened in a full browser; phone update published to the preview channel
+- [x] ADR 0007; `pnpm check`, `pnpm test`, the web's browser tests (96); staging deployed and opened in a full browser; phone update published to the preview channel; production deployed on 23 December and opened in a full browser
 - [ ] With the owner: tried in Expo Go on Android and iPhone
