@@ -77,7 +77,7 @@ Slice A, the way in:
 - [x] A link to a thread, opened signed out, asks to sign in and opens there
 - [x] Settings as groups of rows; theme (device, light, dark) applied before the first frame; the keys listed; Settings without an account
 - [x] The deploy check opens the dialog on `/` against real Google
-- [ ] Looked at on staging in a full browser: Google's button in the dialog, light and dark
+- [x] Looked at on staging and production in a full browser: Google's button in the dialog, light, dark and phone-sized (production at 38e7bff)
 
 Slice B, chatting:
 - [x] The sidebar lists threads under the day they were last active (Pinned, Today, Yesterday, Previous 7 days, Previous 30 days, Older)
