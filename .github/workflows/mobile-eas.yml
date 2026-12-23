@@ -120,7 +120,15 @@ jobs:
           case "$BUILD_ID" in *[!0-9a-f-]*) echo "::error::Not a build id"; exit 1;; esac
           echo "this commit, as an update would be published: $(npx expo-updates runtimeversion:resolve --platform android | jq -r .runtimeVersion)"
           npx -y eas-cli@latest fingerprint:compare --build-id "$BUILD_ID" --non-interactive --json > "$RUNNER_TEMP/compare.json" || true
-          head -c 12000 "$RUNNER_TEMP/compare.json"
+          # Only what differs: each source by name with both hashes, and both texts when it has any.
+          jq -r '
+            def named: map({key: (.filePath // .id), value: .}) | from_entries;
+            (.fingerprint1.sources | named) as $build | (.fingerprint2.sources | named) as $here
+            | "build \(.fingerprint1.hash)  this commit \(.fingerprint2.hash)",
+              ((($build | keys) + ($here | keys) | unique)[] as $k
+               | select($build[$k].hash != $here[$k].hash)
+               | "differs: \($k)\n  build: \($build[$k].hash // "absent") \($build[$k].contents // "" | tostring | .[0:6000])\n  here:  \($here[$k].hash // "absent") \($here[$k].contents // "" | tostring | .[0:6000])")
+          ' "$RUNNER_TEMP/compare.json"
       - name: Recent Android builds
         if: ${{ !cancelled() }}
         run: |
