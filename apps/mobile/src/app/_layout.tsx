@@ -10,11 +10,12 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ServicesProvider } from "@/app-context";
 import { createPhoneSession } from "@/auth/expo";
+import { AllowanceProvider } from "@/components/allowance";
 import { Button } from "@/components/button";
 import { PermissionSheet } from "@/components/permission-sheet";
 import { Text } from "@/components/text";
+import { GuestProvider } from "@/guest";
 import { reporter, startErrorReporting, withErrorReporting } from "@/observability";
-import { SignIn } from "@/screens/sign-in";
 import { space, useTheme } from "@/theme";
 import { fontFiles } from "@/theme/fonts";
 import { useBoot } from "@/use-boot";
@@ -41,31 +42,35 @@ function RootLayout() {
     if (ready) void SplashScreen.hideAsync();
   }, [ready]);
   if (!ready) return null;
+  const screens = (
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.page } }} />
+  );
 
   return (
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
         <StatusBar style={name === "dark" ? "light" : "dark"} />
-        {state.status === "signedOut" ? (
-          <SignIn onSignIn={state.signIn} deleted={state.deleted} />
-        ) : state.status === "failed" ? (
+        {state.status === "failed" ? (
           <View style={[styles.failed, { backgroundColor: color.page }]}>
             <Text>Prism couldn't open your threads on this phone.</Text>
             <Button kind="main" label="Try again" onPress={state.retry} />
           </View>
         ) : (
-          <WorkspaceProvider workspace={state.services.app.workspace}>
+          // Signed in or not, the same screens (ADR 0007, decision 1). Each is drawn afresh for
+          // whoever it is for: nothing a guest had on screen is shown to the account, or back.
+          <WorkspaceProvider key={state.status} workspace={state.services.app.workspace}>
             <ServicesProvider services={state.services}>
               <AnsweringProvider
                 actions={state.services.actions}
                 renderRequest={(r) => <PermissionSheet key={r.company.id} request={r} />}
               >
-                <Stack
-                  screenOptions={{
-                    headerShown: false,
-                    contentStyle: { backgroundColor: color.page },
-                  }}
-                />
+                {state.status === "signedOut" ? (
+                  <GuestProvider signIn={state.signIn} note={state.note}>
+                    {screens}
+                  </GuestProvider>
+                ) : (
+                  <AllowanceProvider>{screens}</AllowanceProvider>
+                )}
               </AnsweringProvider>
             </ServicesProvider>
           </WorkspaceProvider>

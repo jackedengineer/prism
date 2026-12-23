@@ -1,3 +1,4 @@
+import { carry } from "@prism/client";
 import { useAnswering, useDraft } from "@prism/client/react";
 import { modelInfo } from "@prism/models";
 import { motion } from "@prism/tokens";
@@ -13,7 +14,6 @@ import {
 import { useApp } from "../app-context";
 import { useGuest } from "../components/guest";
 import { Icon } from "../components/icon";
-import { carry } from "../data/carry";
 import { useTray } from "./context";
 import { coarsePointer, prefersReducedMotion } from "./input";
 

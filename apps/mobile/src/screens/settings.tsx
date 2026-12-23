@@ -1,4 +1,4 @@
-import { companiesOf, isAllowed, whatToDo } from "@prism/client";
+import { allowanceView, companiesOf, isAllowed, whatToDo } from "@prism/client";
 import { useAnswering } from "@prism/client/react";
 import { type AccountInfo, PAGES, SUPPORT_EMAIL } from "@prism/protocol";
 import { router } from "expo-router";
@@ -7,6 +7,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Linking, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useServices } from "@/app-context";
+import { useAllowance } from "@/components/allowance";
 import { Button } from "@/components/button";
 import { CompanyFacts } from "@/components/company-facts";
 import { Icon } from "@/components/icon";
@@ -14,13 +15,18 @@ import { Press } from "@/components/press";
 import { Sheet } from "@/components/sheet";
 import { Text } from "@/components/text";
 import { PRISM_URL } from "@/config";
+import { useGuest } from "@/guest";
 import { size, space, useTheme } from "@/theme";
 
 const openPage = (path: string) => void WebBrowser.openBrowserAsync(`${PRISM_URL}${path}`);
 
-/** Settings (brief B13): who is signed in, who gets messages, help, and the way out. */
+/**
+ * Settings (brief B13): who is signed in, what is used of today, who gets messages, help, and
+ * the way out. Someone who isn't signed in finds the way in, and help and the policies.
+ */
 export function Settings() {
   const { color } = useTheme();
+  const guest = useGuest();
   return (
     <SafeAreaView edges={["top", "bottom"]} style={[styles.page, { backgroundColor: color.page }]}>
       <View style={[styles.bar, { borderColor: color.line }]}>
@@ -37,8 +43,25 @@ export function Settings() {
         </Text>
       </View>
       <ScrollView contentContainerStyle={styles.column}>
-        <Account />
-        <Companies />
+        {guest ? (
+          <Section title="Account">
+            <Text variant="ui" color="textSoft">
+              You’re not signed in. Sign in to keep your threads, on your phone and the web.
+            </Text>
+            <Button
+              kind="main"
+              label="Sign in"
+              style={styles.start}
+              onPress={() => guest.signIn("button")}
+            />
+          </Section>
+        ) : (
+          <>
+            <Account />
+            <Usage />
+            <Companies />
+          </>
+        )}
         <Section title="Help and policies">
           <LinkRow
             label={`Write to us: ${SUPPORT_EMAIL}`}
@@ -48,7 +71,7 @@ export function Settings() {
           <LinkRow label="Privacy policy" onPress={() => openPage(PAGES.privacy)} />
           <LinkRow label="Terms" onPress={() => openPage(PAGES.terms)} />
         </Section>
-        <DeleteAccount />
+        {!guest && <DeleteAccount />}
       </ScrollView>
     </SafeAreaView>
   );
@@ -128,6 +151,55 @@ function Account() {
           <Button label="Sign out anyway" disabled={busy} onPress={leave} />
         </Sheet>
       )}
+    </Section>
+  );
+}
+
+/**
+ * Today's allowance (ADR 0007, decision 4): a bar and the share that is used, as the server
+ * counts it, and when it starts again. No amount of money. It is there when the screen opens
+ * and changes perhaps once while it is looked at, so nothing about it moves.
+ */
+function Usage() {
+  const allowance = useAllowance();
+  const { color } = useTheme();
+  const today = allowance?.today;
+  const view = today ? allowanceView(today, Date.now()) : null;
+  return (
+    <Section title="Usage">
+      <View style={styles.usage}>
+        <Text variant="ui" style={styles.grow}>
+          Today’s usage
+        </Text>
+        {view && (
+          <Text variant="ui" style={[styles.strong, styles.tabular]}>
+            {view.figure}
+          </Text>
+        )}
+      </View>
+      {view && (
+        <View
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityLabel="Today’s usage"
+          accessibilityValue={{
+            min: 0,
+            max: 100,
+            now: view.percent,
+            text: `${view.figure}. ${view.sentence}`,
+          }}
+          style={[styles.meter, { backgroundColor: color.surfaceStrong }]}
+        >
+          <View style={[styles.used, { backgroundColor: color.tray, width: `${view.percent}%` }]} />
+        </View>
+      )}
+      <Text variant="ui" color="textSoft">
+        {view
+          ? view.sentence
+          : allowance?.unreachable
+            ? "Connect to see what you’ve used today."
+            : " "}
+      </Text>
     </Section>
   );
 }
@@ -256,6 +328,11 @@ const styles = StyleSheet.create({
   column: { padding: space.page, paddingBottom: space.turn, gap: space.section },
   section: { gap: space.small },
   start: { alignSelf: "flex-start" },
+  grow: { flex: 1 },
+  usage: { flexDirection: "row", alignItems: "baseline", gap: space.base },
+  tabular: { fontVariant: ["tabular-nums"] },
+  meter: { height: 6, borderRadius: 3, overflow: "hidden" },
+  used: { height: 6, borderRadius: 3 },
   strong: { fontFamily: "Figtree_600SemiBold" },
   link: { minHeight: size.tap.android, justifyContent: "center", alignSelf: "flex-start" },
   underlined: { textDecorationLine: "underline" },

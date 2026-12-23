@@ -118,3 +118,15 @@ Not checked: the signed-in app on staging or production; Safari, Firefox.
 - [ ] Sentry alert rule for `web.sign_in.google_missing` (runbook, Alerts: "Nobody can sign in"), with the owner
 - [ ] After a restore, send devices' changes newer than the restore point back to the server (review finding 7)
 - [ ] Notifications, search, background sending
+
+# Step 9: The phone catches up
+
+- [x] Shared with the web in `packages/client`: the guest workspace, carried text, allowance wording and reader
+- [x] Signed out, the phone opens on the chat interface with "Sign in" at the top right
+- [x] Sign-in is a sheet that says why; typed text is kept and sent once in; no blank screen while the account opens
+- [x] A new message rests a fifth of the way down, with the end of the last answer in view
+- [x] Settings shows today's usage as a bar and a share; a note by the message box near and at the limit
+- [x] Receipts name the model and no amount, on phone and web
+- [x] The list of models closes from the chip, in the place it was opened
+- [ ] ADR 0007; `pnpm check`, `pnpm test`, the web's browser tests
+- [ ] With the owner: tried in Expo Go on Android and iPhone

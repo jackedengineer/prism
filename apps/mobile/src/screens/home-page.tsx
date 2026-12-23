@@ -4,6 +4,7 @@ import { Appear } from "@/components/appear";
 import { Icon } from "@/components/icon";
 import { Press } from "@/components/press";
 import { Text } from "@/components/text";
+import type { Guest } from "@/guest";
 import { radius, space, useTheme } from "@/theme";
 
 const EXAMPLES = [
@@ -19,7 +20,12 @@ const RISE = 8;
  * Home (brief A1): a new thread, before its first message. The greeting rests on the tray, so
  * it is by the thumb and moves up when the tray grows. Earlier threads are in the tray's sheet.
  */
-export function HomePage(props: { room: number; onExample: (text: string) => void }) {
+export function HomePage(props: {
+  room: number;
+  /** Said once to someone who just signed out, or whose account is gone. */
+  note?: Guest["note"];
+  onExample: (text: string) => void;
+}) {
   const { color } = useTheme();
   return (
     <ScrollView
@@ -27,6 +33,13 @@ export function HomePage(props: { room: number; onExample: (text: string) => voi
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={[styles.page, { paddingBottom: props.room + space.base }]}
     >
+      {props.note && (
+        <Text variant="ui" color="textSoft" accessibilityRole="alert">
+          {props.note === "deleted"
+            ? "Your account is deleted. If you sign in again, you start with a new, empty one."
+            : "You’re signed out. Your threads are no longer kept on this phone."}
+        </Text>
+      )}
       <Appear rise={RISE}>
         <Text variant="display" accessibilityRole="header">
           What do you want to figure out?

@@ -1,7 +1,7 @@
 /**
  * What someone typed before signing in, carried into the app they sign in to (ADR 0006,
  * decision 11). The interface they typed in is replaced by the one for their account, so the
- * words are handed over here: kept in this page only, never saved anywhere, taken once.
+ * words are handed over here: kept in memory only, never saved anywhere, taken once.
  */
 export interface Carried {
   text: string;

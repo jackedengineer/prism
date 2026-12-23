@@ -64,8 +64,9 @@ test("asks before the first message to Anthropic; a no keeps the text, a yes sen
   await expect(page).toHaveURL(/\/t\//);
   await expect(lastAnswer(page)).toContainText("Claude read 1 messages.");
   await expect(lastAnswer(page)).toContainText("You asked: What is a tariff model?");
-  await expect(receipt(page)).toContainText("Claude Opus 5.6");
-  await expect(receipt(page)).toContainText("$");
+  // The receipt names the model that wrote it, and no amount of money (ADR 0007, decision 5).
+  await expect(receipt(page)).toHaveText("Claude Opus 5.6");
+  await expect(lastAnswer(page)).not.toContainText("$");
 
   // Asked once: not for the reply, and not after a reload.
   await send(page, "And a follow-up");

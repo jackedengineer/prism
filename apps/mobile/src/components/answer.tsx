@@ -1,5 +1,5 @@
 import { answerNotice, isWorking, partsText, type ThreadAnswer } from "@prism/client";
-import { apiModelLabel, formatCost, modelInfo } from "@prism/models";
+import { apiModelLabel, modelInfo } from "@prism/models";
 import type { MessagePart } from "@prism/protocol";
 import { useLayoutEffect, useRef } from "react";
 import { AccessibilityInfo, type HostInstance, Pressable, StyleSheet, View } from "react-native";
@@ -33,7 +33,9 @@ export interface AnswerPick {
 const nothing = () => {};
 
 /**
- * One answer: the saved message once it exists, else the live stream. A stop or failure says
+ * One answer: the saved message once it exists, else the live stream. Its receipt names the
+ * model that wrote it and no amount of money (ADR 0007, decision 5): what is used of the
+ * day is in Settings. A stop or failure says
  * what happened and what to do next (brief §16). A tap on a finished answer opens its actions
  * in the tray; the "···" button under it does the same for people who don't tap text.
  */
@@ -124,9 +126,6 @@ export function Answer(props: {
         <View style={styles.receipt}>
           <Text variant="meta" color="textMuted" style={styles.grow}>
             {model}
-            {answer.usage
-              ? ` · ${formatCost(answer.usage.costMicros, { estimated: answer.usage.estimated })}`
-              : ""}
             {servedBy ? ` · Answered because ${asked} declined` : ""}
           </Text>
           {finished && (

@@ -1,4 +1,4 @@
-import { companiesOf, isAllowed, whatToDo } from "@prism/client";
+import { allowanceView, companiesOf, isAllowed, whatToDo } from "@prism/client";
 import { useAnswering } from "@prism/client/react";
 import { PAGES, SUPPORT_EMAIL } from "@prism/protocol";
 import { Link } from "@tanstack/react-router";
@@ -11,7 +11,6 @@ import { Dialog } from "../components/dialog";
 import { useGuest } from "../components/guest";
 import { Icon } from "../components/icon";
 import { Topbar } from "../components/topbar";
-import { allowanceView } from "../data/allowance";
 import { applyTheme, readTheme, saveTheme, THEME_KEY, THEMES, type Theme } from "../data/theme";
 import { initialOf } from "../data/who";
 

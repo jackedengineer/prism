@@ -1,77 +1,25 @@
-import type { Allowance } from "@prism/protocol";
-import {
-  createContext,
-  type ReactNode,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { allowanceView } from "@prism/client";
+import { type AllowanceState, useAllowanceRead } from "@prism/client/react";
+import { createContext, type ReactNode, useContext } from "react";
 import { useApp } from "../app-context";
-import { allowanceView } from "../data/allowance";
-
-interface AllowanceState {
-  /** Null until it has been read once. */
-  today: Allowance | null;
-  /** The last read failed, and there is nothing older to show. */
-  unreachable: boolean;
-  /** Reads it again: after an answer ends, when the tab is looked at again, when the day ends. */
-  refresh: () => void;
-}
 
 const AllowanceContext = createContext<AllowanceState | null>(null);
 
-/**
- * Today's spending against the day's limit (ADR 0006, decision 19). It is the server's count,
- * read when it could have changed, never added up here: answers from the phone count too.
- */
+/** The tab is looked at again. */
+function onLooked(again: () => void): () => void {
+  const looked = () => document.visibilityState === "visible" && again();
+  document.addEventListener("visibilitychange", looked);
+  return () => document.removeEventListener("visibilitychange", looked);
+}
+
+/** Today's allowance for everything in the shell, read by the shared hook (ADR 0006, decision 19). */
 export function AllowanceProvider(props: { children: ReactNode }) {
   const { account, workspaceId, log } = useApp();
-  const [today, setToday] = useState<Allowance | null>(null);
-  const [unreachable, setUnreachable] = useState(false);
-  const reading = useRef(false);
-
-  const refresh = useCallback(() => {
-    if (reading.current) return;
-    reading.current = true;
-    const started = performance.now();
-    account
-      .allowance(workspaceId)
-      .then(
-        (read) => {
-          setToday(read);
-          setUnreachable(false);
-        },
-        (err: unknown) => {
-          setUnreachable(true);
-          log.warn("allowance.read_failed", { err, ms: Math.round(performance.now() - started) });
-        },
-      )
-      .finally(() => {
-        reading.current = false;
-      });
-  }, [account, workspaceId, log]);
-
-  useEffect(() => {
-    refresh();
-    const looked = () => document.visibilityState === "visible" && refresh();
-    document.addEventListener("visibilitychange", looked);
-    return () => document.removeEventListener("visibilitychange", looked);
-  }, [refresh]);
-
-  // A new day: read it then, so "used up" doesn't outlast the day it was true for.
-  const resetsAt = today?.resetsAt;
-  useEffect(() => {
-    if (resetsAt === undefined) return;
-    const wait = resetsAt - Date.now() + 1_000;
-    if (wait <= 0 || wait > 2 ** 31 - 1) return;
-    const timer = setTimeout(refresh, wait);
-    return () => clearTimeout(timer);
-  }, [resetsAt, refresh]);
-
-  const value = useMemo(() => ({ today, unreachable, refresh }), [today, unreachable, refresh]);
+  const value = useAllowanceRead({
+    read: () => account.allowance(workspaceId),
+    onLooked,
+    onFailed: (err, ms) => log.warn("allowance.read_failed", { err, ms }),
+  });
   return <AllowanceContext.Provider value={value}>{props.children}</AllowanceContext.Provider>;
 }
 

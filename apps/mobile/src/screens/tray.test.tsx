@@ -415,8 +415,10 @@ describe("for a screen reader", () => {
       await fireEvent.press(screen.getByRole("button", { name: /^Model: / }));
       await settle();
       expect(focused()).toBe(5);
-      expect(landed()).toBe("header: Answer with");
-      await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+      // On the model that is ticked; what the list is for is the heading beside its chip.
+      expect(landed()).toMatch(/^radio: Simulated/);
+      expect(screen.getByRole("header", { name: "Answer with" })).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: /^Model: /, expanded: true }));
       await settle();
       expect(focused()).toBe(6);
       expect(landed()).toBe("button: Threads");
@@ -607,6 +609,61 @@ describe("a draft", () => {
     await fireEvent.press(await screen.findByRole("button", { name: /^Which index\?/ }));
     await screen.findByText("Use the one on lower(email).");
     await waitFor(() => expect(screen.getByLabelText("Reply").props.value).toBe("taken back"));
+    services.app.workspace.close();
+  });
+});
+
+describe("the list of models", () => {
+  const at = (pageX: number, pageY: number) => ({ nativeEvent: { pageX, pageY } });
+
+  it("closes from the model's chip, which is the only thing that closes it", async () => {
+    const { services } = await answered(REAL);
+    const choose = jest.spyOn(services.actions, "chooseModel");
+    expect(
+      screen.getByRole("button", { name: "Model: Claude Opus 5.6", expanded: false }),
+    ).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Model: Claude Opus 5.6" }));
+    expect(screen.getByRole("header", { name: "Answer with" })).toBeTruthy();
+    // The same chip, now saying the list is open; no close button anywhere else.
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Model: Claude Opus 5.6", expanded: true }),
+    );
+    expect(screen.queryByRole("header", { name: "Answer with" })).toBeNull();
+    expect(screen.getByLabelText("Reply")).toBeTruthy();
+    expect(choose).not.toHaveBeenCalled();
+    services.app.workspace.close();
+  });
+
+  it("is not closed by the second half of the tap that opened it", async () => {
+    const { services } = await answered(REAL);
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Model: Claude Opus 5.6" }),
+      at(300, 790),
+    );
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Model: Claude Opus 5.6", expanded: true }),
+      at(302, 791),
+    );
+    expect(screen.getByRole("header", { name: "Answer with" })).toBeTruthy();
+    // A press a moment later, in the same place, is meant.
+    await act(async () => new Promise((r) => setTimeout(r, 300)));
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Model: Claude Opus 5.6", expanded: true }),
+      at(302, 791),
+    );
+    expect(screen.queryByRole("header", { name: "Answer with" })).toBeNull();
+    services.app.workspace.close();
+  });
+
+  it("opened from an answer, has a close button where the chip would be", async () => {
+    const { services } = await answered(REAL);
+    await fireEvent.press(screen.getByRole("button", { name: "Answer actions" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Try another model" }));
+    expect(screen.getByRole("header", { name: "Ask again with" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Model: / })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("header", { name: "Ask again with" })).toBeNull();
     services.app.workspace.close();
   });
 });

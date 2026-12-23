@@ -1,17 +1,17 @@
-import { Workspace } from "@prism/client";
 import type { Logger } from "@prism/observability";
 import type { SqlDb, SqlTx } from "@prism/sync";
+import { Workspace } from "./workspace";
 
 /**
  * A database that holds nothing: every read finds no rows and every write is dropped. It is
  * what the interface reads while nobody is signed in, so the same screens work without an
- * account, a file on this browser, or a connection.
+ * account, a file on this device, or a connection.
  */
 const nothing: SqlTx = {
   run: async () => {},
   all: async () => [],
 };
-const emptyDb: SqlDb = {
+export const emptyDb: SqlDb = {
   ...nothing,
   transaction: (fn) => fn(nothing),
   scratch: (fn) => fn(nothing),
@@ -19,7 +19,7 @@ const emptyDb: SqlDb = {
 
 /**
  * The workspace of someone who isn't signed in (ADR 0006, decision 10): no threads, no saved
- * settings, and never a connection, because this tab is never made the one that syncs.
+ * settings, and never a connection, because it is never made the one that syncs.
  */
 export function openGuestWorkspace(log: Logger): Promise<Workspace> {
   return Workspace.open({

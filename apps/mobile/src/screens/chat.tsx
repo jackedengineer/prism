@@ -37,14 +37,17 @@ import {
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useServices } from "@/app-context";
+import { useAllowance } from "@/components/allowance";
 import type { AnswerPick } from "@/components/answer";
 import { Appear } from "@/components/appear";
 import { Button } from "@/components/button";
 import { Icon } from "@/components/icon";
+import { Press } from "@/components/press";
 import { ReportSheet } from "@/components/report-sheet";
 import { Text } from "@/components/text";
 import { ThreadOptions } from "@/components/thread-options";
-import { space, useTheme } from "@/theme";
+import { useGuest } from "@/guest";
+import { size, space, useTheme } from "@/theme";
 import { ActionsPanel } from "@/tray/actions-panel";
 import { ComposePanel } from "@/tray/compose-panel";
 import { clamp01 } from "@/tray/geometry";
@@ -113,7 +116,17 @@ export function Chat(props: { initialThreadId?: string | null }) {
   const { permittedModel, options, chooseModel } = useAnswering();
   const { color } = useTheme();
   const insets = useSafeAreaInsets();
-  const [threadId, setThreadId] = useState<string | null>(props.initialThreadId ?? null);
+  const guest = useGuest();
+  // Nobody signed in has no threads: a link to one asks them to sign in, from Home.
+  const [threadId, setThreadId] = useState<string | null>(
+    guest ? null : (props.initialThreadId ?? null),
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: asked once, as the screen opens.
+  useEffect(() => {
+    if (guest && props.initialThreadId) guest.signIn("thread");
+  }, []);
+  /** An example chosen by someone who isn't signed in: its words, for the message box. */
+  const [fill, setFill] = useState<{ text: string } | null>(null);
   const [tray, setTray] = useState<TrayState>(TRAY_AT_REST);
   const trayNow = useRef(tray);
   /** The answer the tray's actions are for. Kept after they close, while they fade. */
@@ -218,6 +231,11 @@ export function Chat(props: { initialThreadId?: string | null }) {
     // However the answer started, the pill has no use for the keyboard.
     if (answering) Keyboard.dismiss();
   }, [answering]);
+  // What is used of the day can have changed: a thread was opened, or an answer has ended.
+  const readAllowance = useAllowance()?.refresh;
+  useEffect(() => {
+    if (!answering) readAllowance?.();
+  }, [answering, readAllowance]);
   // Nothing the tray had open applies to a thread that is gone. The threads sheet is not
   // about this thread, so it is left as it is (nothing can be open under it).
   useEffect(() => {
@@ -263,6 +281,12 @@ export function Chat(props: { initialThreadId?: string | null }) {
     else if (view) await actions.reply(view, text, modelId);
   };
   const sendExample = async (text: string) => {
+    if (guest) {
+      // Its words go in the box, where they stay until the person is in.
+      setFill({ text });
+      guest.signIn("send");
+      return;
+    }
     const modelId = await permittedModel();
     if (modelId) await send(text, modelId);
   };
@@ -330,6 +354,29 @@ export function Chat(props: { initialThreadId?: string | null }) {
               <Text ref={landAt("page")} variant="ui" accessibilityRole="header">
                 Prism
               </Text>
+              <View style={styles.grow} />
+              {guest ? (
+                // The opposite of the page, like everything you act with; small, at the top.
+                <Press
+                  onPress={() => guest.signIn("button")}
+                  hitSlop={6}
+                  style={[styles.signIn, { backgroundColor: color.tray }]}
+                >
+                  <Text variant="ui" color="onTray">
+                    Sign in
+                  </Text>
+                </Press>
+              ) : (
+                <Press
+                  accessibilityLabel="Account and settings"
+                  onPress={() => router.push("/settings")}
+                  style={styles.account}
+                >
+                  <View style={[styles.who, { backgroundColor: color.surface }]}>
+                    <Icon name="person" color={color.text} small />
+                  </View>
+                </Press>
+              )}
             </Appear>
           ) : (
             <Appear key={threadId} style={styles.brand}>
@@ -351,6 +398,7 @@ export function Chat(props: { initialThreadId?: string | null }) {
           <Appear key="home" style={styles.grow}>
             <HomePage
               room={room}
+              note={guest?.note ?? null}
               onExample={(text) => void sendExample(text).catch(failed("home.example_failed"))}
             />
           </Appear>
@@ -407,11 +455,13 @@ export function Chat(props: { initialThreadId?: string | null }) {
               onSend={send}
               onThreads={openThreads}
               onModels={(e) => {
+                if (guest) return guest.signIn("model");
                 arm(e);
                 Keyboard.dismiss();
                 act({ type: "models" });
               }}
               onScrolls={setBoxScrolls}
+              fill={fill}
             />
           ),
           status: (
@@ -477,8 +527,14 @@ export function Chat(props: { initialThreadId?: string | null }) {
               chosenId={
                 tray.modelsFor === "retry" ? (picked?.modelId ?? null) : (options?.modelId ?? null)
               }
+              closeWith={tray.modelsFor === "retry" ? "button" : "chip"}
               onPick={(id, e) => void pickModel(id, e).catch(failed("models.save_failed"))}
-              onClose={() => act({ type: "close" })}
+              onClose={(e) => {
+                // The chip is under the thumb that opened the list: the second half of a
+                // double tap doesn't close it again.
+                if (e && stray(e)) return;
+                act({ type: "close" });
+              }}
             />
           ),
         }}
@@ -530,5 +586,20 @@ const styles = StyleSheet.create({
     paddingRight: space.tight,
   },
   brand: { flexDirection: "row", alignItems: "center", gap: space.small },
+  signIn: {
+    minHeight: 36,
+    justifyContent: "center",
+    paddingHorizontal: space.base,
+    marginRight: space.page - space.tight,
+    borderRadius: 18,
+  },
+  account: {
+    width: size.tap.android,
+    height: size.tap.android,
+    marginRight: space.small,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  who: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },
   missing: { alignItems: "center", justifyContent: "center", gap: space.base, padding: space.page },
 });

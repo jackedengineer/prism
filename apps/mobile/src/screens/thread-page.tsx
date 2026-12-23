@@ -27,8 +27,9 @@ import { StaleWaiting } from "@/components/stale-waiting";
 import { Text } from "@/components/text";
 import { radius, size, space, useTheme } from "@/theme";
 import { MS } from "@/tray/motion";
+import { landing } from "@/utils/landing";
 
-/** A message you just sent comes to rest this far under the bar. */
+/** The page starts this far under the bar. */
 const TOP_GAP = 12;
 /** Other turns step back this far while one answer's actions are open. */
 const DIMMED = 0.4;
@@ -57,7 +58,9 @@ export interface ThreadPageProps {
 
 /**
  * A thread (brief A2), for reading. The page never scrolls by itself while an answer arrives;
- * the one scroll Prism makes is to bring a message you just sent to the top.
+ * the one scroll Prism makes is to bring a message you just sent up the page: to the top for
+ * the first, and after that to where the end of the last answer is still in view above it
+ * (ADR 0007, decision 3).
  */
 export function ThreadPage(props: ThreadPageProps) {
   const { threadId, view, unshown, answering, selected, sentAt, room } = props;
@@ -97,7 +100,12 @@ export function ThreadPage(props: ThreadPageProps) {
   // brought to the top.
   const [freshId, setFreshId] = useState<string | null>(null);
 
-  // The one scroll: that message comes to the top, once, when it has a place.
+  const rows = rowsOf(view, unshown);
+  const lastId = rows.at(-1)?.id;
+  /** How far under the bar the message just sent rests. */
+  const land = landing(viewport, rows[0]?.id === freshId);
+
+  // The one scroll: that message comes up the page, once, when it has a place.
   const tops = useRef(new Map<string, number>());
   const broughtUp = useRef<string | null>(null);
   const bringUp = () => {
@@ -105,19 +113,17 @@ export function ThreadPage(props: ThreadPageProps) {
     const top = tops.current.get(freshId);
     if (top === undefined) return;
     broughtUp.current = freshId;
-    scroller.current?.scrollTo({ y: Math.max(0, top - TOP_GAP), animated: !still });
+    scroller.current?.scrollTo({ y: Math.max(0, top - land), animated: !still });
   };
   useEffect(bringUp);
   const place = (id: string) => (y: number) => {
     tops.current.set(id, y);
     if (id === freshId) bringUp();
   };
-  const rows = rowsOf(view, unshown);
-  const lastId = rows.at(-1)?.id;
-  // Tall enough that the new message can sit at the top with its answer growing under it.
+  // Tall enough that the new message can rest there with its answer growing under it.
   const tall = (id: string) =>
     id === freshId && id === lastId && viewport > 0
-      ? { minHeight: viewport - room - TOP_GAP }
+      ? { minHeight: viewport - room - land }
       : undefined;
 
   return (

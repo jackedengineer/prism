@@ -28,6 +28,12 @@ const SHAPES = {
     </>
   ),
   prism: () => <Path d="M12 4.5 20.5 19h-17Z" />,
+  person: () => (
+    <>
+      <Circle cx="12" cy="8.5" r="3.5" />
+      <Path d="M5 19.5c1.1-3.1 3.7-4.7 7-4.7s5.9 1.6 7 4.7" />
+    </>
+  ),
   more: (c: string) => (
     <>
       <Circle cx="5.5" cy="12" r="1.4" fill={c} stroke="none" />

@@ -1,3 +1,4 @@
+import { carry } from "@prism/client";
 import { useAnswering, useDraft } from "@prism/client/react";
 import { modelInfo } from "@prism/models";
 import { tray as trayTokens } from "@prism/tokens";
@@ -15,8 +16,9 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-na
 import { useServices } from "@/app-context";
 import { Icon } from "@/components/icon";
 import { Press } from "@/components/press";
-import { Text } from "@/components/text";
+import { useGuest } from "@/guest";
 import { size, useTheme } from "@/theme";
+import { ModelChip } from "./model-chip";
 import { ALWAYS, EASE_GROW, EASE_OUT, MS } from "./motion";
 
 const ROW = trayTokens.row;
@@ -45,6 +47,8 @@ export interface ComposePanelProps {
   landRef?: Ref<HostInstance> | undefined;
   /** The box is scrolling its own text, so a drag on it is not for the tray. */
   onScrolls: (scrolls: boolean) => void;
+  /** Words to put in the box: an example someone who isn't signed in chose. */
+  fill?: { text: string } | null;
 }
 
 /**
@@ -52,6 +56,10 @@ export interface ComposePanelProps {
  * is one row. Focused or holding text, the box takes a row of its own above the buttons and
  * grows to five lines, then scrolls. Drafts are kept on this device a second after typing
  * stops, and a failed send gives the text back.
+ *
+ * Nobody signed in: the box is typed in all the same. Sending asks to sign in and leaves the
+ * words where they are; they are carried into the account's app and sent there (ADR 0007,
+ * decision 2). Nothing is saved meanwhile, because there is nowhere to save it.
  *
  * The box takes touches only while it is being typed in. On Android a text field that is
  * touched tells its parents to leave the touch alone, and Gesture Handler then cancels the
@@ -64,6 +72,7 @@ export function ComposePanel(props: ComposePanelProps) {
   const { permittedModel, options } = useAnswering();
   const { color, text: type } = useTheme();
   const { threadId } = props;
+  const guest = useGuest();
   const [sending, setSending] = useState(false);
   const [focused, setFocused] = useState(false);
   // The shared hook keeps each thread's text, saves it a second after typing stops and when
@@ -84,10 +93,10 @@ export function ComposePanel(props: ComposePanelProps) {
   const save = useCallback(
     (id: string | null, text: string) => {
       if (waiting.current?.threadId === id) waiting.current = null;
-      if (id !== null && dead.current.has(id)) return Promise.resolve();
+      if (guest || (id !== null && dead.current.has(id))) return Promise.resolve();
       return actions.saveDraft(id, text);
     },
-    [actions],
+    [actions, guest],
   );
   const draft = useDraft(threadId, app.account.deviceId, save);
   useEffect(
@@ -147,9 +156,23 @@ export function ComposePanel(props: ComposePanelProps) {
     waiting.current = { threadId, text };
     draft.setText(text);
   };
+  // What is in the box goes with someone who signs in.
+  useEffect(() => {
+    if (guest) carry.keep(draft.text);
+  }, [guest, draft.text]);
+  const { fill } = props;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when new words are handed over.
+  useEffect(() => {
+    if (fill) typed(fill.text);
+  }, [fill]);
 
   const send = async () => {
     if (!canSend) return;
+    if (guest) {
+      // The text stays in the box, and is sent once they are in.
+      guest.signIn("send");
+      return;
+    }
     const value = draft.text;
     setSending(true);
     try {
@@ -172,6 +195,25 @@ export function ComposePanel(props: ComposePanelProps) {
       setSending(false);
     }
   };
+
+  // What was typed before signing in arrives with the person, on Home, where it was typed;
+  // sent at once if sending is what asked for the sign-in.
+  const [arrived, setArrived] = useState(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the box is first drawn.
+  useEffect(() => {
+    if (guest || threadId !== null) return;
+    const carried = carry.take();
+    if (!carried) return;
+    typed(carried.text);
+    setArrived(carried.send);
+  }, []);
+  const sendArrived = useRef(send);
+  sendArrived.current = send;
+  useEffect(() => {
+    if (!arrived || !canSend) return;
+    setArrived(false);
+    void sendArrived.current();
+  }, [arrived, canSend]);
 
   const models = options?.models ?? [];
   const chosen = options ? modelInfo(options.modelId) : undefined;
@@ -245,18 +287,15 @@ export function ComposePanel(props: ComposePanelProps) {
             style={styles.rest}
           />
         )}
-        <Press
-          accessibilityLabel={`Model: ${none ? "No model available" : (chosen?.label ?? "")}`}
-          disabled={gone || models.length === 0}
+        <ModelChip
+          label={none ? "No model available" : (chosen?.label ?? "")}
+          short={none ? "No model" : (chosen?.short ?? "")}
+          open={false}
+          // Someone who isn't signed in has no list yet: the chip asks them to sign in.
+          canOpen={models.length > 0 || guest !== null}
+          disabled={gone || (models.length === 0 && !guest)}
           onPress={props.onModels}
-          hitSlop={{ top: 6, bottom: 6 }}
-          style={[styles.chip, { backgroundColor: color.trayRaised }]}
-        >
-          <Text variant="ui" color="onTray" numberOfLines={1}>
-            {none ? "No model" : (chosen?.short ?? "")}
-          </Text>
-          {models.length > 0 && <Icon name="down" color={color.traySoft} small />}
-        </Press>
+        />
         <Press
           accessibilityLabel="Send"
           disabled={!canSend}
@@ -284,15 +323,4 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   fill: { position: "absolute", width: 40, height: 40, borderRadius: 20 },
-  chip: {
-    minHeight: 36,
-    maxWidth: "50%",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 2,
-    marginRight: 4,
-    paddingLeft: 14,
-    paddingRight: 8,
-    borderRadius: 18,
-  },
 });

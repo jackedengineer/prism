@@ -5,7 +5,7 @@ import {
   type StreamState,
   type ThreadAnswer,
 } from "@prism/client";
-import { apiModelLabel, formatCost, modelInfo } from "@prism/models";
+import { apiModelLabel, modelInfo } from "@prism/models";
 import type { MessagePart } from "@prism/protocol";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { useApp } from "../app-context";
@@ -98,11 +98,6 @@ export function Answer(props: {
           <p className="receipt">
             <span>{model}</span>
             {servedBy && <span>Answered because {asked} declined</span>}
-            {answer.usage && (
-              <span className="receipt-cost">
-                {formatCost(answer.usage.costMicros, { estimated: answer.usage.estimated })}
-              </span>
-            )}
           </p>
           {text && (
             <div className="answer-actions">

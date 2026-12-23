@@ -9,11 +9,13 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { type Services, ServicesProvider } from "@/app-context";
 import type { PhoneSession } from "@/auth/session";
+import { AllowanceProvider } from "@/components/allowance";
 import { PermissionSheet } from "@/components/permission-sheet";
 import { openAccountDb } from "@/data/account-db";
 import type { App } from "@/data/boot";
 import { fakeSqlite } from "@/data/fake-sqlite";
 import { alwaysLeader, noTabs } from "@/data/single-process";
+import { GuestProvider, type Guest as GuestState } from "@/guest";
 
 export const account = {
   userId: "0190f0f0-0000-7000-8000-000000000001",
@@ -169,7 +171,31 @@ export function Signed(props: { services: Services; children: ReactNode }) {
               actions={props.services.actions}
               renderRequest={(r) => <PermissionSheet key={r.company.id} request={r} />}
             >
-              {props.children}
+              <AllowanceProvider>{props.children}</AllowanceProvider>
+            </AnsweringProvider>
+          </ServicesProvider>
+        </WorkspaceProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
+  );
+}
+
+/** The app as it is before anyone signs in: `guestServices()`, and a sign-in that can be watched. */
+export function Guest(props: {
+  services: Services;
+  signIn?: () => Promise<boolean>;
+  note?: GuestState["note"];
+  children: ReactNode;
+}) {
+  return (
+    <GestureHandlerRootView style={StyleSheet.absoluteFill}>
+      <SafeAreaProvider initialMetrics={metrics}>
+        <WorkspaceProvider workspace={props.services.app.workspace}>
+          <ServicesProvider services={props.services}>
+            <AnsweringProvider actions={props.services.actions} renderRequest={() => null}>
+              <GuestProvider signIn={props.signIn ?? (async () => false)} note={props.note ?? null}>
+                {props.children}
+              </GuestProvider>
             </AnsweringProvider>
           </ServicesProvider>
         </WorkspaceProvider>

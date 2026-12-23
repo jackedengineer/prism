@@ -9,6 +9,7 @@ import { Icon } from "@/components/icon";
 import { Press } from "@/components/press";
 import { SyncLine } from "@/components/sync-line";
 import { Text } from "@/components/text";
+import { useGuest } from "@/guest";
 import { radius, size, useTheme } from "@/theme";
 import { rowTime } from "@/utils/row-time";
 
@@ -78,6 +79,7 @@ export function ThreadsList(props: ThreadsListProps) {
   const { app } = useServices();
   const { color } = useTheme();
   const insets = useSafeAreaInsets();
+  const guest = useGuest();
   const threads = useLiveQuery(
     (store) => threadList(store, app.account.deviceId),
     [app.account.deviceId],
@@ -137,7 +139,25 @@ export function ThreadsList(props: ThreadsListProps) {
       <View
         style={[styles.foot, { borderColor: color.trayRaised, paddingBottom: insets.bottom + 8 }]}
       >
-        <SyncLine color="traySoft" />
+        {guest ? (
+          // Nothing is kept or synced for nobody: what an account is for, and the way in.
+          <View style={styles.guest}>
+            <Text variant="ui" color="traySoft">
+              Sign in to keep your threads, on your phone and the web.
+            </Text>
+            <Press
+              accessibilityLabel="Sign in to Prism"
+              onPress={() => guest.signIn("button")}
+              style={[styles.new, styles.start, { backgroundColor: color.onTray }]}
+            >
+              <Text variant="ui" style={{ color: color.tray }}>
+                Sign in
+              </Text>
+            </Press>
+          </View>
+        ) : (
+          <SyncLine color="traySoft" />
+        )}
         <Press onPress={props.onSettings} style={styles.settings}>
           <Icon name="settings" color={color.traySoft} />
           <Text variant="ui" color="onTray">
@@ -230,6 +250,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
+  guest: { gap: 10, paddingHorizontal: 12, paddingTop: 6, paddingBottom: 4 },
+  start: { alignSelf: "flex-start" },
   settings: {
     minHeight: size.tap.android,
     flexDirection: "row",

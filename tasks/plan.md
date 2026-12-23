@@ -76,3 +76,29 @@ The owner's words (23 December): "the person should directly land on the chat in
 | The sign-in dialog stops Google's button | The dialog is moved, never faded or hidden; the deploy check opens the dialog on staging against real Google |
 | A typed message is lost or sent twice on sign-in | Carried once, tested: sent once when Send asked for the sign-in, left in the box otherwise |
 | The guest interface reads or writes something | Its database holds nothing and drops every write; it is never the tab that syncs |
+
+# Step 9: The phone catches up
+
+The web moved ahead of the phone app in Steps 7 and 8, on the owner's instruction to leave the phone alone. On 23 December the owner asked for the changes that matter most to be carried over, without making the phone a copy of the web. ADR 0007.
+
+## What it covers
+
+1. **Chat first.** Someone who isn't signed in opens on Home and the tray, over a workspace that holds nothing (the same one the web uses, now in `packages/client`). A small "Sign in" button is at the top right.
+2. **Sign-in is a sheet on that screen.** It says why it opened, has the one way in, the age and terms line, and "Not now". What was typed stays in the box and is sent once the person is in. The account's data opens behind the sheet: no blank screen.
+3. **A new message keeps the end of the last answer in view.** It rests about a fifth of the way down the page, not at the top. The first message of a thread still starts at the top.
+4. **Today's usage.** A bar and a share in Settings, and a note by the message box from four fifths used. Same wording and reader as the web (`packages/client`).
+5. **No amounts of money on messages**, on the phone and the web: a receipt names the model, not the cost.
+6. **The list of models closes where it was opened.** The chip stays in its place at the foot of the list.
+
+## Not in this step
+
+- The web's theme choice, keyboard list and sidebar: the phone follows the system's theme and has no keyboard or sidebar.
+- A new production Android build: after the owner has tried this in Expo Go.
+
+## Risks
+
+| Risk | What we do |
+| --- | --- |
+| None of this can be seen on a device from here | Component tests on every behaviour; the owner tries it in Expo Go before a production build |
+| The sign-in sheet hides the terms line at large text sizes | Everything in the sheet scrolls together, as the permission sheet does |
+| A guest's screens write to a database that isn't there | The guest workspace drops every write; the tests run the real screens over it |

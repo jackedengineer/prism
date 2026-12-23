@@ -1,4 +1,11 @@
-import { AccountApi, Actions, StreamRegistry, Telemetry, Timings } from "@prism/client";
+import {
+  AccountApi,
+  Actions,
+  openGuestWorkspace,
+  StreamRegistry,
+  Telemetry,
+  Timings,
+} from "@prism/client";
 import { AnsweringProvider, WorkspaceProvider } from "@prism/client/react";
 import { consoleSink, createLogger } from "@prism/observability";
 import { PAGES } from "@prism/protocol";
@@ -14,7 +21,6 @@ import { type GoogleMissing, SignIn } from "./components/sign-in";
 import { boot } from "./data/boot";
 import { API_URL, SENTRY_DSN } from "./data/config";
 import { BufferedReporter, startSentry } from "./data/error-reporting";
-import { openGuestWorkspace } from "./data/guest";
 import { eraseLeftovers } from "./data/leftovers";
 import { type Account, SessionManager } from "./data/session";
 import { forget } from "./data/who";

@@ -1,4 +1,5 @@
 import type { Company, CompanyId } from "@prism/models";
+import type { Allowance } from "@prism/protocol";
 import type { LocalStore } from "@prism/sync";
 import {
   createContext,
@@ -292,4 +293,71 @@ export function useDraft(
   }, []);
 
   return { text: box.text, setText, clear };
+}
+
+/** Today's allowance as it was last read. */
+export interface AllowanceState {
+  /** Null until it has been read once. */
+  today: Allowance | null;
+  /** The last read failed, and there is nothing older to show. */
+  unreachable: boolean;
+  /** Reads it again: after an answer ends, when the app is looked at again, when the day ends. */
+  refresh: () => void;
+}
+
+/**
+ * Today's use of the day's allowance (ADR 0006, decision 19). It is the server's count, read
+ * when it could have changed and never added up on the device: answers from the user's other
+ * devices count too. Each app says how to read it and how it knows it is being looked at again.
+ */
+export function useAllowanceRead(how: {
+  read: () => Promise<Allowance>;
+  /** Calls `again` each time the app comes back into view. Returns how to stop. */
+  onLooked: (again: () => void) => () => void;
+  /** A read failed, after this many milliseconds. For the log; never shown. */
+  onFailed: (err: unknown, ms: number) => void;
+}): AllowanceState {
+  const [today, setToday] = useState<Allowance | null>(null);
+  const [unreachable, setUnreachable] = useState(false);
+  const reading = useRef(false);
+  const latest = useRef(how);
+  latest.current = how;
+
+  const refresh = useCallback(() => {
+    if (reading.current) return;
+    reading.current = true;
+    const started = performance.now();
+    // A read that throws before it starts is a failed read too, not a crash of the screen.
+    new Promise<Allowance>((resolve) => resolve(latest.current.read()))
+      .then(
+        (read) => {
+          setToday(read);
+          setUnreachable(false);
+        },
+        (err: unknown) => {
+          setUnreachable(true);
+          latest.current.onFailed(err, Math.round(performance.now() - started));
+        },
+      )
+      .finally(() => {
+        reading.current = false;
+      });
+  }, []);
+
+  useEffect(() => {
+    refresh();
+    return latest.current.onLooked(refresh);
+  }, [refresh]);
+
+  // A new day: read it then, so "used up" doesn't outlast the day it was true for.
+  const resetsAt = today?.resetsAt;
+  useEffect(() => {
+    if (resetsAt === undefined) return;
+    const wait = resetsAt - Date.now() + 1_000;
+    if (wait <= 0 || wait > 2 ** 31 - 1) return;
+    const timer = setTimeout(refresh, wait);
+    return () => clearTimeout(timer);
+  }, [resetsAt, refresh]);
+
+  return useMemo(() => ({ today, unreachable, refresh }), [today, unreachable, refresh]);
 }
