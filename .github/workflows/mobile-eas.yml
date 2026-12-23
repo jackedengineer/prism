@@ -2,7 +2,8 @@
 # "preview" channel, which Expo Go (iPhone) and preview builds (Android) open. Those talk to
 # staging. Run it by hand (Actions → Phone app (EAS) → Run) and pick a build to make an Android
 # app; a build is needed when native modules or app config change, and for every production
-# release. Production builds take no over-the-air updates. Needs the EXPO_TOKEN secret.
+# release. Production builds take their updates from the "production" channel, published when
+# production is deployed (deploy-production.yml). Needs the EXPO_TOKEN secret.
 name: Phone app (EAS)
 
 on:
@@ -44,10 +45,6 @@ jobs:
         working-directory: apps/mobile
     env:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-      # Baked into the update's JavaScript (eas.json sets the same for builds).
-      EXPO_PUBLIC_PRISM_URL: https://${{ vars.STAGING_HOST }}
-      EXPO_PUBLIC_PRISM_ENV: staging
-      EXPO_PUBLIC_SENTRY_DSN: ${{ vars.EXPO_PUBLIC_SENTRY_DSN }}
     steps:
       - name: Check the settings are present
         working-directory: .
@@ -85,8 +82,8 @@ jobs:
           echo "profile=$profile" >> "$GITHUB_OUTPUT"
       - name: Publish the update for Expo Go and preview builds
         run: |
-          npx -y eas-cli@latest update --channel preview --platform all --non-interactive \
-            --message "$(git log -1 --format=%h): $(git log -1 --format=%s | cut -c1-60)" --json > "$RUNNER_TEMP/update.json"
+          # Bundled with the settings eas.json gives the preview build: staging.
+          bash scripts/publish-update.sh preview
           id=$(jq -r '.expo.extra.eas.projectId' app.json)
           {
             echo "### Open on a phone"

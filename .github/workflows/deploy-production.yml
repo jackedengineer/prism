@@ -1,5 +1,6 @@
 # Deploys production, only by hand and only from main (Actions → Deploy production → Run), and
-# only a commit that passed CI and is what staging runs. What it does: deploy.yml.
+# only a commit that passed CI and is what staging runs. What it does: deploy.yml. Then it sends
+# the same commit's phone app, over the air, to the apps people have installed (ADR 0009).
 name: Deploy production
 
 on:
@@ -40,3 +41,44 @@ jobs:
       host: ${{ vars.PRODUCTION_HOST || 'prism.jacked.dev' }}
       ref: ${{ github.sha }}
     secrets: inherit
+
+  # After the servers, so an installed app never gets code that needs a server not yet there.
+  phone:
+    name: Phone update for installed apps
+    needs: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: mobile-eas
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    steps:
+      - name: Check the settings are present
+        working-directory: .
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::Add the EXPO_TOKEN secret for this repository (expo.dev → Account settings → Access tokens). The servers are deployed; only the phone update was not sent."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        working-directory: .
+      - name: Sign in to Expo
+        run: npx -y eas-cli@latest whoami
+      - name: Publish the update to the production channel
+        env:
+          WANT: https://${{ vars.PRODUCTION_HOST || 'prism.jacked.dev' }}
+        run: |
+          # An installed app must talk to the site this run just deployed, and no other.
+          url=$(jq -r '.build.production.env.EXPO_PUBLIC_PRISM_URL' eas.json)
+          [ "$url" = "$WANT" ] || { echo "::error::eas.json points production apps at '$url', not $WANT"; exit 1; }
+          bash scripts/publish-update.sh production

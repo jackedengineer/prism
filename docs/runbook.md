@@ -175,6 +175,7 @@ Two environments, set up the same way. The text below names staging; production 
 | Session secret | `STAGING_AUTH_SECRET` | made on the first deploy and kept only in Cloudflare |
 | Metrics dataset | `prism_metrics_staging` | `prism_metrics` |
 | Phone app | Expo Go and the `preview` build | the `production` and `production-apk` builds |
+| Phone updates | `preview` channel, after CI passes on `main` | `production` channel, with each production deploy |
 | Expo Go can sign in | yes | no: its address isn't in `APP_REDIRECTS` |
 
 The databases are separate because each environment's hourly job finishes the deletions it finds in its own database, against its own workspaces. In one shared database, staging would mark production's deletions as done without erasing anything. They do share one Neon server: resetting its password means deploying both.
@@ -237,7 +238,7 @@ Each asks which version (the deploy tags versions with the commit). Then fix for
 
 ## Phone app (EAS)
 
-**Where it runs.** `.github/workflows/mobile-eas.yml`, after CI passes on main, publishes an over-the-air update to the `preview` channel. Those updates and the `preview` build point at staging. Run it by hand and pick a build to make an Android app; a new build is needed when native modules, permissions or app config change, and for every production release.
+**Where it runs.** `.github/workflows/mobile-eas.yml`, after CI passes on main, publishes an over-the-air update to the `preview` channel. Those updates and the `preview` build point at staging. `Deploy production` publishes the same for the `production` channel, which production builds open (ADR 0009). Both use `apps/mobile/scripts/publish-update.sh <channel>`; `DRY_RUN=1` runs it without publishing. Run it by hand and pick a build to make an Android app; a new build is needed when native modules, permissions or app config change, and for every production release.
 
 | Build | Talks to | For |
 |---|---|---|
@@ -245,7 +246,7 @@ Each asks which version (the deploy tags versions with the commit). Then fix for
 | `production-apk` | production | An APK to install straight on a phone |
 | `production` | production | The bundle to upload to Google Play |
 
-Production builds take no over-the-air updates: nothing is published to their channel, because an update made for newer native code could stop an installed app from starting. All three use the same app ID, so installing one replaces another; the app then signs out, because its sign-in belongs to the other server. Google signs the Play version with its own key, so remove an APK before installing from Play.
+A production build takes an update only if both were made from the same native code (libraries, app config, icons): the update's runtime is a hash of those. The deploy's summary says how many Android builds will take it. **"No Android build can take it yet"** means the native side changed since the last build: make a new `production-apk` or `production` build and install or release it; until then installed apps keep the last update they took. An installed app shows an update within two fresh starts (one downloads it, the next uses it). Builds from before 23 December 2026 take no updates. All three use the same app ID, so installing one replaces another; the app then signs out, because its sign-in belongs to the other server. Google signs the Play version with its own key, so remove an APK before installing from Play.
 
 **Settings.** `EXPO_TOKEN` (secret, from expo.dev → Account settings → Access tokens). `EXPO_PUBLIC_SENTRY_DSN` (variable, a Sentry project for React Native); without it the app sends no errors.
 
@@ -253,4 +254,6 @@ Production builds take no over-the-air updates: nothing is published to their ch
 
 **Sign-in from Expo Go.** The server hands codes only to listed addresses (`APP_REDIRECTS`). Staging lists our Expo project's preview channel, exactly as `apps/mobile/src/auth/redirect.ts` sends it; builds use `prism://auth`. If sign-in says "This link didn't come from the Prism app", the address the app sent isn't listed: compare it with `APP_REDIRECTS` in `apps/api/wrangler.jsonc`.
 
-**Roll back an update.** expo.dev → prism → Updates → the previous group → Republish, or `eas update:republish --group <id>`.
+**Roll back an update.** expo.dev → prism → Updates → the previous group on that channel → Republish, or `eas update:republish --group <id>`. For production, also consider whether the servers need rolling back: the update was published with them.
+
+**An installed app didn't update.** In order: the deploy's `Phone update for installed apps` job passed; its summary counts at least one build; the app was fully closed and opened twice; the installed build is one made after 23 December 2026 (expo.dev → Builds shows each build's runtime version, which must equal the update's).

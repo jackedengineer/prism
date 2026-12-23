@@ -81,5 +81,7 @@ jobs:
         run: pnpm -F @prism/mobile run doctor
       - name: Only the permissions we tell Google Play about
         run: node apps/mobile/scripts/check-permissions.mjs
-      - name: Bundle for Android and iPhone with the shared packages
-        run: pnpm -F @prism/mobile run bundle
+      # The same script that publishes, stopping before it talks to Expo: bundles both phones with
+      # production's settings and checks the bundle names production's server.
+      - name: Bundle for Android and iPhone as a production update would
+        run: DRY_RUN=1 bash apps/mobile/scripts/publish-update.sh production
