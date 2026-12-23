@@ -39,4 +39,13 @@ describe("what is typed before signing in", () => {
     carry.keep("  two lines\n  kept  ");
     expect(carry.take()?.text).toBe("  two lines\n  kept  ");
   });
+
+  it("can be read without being taken, for a sign-in that leaves the page", () => {
+    expect(carry.held()).toBeNull();
+    carry.keep("Still here");
+    carry.thenSend(true);
+    expect(carry.held()).toEqual({ text: "Still here", send: true });
+    expect(carry.take()).toEqual({ text: "Still here", send: true });
+    expect(carry.held()).toBeNull();
+  });
 });

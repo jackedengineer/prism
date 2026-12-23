@@ -130,3 +130,14 @@ Not checked: the signed-in app on staging or production; Safari, Firefox.
 - [x] The list of models closes from the chip, in the place it was opened
 - [x] ADR 0007; `pnpm check`, `pnpm test`, the web's browser tests (96); staging deployed and opened in a full browser; phone update published to the preview channel; production deployed on 23 December and opened in a full browser
 - [ ] With the owner: tried in Expo Go on Android and iPhone
+
+# Step 10: Google sign-in on iPhone and iPad
+
+- [x] Found: the installed Android build is from before Tray and takes no updates; a new production APK is building (23 December)
+- [x] Found: on an iPhone the sign-in page stops at Google's button, which signs in through a pop-up; Google says redirect is required on iOS
+- [x] On iPhone and iPad the page goes to Google's sign-in page and returns with the token (ADR 0008), with what was typed kept
+- [x] Unit tests and browser tests for leaving, returning, saying no, a refused token and a foreign link
+- [ ] With the owner: add `/google-return` on both sites to the Google client's authorised redirect URIs
+- [ ] With the owner: sign in from Expo Go on the iPhone, and from Safari on the iPhone
+- [ ] Publish phone updates to the production channel when production is deployed, so the installed app keeps up
+

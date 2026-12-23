@@ -1,6 +1,7 @@
-import { whatToDo } from "@prism/client";
+import { carry, whatToDo } from "@prism/client";
 import { PAGES } from "@prism/protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { leaveForGoogle, needsGoogleRedirect } from "../data/google-redirect";
 import type { Account, SessionManager } from "../data/session";
 import { isDark } from "../data/theme";
 import { Icon } from "./icon";
@@ -14,7 +15,8 @@ const GSI_SCRIPT = "https://accounts.google.com/gsi/client";
 
 /**
  * Brief A7 step 2, for the web: one way in for now (Google). The age and terms line sits under
- * the buttons, not behind them. The Google button is Google's own, drawn by its script.
+ * the buttons, not behind them. The Google button is Google's own, drawn by its script; on an
+ * iPhone or iPad, where its pop-up can't be relied on, it is ours and goes to Google's page.
  */
 export function SignIn(props: SignInProps) {
   return (
@@ -64,11 +66,15 @@ interface SignInProps {
   signedOut?: boolean | undefined;
   /** Called once if Google's button doesn't show, so a page nobody can sign in on is heard of. */
   onGoogleMissing?: ((why: GoogleMissing) => void) | undefined;
+  /** A sign-in on Google's own page came back and didn't finish: said here, to try again. */
+  problem?: string | null | undefined;
+  /** The page is about to go to Google's sign-in page: the last moment to note anything. */
+  onLeaving?: (() => void) | undefined;
 }
 
 /** The buttons themselves, with what went wrong. Also on the page that deletes an account. */
 export function SignInWays(props: SignInProps) {
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(props.problem ?? null);
   const [busy, setBusy] = useState(false);
   const [online, setOnline] = useState(navigator.onLine);
   const { sessions, onSignedIn } = props;
@@ -107,14 +113,23 @@ export function SignInWays(props: SignInProps) {
         </p>
       )}
       <div className="ways" aria-busy={busy}>
-        {GOOGLE_CLIENT_ID && online && (
-          <GoogleButton
-            clientId={GOOGLE_CLIENT_ID}
-            sessions={sessions}
-            onCredential={(c) => void finish(() => sessions.signInWithGoogle(c))}
-            onMissing={props.onGoogleMissing}
-          />
-        )}
+        {GOOGLE_CLIENT_ID &&
+          online &&
+          (needsGoogleRedirect() ? (
+            <GooglePageButton
+              clientId={GOOGLE_CLIENT_ID}
+              sessions={sessions}
+              onLeaving={props.onLeaving}
+              onError={setError}
+            />
+          ) : (
+            <GoogleButton
+              clientId={GOOGLE_CLIENT_ID}
+              sessions={sessions}
+              onCredential={(c) => void finish(() => sessions.signInWithGoogle(c))}
+              onMissing={props.onGoogleMissing}
+            />
+          ))}
         {DEV_SIGN_IN && (
           <button
             type="button"
@@ -269,12 +284,89 @@ function GoogleButton(props: {
 }
 
 /**
+ * "Continue with Google" where Google's own button can't be used (ADR 0008): the page goes to
+ * Google's sign-in page and comes back with the token. What was typed goes along in this
+ * tab's storage, and where to come back to; main.tsx takes it from there.
+ */
+function GooglePageButton(props: {
+  clientId: string;
+  sessions: SessionManager;
+  onLeaving?: (() => void) | undefined;
+  onError: (message: string | null) => void;
+}) {
+  const [leaving, setLeaving] = useState(false);
+  // Back from Google's page without signing in: the browser shows this page as it was left.
+  useEffect(() => {
+    const shown = (e: PageTransitionEvent) => e.persisted && setLeaving(false);
+    window.addEventListener("pageshow", shown);
+    return () => window.removeEventListener("pageshow", shown);
+  }, []);
+  const go = async () => {
+    setLeaving(true);
+    props.onError(null);
+    try {
+      // The server keeps the nonce's other half in a cookie, so the token Google makes only
+      // works in this browser.
+      const nonce = await props.sessions.googleNonce();
+      props.onLeaving?.();
+      location.assign(
+        leaveForGoogle({
+          clientId: props.clientId,
+          nonce,
+          origin: location.origin,
+          next: location.pathname + location.search,
+          carried: carry.held(),
+          storage: sessionStorage,
+        }),
+      );
+    } catch (err) {
+      setLeaving(false);
+      props.onError(`That didn’t work. ${whatToDo(err)}`);
+    }
+  };
+  return (
+    <button type="button" className="btn google-way" disabled={leaving} onClick={() => void go()}>
+      <GoogleMark />
+      Continue with Google
+    </button>
+  );
+}
+
+/** Google's "G", in its own colours on white, as its sign-in branding asks. */
+function GoogleMark() {
+  return (
+    <span className="google-mark">
+      <svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true" focusable="false">
+        <path
+          fill="#EA4335"
+          d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+        />
+        <path
+          fill="#4285F4"
+          d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+        />
+        <path
+          fill="#FBBC05"
+          d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+        />
+        <path
+          fill="#34A853"
+          d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+        />
+      </svg>
+    </span>
+  );
+}
+
+/**
  * Starts loading Google's script when someone reaches for Sign in, so the button is nearly
  * there when the dialog opens. Not before that: nothing of Google's loads for a visitor who
- * never goes to sign in.
+ * never goes to sign in, nor where its button isn't used.
  */
 export function warmGoogleSignIn(): void {
-  if (GOOGLE_CLIENT_ID && navigator.onLine) void loadScript(GSI_SCRIPT).catch(() => {});
+  if (GOOGLE_CLIENT_ID && navigator.onLine && !needsGoogleRedirect()) {
+    void loadScript(GSI_SCRIPT).catch(() => {});
+  }
 }
 
 let loading: Promise<void> | null = null;

@@ -1,10 +1,12 @@
 import {
   AccountApi,
   Actions,
+  carry,
   openGuestWorkspace,
   StreamRegistry,
   Telemetry,
   Timings,
+  whatToDo,
 } from "@prism/client";
 import { AnsweringProvider, WorkspaceProvider } from "@prism/client/react";
 import { consoleSink, createLogger } from "@prism/observability";
@@ -21,6 +23,7 @@ import { type GoogleMissing, SignIn } from "./components/sign-in";
 import { boot } from "./data/boot";
 import { API_URL, SENTRY_DSN } from "./data/config";
 import { BufferedReporter, startSentry } from "./data/error-reporting";
+import { GOOGLE_RETURN_PATH, takeGoogleReturn } from "./data/google-redirect";
 import { eraseLeftovers } from "./data/leftovers";
 import { type Account, SessionManager } from "./data/session";
 import { forget } from "./data/who";
@@ -30,6 +33,15 @@ import "./styles/app.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root missing from index.html");
+
+// Back from Google's own sign-in page (ADR 0008). Before anything else looks at the address:
+// the token after the # is taken out of it, and the address becomes the page they left.
+const fromGoogle =
+  location.pathname === GOOGLE_RETURN_PATH
+    ? takeGoogleReturn(location.hash || location.search, sessionStorage)
+    : null;
+if (location.pathname === GOOGLE_RETURN_PATH)
+  history.replaceState(null, "", fromGoogle?.next ?? "/");
 
 // Errors are taken from the very start and sent once Sentry has loaded, after the first screen.
 const reporter = new BufferedReporter();
@@ -61,11 +73,43 @@ window.addEventListener("storage", () => {
   if (sessions.changedElsewhere()) location.replace("/");
 });
 await eraseLeftovers(sessions);
+
+/** Signed in on Google's page a moment ago: nobody is asked to sign in again. */
+let arrived: Account | null = null;
+/** That sign-in came back and didn't finish: said where they can try again. */
+let returnProblem: string | null = null;
+if (fromGoogle) {
+  // What they had typed is theirs whatever Google answered.
+  if (fromGoogle.carried) {
+    carry.keep(fromGoogle.carried.text);
+    carry.thenSend(fromGoogle.credential !== null && fromGoogle.carried.send);
+  }
+  if (fromGoogle.credential !== null) {
+    try {
+      // The app's frame from index.html is on screen meanwhile.
+      arrived = await sessions.signInWithGoogle(fromGoogle.credential);
+    } catch (err) {
+      carry.thenSend(false);
+      returnProblem = `That didn’t work. ${whatToDo(err)}`;
+    }
+  } else if (!fromGoogle.cancelled) {
+    returnProblem = "That didn’t work. Google didn’t finish signing you in. Try again.";
+    // Not something a person did: heard of, so a broken set-up doesn't stay quiet.
+    reporter.capture(new Error("Google's sign-in page answered with an error"), {
+      event: "web.sign_in.google_return_failed",
+    });
+  }
+  // A page of ours that is its own document (deleting an account) takes over from here.
+  if (!isAppPath(location.pathname)) {
+    location.replace(fromGoogle.next);
+    await new Promise(() => {});
+  }
+}
 // The phone app's sign-in page. It always asks for a fresh sign-in, even when this browser is
 // signed in, so a link from someone else can't quietly hand them the account; the server
 // also refuses a web session older than five minutes.
 if (location.pathname === "/app-sign-in") {
-  await signInFirst(root, sessions);
+  if (!arrived) await signInFirst(root, sessions, false, returnProblem);
   const [{ AppSignIn }, { parseHandoff }] = await Promise.all([
     import("./components/app-sign-in"),
     import("./data/app-handoff"),
@@ -80,7 +124,7 @@ if (location.pathname === "/app-sign-in") {
 
 // Nobody signed in: the interface itself is the first screen, and signing in is one press
 // away in it (ADR 0006, decision 10). It stays on screen until the account's data is open.
-const account = sessions.account() ?? (await asGuest(root, sessions, justLeft));
+const account = sessions.account() ?? (await asGuest(root, sessions, justLeft, returnProblem));
 const opening = bootOrExplain(root, sessions, account);
 sessions.onAccountDeleted(async () => (await opening).db.wipe());
 const app = await opening;
@@ -183,10 +227,16 @@ function sendErrors(): Promise<void> {
 }
 
 /** The phone app's sign-in page: show sign-in until someone has signed in, afresh. */
+/** True for the addresses this document serves; the policy and delete-account pages are their own. */
+function isAppPath(path: string): boolean {
+  return !Object.values(PAGES).some((p) => path === p || path.startsWith(`${p}/`));
+}
+
 function signInFirst(
   el: HTMLElement,
   sessions: SessionManager,
   signedOut = false,
+  problem: string | null = null,
 ): Promise<Account> {
   return new Promise((resolve) => {
     const page = createRoot(el);
@@ -196,6 +246,7 @@ function signInFirst(
         <SignIn
           sessions={sessions}
           signedOut={signedOut}
+          problem={problem}
           onSignedIn={(a) => {
             // The app's frame stays on screen while this device's data is opened.
             page.render(
@@ -230,6 +281,7 @@ async function asGuest(
   el: HTMLElement,
   sessions: SessionManager,
   signedOut: boolean,
+  problem: string | null,
 ): Promise<Account> {
   const log = createLogger({
     service: "web",
@@ -267,6 +319,7 @@ async function asGuest(
             <AnsweringProvider actions={guest.actions} renderRequest={() => null}>
               <GuestProvider
                 sessions={sessions}
+                problem={problem}
                 signedOut={signedOut}
                 onSignedIn={resolve}
                 onGoogleMissing={googleMissing}

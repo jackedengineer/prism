@@ -1677,6 +1677,32 @@
     position: relative;
     min-height: 44px;
   }
+  /* Ours, where Google's own can't be used (ADR 0008). It looks as Google's does here: the
+     opposite of the page, like everything you act with, and never the accent, which Google's
+     branding doesn't allow under its mark. */
+  .btn.google-way {
+    gap: var(--space-medium);
+    min-height: 44px;
+    background: var(--tray);
+    color: var(--on-tray);
+  }
+  .btn.google-way:active:not(:disabled) {
+    background: var(--tray-raised);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .btn.google-way:hover:not(:disabled) {
+      background: var(--tray-raised);
+    }
+  }
+  .google-mark {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-round);
+    background: #fff;
+  }
   /* Google's stand-in while its button loads, which would show as one giant logo. Only this is
      hidden. Hiding Google's frame, or anything around it, stops the button (sign-in.tsx). */
   .google-button :has(> iframe) [role="button"] {

@@ -53,10 +53,17 @@ export function GuestProvider(props: {
   signedOut: boolean;
   onSignedIn: (a: Account) => void;
   onGoogleMissing?: (why: GoogleMissing) => void;
+  /**
+   * A sign-in on Google's own page came back and didn't finish. The dialog opens with it, so
+   * it is said where they can try again.
+   */
+  problem?: string | null;
   children: ReactNode;
 }) {
   const { sessions, signedOut, onSignedIn } = props;
-  const [why, setWhy] = useState<SignInReason | null>(null);
+  const [why, setWhy] = useState<SignInReason | null>(props.problem ? "button" : null);
+  /** Said once: the dialog opened again later starts clean. */
+  const [problem, setProblem] = useState(props.problem ?? null);
   // Signed in, and the account's data is being opened behind the dialog.
   const [entering, setEntering] = useState(false);
   /** What had focus when the dialog opened, to give it back. */
@@ -71,6 +78,7 @@ export function GuestProvider(props: {
   const close = () => {
     if (entering) return;
     setWhy(null);
+    setProblem(null);
     const back = opener.current;
     opener.current = null;
     // After the dialog is gone, or the browser puts focus on the page instead.
@@ -86,6 +94,9 @@ export function GuestProvider(props: {
           <SignInWays
             sessions={sessions}
             onGoogleMissing={props.onGoogleMissing}
+            problem={problem}
+            // Leaving for Google's page: whether sending is what asked goes with the words.
+            onLeaving={() => carry.thenSend(why === "send")}
             onSignedIn={(a) => {
               carry.thenSend(why === "send");
               setEntering(true);
