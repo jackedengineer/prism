@@ -22,6 +22,10 @@ on:
           - preview (staging, installs on a phone)
           - production-apk (production, installs on a phone)
           - production (production, for Google Play)
+      compare_build:
+        description: "Build id: show how its native parts differ from this commit's (why it takes no update)"
+        type: string
+        default: ""
 
 concurrency:
   group: mobile-eas
@@ -107,6 +111,16 @@ jobs:
             echo "### Android build started ($PROFILE)"
             echo "When it finishes, open this on the phone, or download it for Google Play: $page"
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: How a build's native parts differ from this commit's
+        if: ${{ inputs.compare_build != '' }}
+        env:
+          BUILD_ID: ${{ inputs.compare_build }}
+          PRISM_RUNTIME: fingerprint
+        run: |
+          case "$BUILD_ID" in *[!0-9a-f-]*) echo "::error::Not a build id"; exit 1;; esac
+          echo "this commit, as an update would be published: $(npx expo-updates runtimeversion:resolve --platform android | jq -r .runtimeVersion)"
+          npx -y eas-cli@latest fingerprint:compare --build-id "$BUILD_ID" --non-interactive --json > "$RUNNER_TEMP/compare.json" || true
+          head -c 12000 "$RUNNER_TEMP/compare.json"
       - name: Recent Android builds
         if: ${{ !cancelled() }}
         run: |
