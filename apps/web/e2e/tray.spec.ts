@@ -12,6 +12,9 @@ const box = (page: Page) => page.locator(".composer textarea");
 const sheet = (page: Page) => page.getByRole("dialog", { name: "Threads" });
 const receipts = (page: Page) => page.locator(".answer .receipt");
 const send = (page: Page) => page.getByRole("button", { name: "Send", exact: true });
+/** Threads, in the panel the tray is showing; one that is fading out has its own, unusable. */
+const threadsButton = (page: Page) =>
+  page.locator(".tray-panel[data-on]").getByRole("button", { name: "Threads", exact: true });
 const actions = (page: Page) => page.locator("#tray-actions");
 const models = (page: Page) => page.locator("#tray-models");
 
@@ -139,7 +142,7 @@ test.describe("on a phone", () => {
     await ask(page, "First thread on a phone");
     await expect(sheet(page)).toBeHidden();
 
-    await page.getByRole("button", { name: "Threads", exact: true }).tap();
+    await threadsButton(page).tap();
     await expect(sheet(page)).toBeVisible();
     await expect(sheet(page).locator(".thread-row")).toContainText("First thread on a phone");
     await expect(sheet(page).locator(".sync-status")).toBeVisible();
@@ -152,14 +155,14 @@ test.describe("on a phone", () => {
     await expect(sheet(page)).toBeHidden();
     await expect(box(page)).toBeVisible();
 
-    await page.getByRole("button", { name: "Threads", exact: true }).tap();
+    await threadsButton(page).tap();
     await sheet(page).locator(".thread-row").first().tap();
     await expect(page).toHaveURL(/\/t\//);
     await expect(sheet(page)).toBeHidden();
     await expect(page.locator(".user-message")).toContainText("First thread on a phone");
 
     // Tapping what is left of the page closes it too.
-    await page.getByRole("button", { name: "Threads", exact: true }).tap();
+    await threadsButton(page).tap();
     await expect(sheet(page)).toBeVisible();
     await page.mouse.click(195, 20);
     await expect(sheet(page)).toBeHidden();
@@ -246,7 +249,7 @@ test.describe("on a phone", () => {
     const two = page.locator(".turn").nth(1);
 
     // The sheet, closed while it is still opening.
-    await page.getByRole("button", { name: "Threads", exact: true }).tap();
+    await threadsButton(page).tap();
     await frames(page);
     expect(await outline(page)).not.toBe(resting); // it had started
     await page.mouse.click(195, 12);
@@ -307,7 +310,7 @@ test.describe("on a phone", () => {
     await ready(page);
     await ask(page, "Still please");
     // First with motion, to know this check can tell the difference.
-    await page.getByRole("button", { name: "Threads", exact: true }).tap();
+    await threadsButton(page).tap();
     await frames(page);
     const moving = await outline(page);
     await expect(sheet(page)).toBeVisible();
@@ -318,7 +321,7 @@ test.describe("on a phone", () => {
     await page.waitForTimeout(700);
 
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.getByRole("button", { name: "Threads", exact: true }).tap();
+    await threadsButton(page).tap();
     await frames(page);
     const still = await outline(page);
     await page.waitForTimeout(700);
@@ -349,7 +352,7 @@ test.describe("on a phone", () => {
       await page.keyboard.press("Escape");
       await page.keyboard.press("Escape");
       await expect(tray(page)).toHaveAttribute("data-shape", "compose");
-      await page.getByRole("button", { name: "Threads", exact: true }).tap();
+      await threadsButton(page).tap();
       await expect(sheet(page)).toBeVisible();
       await page.waitForTimeout(700);
       expect(await axe(page)).toEqual([]);
@@ -378,7 +381,7 @@ test.describe("on a phone", () => {
     expect(await fits()).toBe(true);
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Threads", exact: true }).tap();
+    await threadsButton(page).tap();
     await expect(sheet(page)).toBeVisible();
     await page.waitForTimeout(700);
     expect(await fits()).toBe(true);
@@ -509,7 +512,9 @@ test.describe("with a keyboard and mouse", () => {
     await expect(page.getByRole("button", { name: "Threads", exact: true })).toHaveCount(0);
     await page.keyboard.press("ControlOrMeta+b");
     await expect(page.locator("aside")).toBeHidden();
-    await page.getByRole("button", { name: "Threads", exact: true }).click();
+    // The answer has only just ended: the pill may still be fading, with a Threads button
+    // of its own that can't be used. The one in the panel in use is the one meant.
+    await threadsButton(page).click();
     await expect(sheet(page).locator(".thread-row")).toContainText("Sidebar or sheet");
     await page.keyboard.press("ControlOrMeta+b");
     await expect(page.locator("aside")).toBeVisible();
@@ -517,4 +522,23 @@ test.describe("with a keyboard and mouse", () => {
     await expect(page.getByRole("button", { name: "Threads", exact: true })).toHaveCount(0);
     await expect(box(page)).toBeVisible();
   });
+});
+
+test("a panel that is leaving the tray can't be used while it fades", async ({ page }) => {
+  await ready(page);
+  // The outgoing panel fades for a moment after the tray changes shape. Stretched here, so
+  // the moment is long enough to look at.
+  await page.evaluate(() => document.documentElement.style.setProperty("--time-exit", "30s"));
+  await ask(page, "One at a time");
+  await page.keyboard.press("ControlOrMeta+b");
+  await expect(page.locator("aside")).toBeHidden();
+  // The pill is still on screen, fading, with its own Threads button and Stop.
+  const leaving = page.locator(".tray-status");
+  await expect(leaving).toBeVisible();
+  await expect(leaving.locator(".tray-threads")).toHaveCount(1);
+  expect(await leaving.evaluate((el) => (el as HTMLElement).inert)).toBe(true);
+  // Only the panel in use takes a press or a key.
+  await expect(page.locator(".tray-panel:not([inert])")).toHaveCount(1);
+  await threadsButton(page).click();
+  await expect(sheet(page)).toBeVisible();
 });
