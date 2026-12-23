@@ -16,3 +16,21 @@ export function threadWhen(at: number, now: number, locale?: string): string {
     ...(sameYear ? {} : { year: "numeric" }),
   }).format(then);
 }
+
+export type ThreadGroup = "Today" | "Yesterday" | "Previous 7 days" | "Previous 30 days" | "Older";
+
+const midnight = (at: number) => new Date(at).setHours(0, 0, 0, 0);
+
+/**
+ * Which heading a thread is listed under: days counted on this device's calendar, so a
+ * thread from 23:59 last night is under Yesterday a minute later. Rounded, because a day
+ * with a clock change is 23 or 25 hours long.
+ */
+export function threadGroup(at: number, now: number): ThreadGroup {
+  const days = Math.round((midnight(now) - midnight(at)) / 86_400_000);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  if (days <= 7) return "Previous 7 days";
+  if (days <= 30) return "Previous 30 days";
+  return "Older";
+}

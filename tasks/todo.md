@@ -80,7 +80,11 @@ Slice A, the way in:
 - [ ] Looked at on staging in a full browser: Google's button in the dialog, light and dark
 
 Slice B, chatting:
-- [ ] Jump to latest, copy feedback, thread list by day, actions on the question, the limit beside the message box
+- [x] The sidebar lists threads under the day they were last active (Pinned, Today, Yesterday, Previous 7 days, Previous 30 days, Older)
+- [x] Copy beside your own message, on a wide window with a mouse
+- [x] "Couldn't copy" when the browser refuses the clipboard
+- [ ] Rename and delete from a thread's row in the sidebar
+- [ ] The limit said beside the message box, with when it resets in local time (with slice C)
 
 Slice C, the allowance:
 - [ ] Today's use in Settings and near the limit (needs a read on the server)
@@ -104,7 +108,6 @@ Not checked: the signed-in app on staging or production; Safari, Firefox.
 - [ ] Smoke test a signed-in socket on staging (needs a test account)
 - [ ] Phone: a new thread's first message waits for the local save; `startThread` should hand back the thread id before it saves
 - [ ] Phone: the tray's edges are animated as layout; measure on a budget Android phone (ADR 0005, consequences)
-- [ ] Web: say "Couldn't copy" when the clipboard refuses, as the phone does
 - [ ] Sentry alert rule for `web.sign_in.google_missing` (runbook, Alerts: "Nobody can sign in"), with the owner
 - [ ] After a restore, send devices' changes newer than the restore point back to the server (review finding 7)
 - [ ] Notifications, search, background sending

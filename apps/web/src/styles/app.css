@@ -171,6 +171,9 @@
   .copy-btn[data-copied] {
     color: var(--done);
   }
+  .copy-btn[data-failed] {
+    color: var(--text);
+  }
   .icon-btn:active,
   .btn-quiet:active,
   .copy-btn:active,
@@ -310,6 +313,17 @@
   }
   .thread-list[data-variant="side"] li {
     padding-inline: var(--space-small);
+  }
+  /* The day a group of threads was last active. Quiet: the titles are what is read. */
+  .thread-group h2 {
+    display: flex;
+    align-items: flex-end;
+    height: 100%;
+    padding: 0 var(--space-medium) var(--space-tight);
+    color: var(--text-muted);
+    font-size: var(--type-meta-size);
+    line-height: var(--type-meta-line);
+    font-weight: var(--weight-medium);
   }
   .thread-row {
     position: relative;
@@ -933,6 +947,37 @@
     letter-spacing: -0.1px;
     overflow-wrap: anywhere;
     white-space: pre-wrap;
+  }
+  .bubble-row {
+    position: relative;
+    max-width: 100%;
+  }
+  /*
+   * Copy, beside your own message: in the room the column leaves before a bubble, level with
+   * its first line, so it takes none of the bubble's. Only where there is a pointer to find it.
+   */
+  .message-actions {
+    display: none;
+  }
+  @media (min-width: 47.5em) and (hover: hover) and (pointer: fine) {
+    .message-actions {
+      position: absolute;
+      inset-block-start: calc((2.75rem - var(--tap)) / 2);
+      inset-inline-end: 100%;
+      display: flex;
+      margin-inline-end: var(--space-tight);
+      white-space: nowrap;
+      opacity: 0;
+      transition: opacity var(--time-exit) var(--ease-out);
+    }
+    .user-message:hover .message-actions,
+    .user-message:focus-within .message-actions,
+    .user-message.is-selected .message-actions {
+      opacity: 1;
+    }
+    .bubble[data-hold] + .message-actions {
+      display: none;
+    }
   }
   /* Its words are still in the air (tray/flights.ts). */
   .bubble[data-hold] {

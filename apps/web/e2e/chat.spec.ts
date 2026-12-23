@@ -189,3 +189,87 @@ test("timings reach the server when the page is hidden: numbers only, no text", 
   expect(names).toEqual(expect.arrayContaining(["app_start_ms", "echo_ms", "first_text_ms"]));
   expect((await request.response())?.status()).toBe(204);
 });
+
+test("the sidebar lists threads under the day they were last active", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await ready(page);
+  await sendTimed(page, "Grouped by day");
+  await expect(finished(page)).toBeVisible();
+  const list = page.locator(".sidebar .thread-list");
+  await expect(list.getByRole("heading")).toHaveText(["Today"]);
+  // The heading is above the row, and neither covers the other.
+  const head = await list.getByRole("heading", { name: "Today" }).boundingBox();
+  const row = await list.locator(".thread-row").first().boundingBox();
+  expect((head?.y ?? 0) + (head?.height ?? 0)).toBeLessThanOrEqual((row?.y ?? 0) + 1);
+
+  // The next day, on this device's calendar, it is under Yesterday.
+  const tomorrowNoon = await page.evaluate(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    d.setHours(12, 0, 0, 0);
+    return d.getTime();
+  });
+  await page.clock.install({ time: tomorrowNoon });
+  await page.reload();
+  await expect(list.getByRole("heading")).toHaveText(["Yesterday"]);
+  const violations = await new AxeBuilder({ page })
+    .include(".sidebar")
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze()
+    .then((r) => r.violations.map((v) => v.id));
+  expect(violations).toEqual([]);
+});
+
+test("your own message can be copied, from beside it", async ({ page, context, browserName }) => {
+  test.skip(browserName !== "chromium", "clipboard permissions");
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await ready(page);
+  await sendTimed(page, "Copy what I asked");
+  await expect(finished(page)).toBeVisible();
+  const mine = page.locator(".user-message").last();
+  // Its name changes to "Copied" once pressed, so it is found by where it is.
+  const copy = mine.locator(".message-actions button");
+  await expect(copy).toHaveAccessibleName("Copy your message");
+  // It is there for a keyboard and a pointer, and takes no room in the line of messages.
+  const before = await mine.locator(".bubble").boundingBox();
+  await mine.hover();
+  await expect(copy).toBeVisible();
+  expect(await mine.locator(".bubble").boundingBox()).toEqual(before);
+  const at = await copy.boundingBox();
+  expect((at?.x ?? 0) + (at?.width ?? 0)).toBeLessThanOrEqual((before?.x ?? 0) + 1);
+  await copy.click();
+  await expect(copy).toContainText("Copied");
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe("Copy what I asked");
+});
+
+test("copying says so when the browser refuses", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: () => Promise.reject(new Error("refused")) },
+    });
+  });
+  await ready(page);
+  await sendTimed(page, "This can't be copied");
+  await expect(finished(page)).toBeVisible();
+  const copy = page.locator(".answer-actions .copy-btn").last();
+  await copy.click();
+  await expect(copy).toContainText("Couldn’t copy");
+  await expect(copy).not.toContainText("Copied");
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("the thread is as it was: no button beside your message", async ({ page }) => {
+    await ready(page);
+    await page.locator(".composer textarea").fill("Nothing new beside this");
+    await page.getByRole("button", { name: "Send", exact: true }).tap();
+    await expect(finished(page)).toBeVisible({ timeout: 15_000 });
+    const mine = page.locator(".user-message").last();
+    await mine.locator(".bubble").tap();
+    await expect(mine.getByRole("button", { name: "Copy your message" })).toBeHidden();
+  });
+});

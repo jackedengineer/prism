@@ -24,6 +24,8 @@ References were opened and measured in a browser on 23 December 2026 (Gemini, Li
 12. **Sign-in is a dialog, 400 px wide, that says why it opened** ("Sign in to send your message"), with Google's button, the terms and a close button. A dialog rises into place as the page dims; it is never faded, because Google's frame stops drawing inside anything hidden, and what a key opened is there at once. Google's script starts loading when someone reaches for Sign in, not before: nothing of Google's loads for a visitor who never does. The full page is still what the phone app opens (`/app-sign-in`). A link to a thread, opened signed out, asks to sign in and opens there.
 13. **Once signed in, the top right is the account**: the same menu as the sidebar's row, so it is there on a phone-sized window and with the sidebar hidden. Signing out ends on the interface, which says so once.
 14. **Settings is one column of groups of rows**: what a thing is on the left, the one control for it on the right, no Save button. It gains the theme (device, light or dark; kept on the browser by `public/theme.js` and `data/theme.ts`, applied before the first frame, and it stays through signing out) and the list of keys.
+15. **The sidebar's threads are under the day they were last active**, counted on this device's calendar, with pinned threads first. Headings are part of the same virtualised list. The tray's sheet has none: each of its rows says when.
+16. **Copy is beside your own message** on a wide window with a mouse, in the room the column leaves before a bubble, so no line of text moves. A phone-sized window is unchanged: the keys and the tray copy there.
 
 ## Consequences
 

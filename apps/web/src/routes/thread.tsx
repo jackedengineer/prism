@@ -24,6 +24,7 @@ import {
 import { useApp } from "../app-context";
 import { AiNote } from "../components/ai-note";
 import { Answer } from "../components/answer";
+import { CopyButton } from "../components/copy-button";
 import { Icon } from "../components/icon";
 import { Markdown } from "../components/markdown";
 import { StaleWaiting } from "../components/stale-waiting";
@@ -433,7 +434,13 @@ function UserMessage(props: { id: string; text: string; waiting: boolean; select
       tabIndex={-1}
     >
       <h2 className="sr-only">You asked</h2>
-      <p className="bubble">{props.text}</p>
+      <div className="bubble-row">
+        <p className="bubble">{props.text}</p>
+        {/* Beside the bubble on a wide window with a mouse; the keys and the tray do it elsewhere. */}
+        <div className="message-actions">
+          <CopyButton text={props.text} label="Copy your message" />
+        </div>
+      </div>
       {props.waiting && <span className="message-waiting">Waiting to send</span>}
     </div>
   );
