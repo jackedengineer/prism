@@ -59,11 +59,12 @@
 - [x] "You're signed out", said once
 
 ### Checkpoint: checked in a browser, then shipped
-- [ ] Full browser suite, types, lint, unit tests and the first-load budget pass
-- [ ] Looked at in full Chromium: 1440 and 390 px, light and dark
-- [ ] Staging deploy passes, and Google's real button looked at there
-- [ ] Production deploy
-- [ ] Not checked: Safari, Firefox
+- [x] Full browser suite (71 tests), types, lint, unit tests and the first-load budget (195 KB of 250) pass
+- [x] Looked at in full Chromium: 1440 and 390 px, light and dark
+- [x] Staging deploy passes, and Google's real button looked at there (found and fixed: a white slab around it on a dark page)
+- [x] Found by CI and fixed: one empty frame between the opening frame and the app; a tray test that could see a fading panel's button
+- [x] Production deploy (web, ae3c23b): sign-in page loads in full Chromium, light, dark and phone-sized
+- [ ] Not checked: the signed-in app on staging or production (needs the owner's Google account); Safari, Firefox
 
 ## With the owner
 - [ ] Tray tried on a real phone: web, Android, iPhone (Expo Go)
