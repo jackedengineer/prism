@@ -33,8 +33,9 @@
 
 ## Task 5: Ship
 - [x] Staging deploy passes; first-load budget holds (193 KB of 250)
-- [ ] Production deploy
-- [ ] Phone update published; a new Android build only if native code changed
+- [x] Production deploy (web, a9da4e2): sign-in, delete-account and policy pages load in full Chromium
+- [x] Phone update published to the preview channel (Expo Go and preview builds, staging)
+- [ ] A new production Android build, once the phone Tray has been tried on a device: production builds take no over-the-air updates
 
 ## With the owner
 - [ ] Tray tried on a real phone: web, Android, iPhone (Expo Go)
