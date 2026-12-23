@@ -209,21 +209,39 @@
   }
 
   /* ---------- Shell: threads beside the page on a wide window ---------- */
+  /* The sidebar's column closes to nothing and the page takes the room, as one movement: the
+     sidebar keeps its width and is carried out of sight by its column's edge. The one place a
+     layout property moves, because the page really does get wider; it is short, and only a
+     press starts it (a key, or reduced motion, changes it at once). */
   .shell {
     display: grid;
     grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
     height: 100dvh;
+    overflow: hidden;
     background: var(--page);
     color: var(--text);
+    transition: grid-template-columns var(--time-panel) var(--ease-out);
   }
   .shell[data-sidebar="hidden"] {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: 0px minmax(0, 1fr);
+  }
+  .shell[data-snap] {
+    transition: none;
+  }
+  .shell > .sidebar {
+    grid-column: 1;
+    justify-self: end;
+    width: var(--sidebar-width);
+  }
+  .shell > .stage {
+    grid-column: 2;
   }
   /* Below 760 there is no sidebar: threads are in the tray. (For the first frame, before the
      app has drawn; after that the sidebar simply isn't there.) */
   @media (max-width: 47.4375em) {
     .shell {
-      grid-template-columns: minmax(0, 1fr);
+      grid-template-columns: 0px minmax(0, 1fr);
+      transition: none;
     }
     .shell > .sidebar {
       display: none;
@@ -384,12 +402,156 @@
   }
 
   .side-foot {
+    padding: var(--space-tight) var(--space-small) var(--space-small);
+  }
+  /* Who is signed in, always in view; the whole row opens the account menu. */
+  .account {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    min-height: 52px;
+    padding: 6px var(--space-small);
+    border-radius: var(--radius-control);
+    transition: background-color var(--time-press) var(--ease-out);
+  }
+  .account:has(.account-menu:popover-open) {
+    background: var(--surface);
+  }
+  .account:has(.account-button:focus-visible) {
+    outline: var(--border-strong) solid var(--text);
+    outline-offset: 2px;
+  }
+  .account > .icon {
+    color: var(--text-muted);
+  }
+  .avatar {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-round);
+    background: var(--surface-strong);
+    font-size: var(--type-meta-size);
+    line-height: 1;
+    font-weight: var(--weight-strong);
+  }
+  .account-lines {
+    display: grid;
+    min-width: 0;
+  }
+  .account-button {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: var(--type-ui-size);
+    line-height: var(--type-ui-line);
+    font-weight: var(--weight-medium);
+    text-align: start;
+    cursor: pointer;
+  }
+  /* The row is the target, not just the words. */
+  .account-button::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+  }
+  .account-button:focus-visible {
+    outline: none;
+  }
+  .account-name {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* The account menu is a small tray: the opposite of the page, like everything you act with.
+     It grows from the row that opened it. */
+  .account-menu {
+    position: fixed;
+    inset: auto auto calc(52px + var(--space-small) + 6px + var(--safe-bottom)) var(--space-small);
+    width: calc(var(--sidebar-width) - var(--space-small) * 2);
+    margin: 0;
+    padding: 6px;
+    border: 0;
+    border-radius: var(--radius-field);
+    background: var(--tray);
+    color: var(--on-tray);
+    box-shadow: var(--shadow-raised);
+    transform-origin: bottom left;
+    opacity: 0;
+    transform: scale(0.97);
+    transition:
+      opacity var(--time-exit) var(--ease-out),
+      transform var(--time-exit) var(--ease-out),
+      overlay var(--time-exit) allow-discrete,
+      display var(--time-exit) allow-discrete;
+  }
+  .account-menu:popover-open {
+    opacity: 1;
+    transform: none;
+    transition-duration: var(--time-press);
+  }
+  @starting-style {
+    .account-menu:popover-open {
+      opacity: 0;
+      transform: scale(0.97);
+    }
+  }
+  .account-menu-who {
+    margin: 0;
+    padding: var(--space-small) 10px 6px;
+    color: var(--tray-soft);
+    font-size: var(--type-meta-size);
+    line-height: var(--type-meta-line);
+    overflow-wrap: anywhere;
+  }
+  .account-menu a,
+  .account-menu button {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: var(--space-small);
-    min-height: calc(var(--tap) + var(--space-small));
-    padding: var(--space-tight) var(--space-small) var(--space-tight) var(--space-page);
+    width: 100%;
+    min-height: 40px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: var(--type-ui-size);
+    line-height: var(--type-ui-line);
+    font-weight: var(--weight-medium);
+    text-align: start;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color var(--time-press) var(--ease-out);
+  }
+  .account-menu a:active,
+  .account-menu button:active:not(:disabled) {
+    background: var(--tray-raised-strong);
+  }
+  .account-menu button:disabled {
+    color: var(--tray-soft);
+    cursor: default;
+  }
+  .account-menu :focus-visible {
+    outline: var(--border-strong) solid var(--on-tray);
+    outline-offset: -2px;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .account:hover {
+      background: var(--surface);
+    }
+    .account-menu a:hover,
+    .account-menu button:hover:not(:disabled) {
+      background: var(--tray-raised);
+    }
   }
   .sync-status {
     display: flex;
@@ -592,7 +754,21 @@
   .thread-column {
     /* Room for the tray at rest, and a little air above it. */
     --thread-foot: calc(120px + var(--composer-extra) + var(--safe-bottom));
+    /* Where the message you just sent comes to rest, measured from the top (thread.tsx reads
+       it as the turn's scroll margin). On a phone that is the top: every line under it is
+       for the answer. */
+    --land: var(--space-medium);
     padding: var(--space-medium) 0 var(--thread-foot);
+  }
+  /* A wide window has the height to keep the end of what came before in view above it, so a
+     thread reads as one conversation and not one exchange at a time. */
+  @media (min-width: 47.5em) {
+    .thread-column {
+      --land: clamp(5rem, 32dvh, 20rem);
+    }
+  }
+  .turn {
+    scroll-margin-top: var(--land);
   }
   .thread-missing {
     align-items: center;
@@ -618,9 +794,9 @@
   .turn + .answer {
     margin-top: var(--space-page);
   }
-  /* The message you just sent rests at the top; the answer grows into the room under it. */
+  /* The message you just sent rests where it landed; the answer grows into the room under it. */
   .turn[data-room] {
-    min-height: calc(100dvh - var(--header-height) - var(--space-medium) - var(--thread-foot));
+    min-height: calc(100dvh - var(--header-height) - var(--land) - var(--thread-foot));
   }
   /* An answer's actions are open: the rest steps back. */
   .thread-column[data-focus] > :not([data-chosen]) {
@@ -1185,10 +1361,93 @@
   .sign-in > .brand {
     flex: none;
   }
+  /* Google's button is at most 400 wide: the column is exactly that, so nothing is left over
+     beside it. */
   .sign-in-card {
     display: grid;
     gap: var(--space-base);
-    width: min(100%, 26rem);
+    width: min(100%, 25rem);
+  }
+  /* The sign-in page itself: the form, and help at the foot for someone who can't get in. */
+  .sign-in-page {
+    display: grid;
+    grid-template-rows: 1fr auto;
+    min-height: 100dvh;
+  }
+  .sign-in-page > .sign-in {
+    min-height: 0;
+  }
+  .sign-in .mark {
+    display: none;
+  }
+  .sign-in-foot {
+    display: flex;
+    justify-content: center;
+    padding: var(--space-small) var(--space-page) calc(var(--space-base) + var(--safe-bottom));
+    font-size: var(--type-meta-size);
+    line-height: var(--type-meta-line);
+  }
+  .sign-in-foot a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tap);
+    padding-inline: var(--space-small);
+    color: var(--text-soft);
+    text-decoration: none;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .sign-in-foot a:hover {
+      color: var(--text);
+      text-decoration: underline;
+      text-underline-offset: 0.2em;
+    }
+  }
+  /* A wide window: one composed column in the middle, a little above centre where the eye
+     rests, under the mark. A phone keeps the page that starts at the top. */
+  @media (min-width: 47.5em) {
+    .sign-in-page > .sign-in {
+      align-content: center;
+      gap: var(--space-block);
+      padding-bottom: 10dvh;
+    }
+    .sign-in-page .brand {
+      width: min(100%, 25rem);
+      gap: 10px;
+      font-size: var(--type-row-size);
+    }
+    .sign-in-page .mark {
+      display: grid;
+      place-items: center;
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      background: var(--tray);
+      color: var(--on-tray);
+    }
+    .sign-in-page .sign-in-lede {
+      font-size: var(--type-display-size);
+      line-height: var(--type-display-line);
+      letter-spacing: -0.02em;
+    }
+    .sign-in-page .sign-in-card {
+      gap: var(--space-page);
+    }
+  }
+  /* Signed in, opening this device's data: said only if it takes long enough to wonder. */
+  .opening-note {
+    place-self: center;
+    margin: 0;
+    color: var(--text-soft);
+    font-size: var(--type-ui-size);
+    line-height: var(--type-ui-line);
+    animation: fade-in var(--time-appear) var(--ease-out) 700ms both;
+  }
+  .shell > .stage:has(> .opening-note) {
+    display: grid;
+  }
+  /* The first frame is the app's; someone who isn't signed in is shown sign-in instead. */
+  html[data-signed-out] #root > .shell[aria-hidden] {
+    visibility: hidden;
   }
   .sign-in-lede {
     margin: 0;
@@ -1231,6 +1490,14 @@
     place-items: center;
     margin: 0;
     color: var(--text-soft);
+  }
+  .sign-in-note {
+    margin: 0;
+    padding: 10px var(--space-medium);
+    border-radius: var(--radius-control);
+    background: var(--surface);
+    font-size: var(--type-ui-size);
+    line-height: var(--type-ui-line);
   }
   .sign-in .terms {
     margin: 0;

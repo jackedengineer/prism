@@ -6,6 +6,8 @@ export interface AppServices {
   actions: Actions;
   streams: StreamRegistry;
   account: AccountApi;
+  /** The account this page is for. */
+  userId: string;
   deviceId: string;
   workspaceId: string;
   log: Logger;

@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { PAGES, SUPPORT_EMAIL } from "@prism/protocol";
-import { signInIfAsked } from "./sign-in";
+import { openSettings, signInIfAsked } from "./sign-in";
 
 /** What the stores require: deleting an account, reporting an answer, and the public pages. */
 
@@ -72,8 +72,8 @@ test("deleting the account in Settings empties every device and can't be done by
   const other = await context.newPage();
   await ready(other);
 
-  await page.getByRole("link", { name: "Settings" }).click();
-  await expect(page.getByText("Signed in as a development account")).toBeVisible();
+  await openSettings(page);
+  await expect(page.getByRole("main")).toContainText("Signed in as a development account");
   expect(await axe(page)).toEqual([]);
   await page.getByRole("button", { name: "Delete account" }).focus();
   await page.keyboard.press("Enter");
@@ -114,8 +114,8 @@ test("the deletion page never deletes someone who signed in later in another tab
 
   const app = await context.newPage();
   await ready(app);
-  await app.getByRole("link", { name: "Settings" }).click();
-  await app.getByRole("button", { name: "Sign out" }).click();
+  await openSettings(app);
+  await app.getByRole("main").getByRole("button", { name: "Sign out" }).click();
   await expect(signInButton(page)).toBeVisible(); // the page doesn't keep showing the old one
   await signInButton(app).click();
   await expect(app.locator(".composer textarea")).toBeVisible();

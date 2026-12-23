@@ -3,9 +3,10 @@ import { AnsweringProvider, WorkspaceProvider } from "@prism/client/react";
 import { PAGES } from "@prism/protocol";
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
+import { createRoot, type Root } from "react-dom/client";
 import { onCLS, onINP, onLCP } from "web-vitals";
 import { AppProvider } from "./app-context";
+import { Opening } from "./components/opening";
 import { PermissionDialog } from "./components/permission-dialog";
 import { SignIn } from "./components/sign-in";
 import { boot } from "./data/boot";
@@ -13,6 +14,7 @@ import { API_URL, SENTRY_DSN } from "./data/config";
 import { BufferedReporter, startSentry } from "./data/error-reporting";
 import { eraseLeftovers } from "./data/leftovers";
 import { type Account, SessionManager } from "./data/session";
+import { forget } from "./data/who";
 import { router } from "./router";
 import "./styles/fonts.css";
 import "./styles/app.css";
@@ -28,12 +30,21 @@ const early = (e: ErrorEvent | PromiseRejectionEvent) =>
 window.addEventListener("error", early);
 window.addEventListener("unhandledrejection", early);
 
+/** Set by signing out here, read once by the sign-in page that follows. */
+const LEFT_KEY = "prism.left";
+const justLeft = sessionStorage.getItem(LEFT_KEY) !== null;
+sessionStorage.removeItem(LEFT_KEY);
+
+/** What drew the sign-in page, kept so the app can be drawn in the same place. */
+let signInScreen: Root | null = null;
+
 const sessions = new SessionManager();
 // Signed out here or in another tab, signed in as someone else, or the server ended the
 // session: start again.
-sessions.onSignedOut((why) =>
-  location.replace(why === "account_deleted" ? `${PAGES.deleteAccount}?done` : "/"),
-);
+sessions.onSignedOut((why) => {
+  forget(localStorage);
+  location.replace(why === "account_deleted" ? `${PAGES.deleteAccount}?done` : "/");
+});
 window.addEventListener("storage", () => {
   if (sessions.changedElsewhere()) location.replace("/");
 });
@@ -55,7 +66,7 @@ if (location.pathname === "/app-sign-in") {
   await new Promise(() => {}); // this page is all there is; the app below doesn't start
 }
 
-const account = sessions.account() ?? (await signInFirst(root, sessions));
+const account = sessions.account() ?? (await signInFirst(root, sessions, justLeft));
 const opening = bootOrExplain(root, sessions, account);
 sessions.onAccountDeleted(async () => (await opening).db.wipe());
 const app = await opening;
@@ -76,6 +87,7 @@ const timings = new Timings((name, value) => telemetry.record(name, value));
 const accountApi = new AccountApi({ url: API_URL, getToken: () => app.sessions.getToken() });
 const services = {
   account: accountApi,
+  userId: app.session.userId,
   workspaceId: app.session.workspaceId,
   actions: new Actions(app.workspace, app.session.deviceId, Date.now, timings),
   timings,
@@ -93,6 +105,8 @@ const services = {
     } catch (err) {
       app.log.warn("auth.wipe_failed", { err });
     }
+    // Said once, on the sign-in page this ends at.
+    sessionStorage.setItem(LEFT_KEY, "1");
     await sessions.signOut().catch(() => location.replace("/"));
   },
   deleteAccount: async () => {
@@ -101,7 +115,8 @@ const services = {
   },
 };
 
-createRoot(root).render(
+// After the sign-in page, the app is drawn in its place in one step: no empty screen between.
+(signInScreen ?? createRoot(root)).render(
   <StrictMode>
     <WorkspaceProvider workspace={app.workspace}>
       <AppProvider services={services}>
@@ -149,15 +164,26 @@ function sendErrors(): Promise<void> {
 }
 
 /** Nobody is signed in on this browser: show sign-in until someone is. */
-function signInFirst(el: HTMLElement, sessions: SessionManager): Promise<Account> {
+function signInFirst(
+  el: HTMLElement,
+  sessions: SessionManager,
+  signedOut = false,
+): Promise<Account> {
   return new Promise((resolve) => {
     const screen = createRoot(el);
+    signInScreen = screen;
     screen.render(
       <StrictMode>
         <SignIn
           sessions={sessions}
+          signedOut={signedOut}
           onSignedIn={(a) => {
-            screen.unmount();
+            // The app's frame stays on screen while this device's data is opened.
+            screen.render(
+              <StrictMode>
+                <Opening />
+              </StrictMode>,
+            );
             resolve(a);
           }}
           // Nobody can sign in, so nobody would reach the place where reporting starts.
@@ -183,6 +209,8 @@ async function bootOrExplain(
     try {
       return await boot(sessions, account, reporter);
     } catch {
+      signInScreen?.unmount();
+      signInScreen = null;
       el.innerHTML = "";
       const p = document.createElement("p");
       p.className = "boot-error";

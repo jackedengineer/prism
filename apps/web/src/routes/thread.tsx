@@ -150,9 +150,9 @@ export function ThreadScreen() {
 
   const { flights } = tray;
   const placed = useRef<string | null>(null);
-  // The one scroll Prism makes: your new message moves near the top (brief A2). It is placed
-  // at once and everything above slides into place with it, as one movement with the words
-  // leaving the tray; nothing scrolls afterwards.
+  // The one scroll Prism makes: your new message moves up to where it rests (brief A2; ADR
+  // 0006 for the wide window). It is placed at once and everything above slides into place
+  // with it, as one movement with the words leaving the tray; nothing scrolls afterwards.
   useLayoutEffect(() => {
     if (!newest || placed.current === newest.messageId) return;
     placed.current = newest.messageId;
@@ -162,7 +162,10 @@ export function ThreadScreen() {
     if (!box || !col || !turn) return;
     const before = box.scrollTop;
     const top = turn.getBoundingClientRect().top - box.getBoundingClientRect().top + before;
-    box.scrollTop = Math.max(0, top - TOP_GAP);
+    // How far below the top it rests is the layout's call (--land in app.css): at the top on a
+    // phone, lower on a wide window so the end of what came before stays in view.
+    const land = Number.parseFloat(getComputedStyle(turn).scrollMarginTop);
+    box.scrollTop = Math.max(0, top - (Number.isFinite(land) ? land : TOP_GAP));
     const moved = box.scrollTop - before;
     // Measured before the column moves: the words fly to where the bubble comes to rest.
     const bubble = turn.querySelector<HTMLElement>(".bubble");

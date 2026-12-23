@@ -29,3 +29,23 @@ Tokens and fonts → shared tray logic → web and phone in parallel (each in it
 | The tray fights the on-screen keyboard | Web: the tray follows the visual viewport. Phone: it follows the keyboard's own animation. Both need a check on a real phone |
 | The phone version can't be seen from here | Built from the same tokens and state machine as the web version, which can; the owner tries it in Expo Go |
 | The first-load budget (250 KB) | No animation library on the web; springs are ~1 KB of our own code. The budget script runs in CI |
+
+
+# Step 7: The web app on a wide window
+
+Goal: fix what makes the web app feel like a phone screen on a desktop, without changing the design system or the phone app. Asked for by the owner on 23 December 2026. Reasons and measured references: `docs/adr/0006-desktop-web.md`.
+
+## Decisions
+
+1. **Web only.** Nothing under `apps/mobile` changes. A phone-sized browser window keeps its layout too.
+2. **Add to Tray, don't redesign it.** Same tokens, fonts, colours and curves. New parts follow its rules: what you act with is the opposite of the page; a key never animates.
+3. **Four things the owner named**: who is signed in is always visible; earlier messages stay in view after sending; the sidebar slides; sign-in and sign-out are finished experiences.
+4. **Nothing server-side changes.**
+
+## Risks
+
+| Risk | What we do |
+|---|---|
+| A change near Google's button stops sign-in again | Nothing around it is hidden, faded or moved; the deploy check against real Google must pass on staging before production |
+| Google's button looks wrong in its new shape | Looked at on staging in a full browser before production |
+| The new landing place leaves too little room for an answer on a short window | The distance scales with the window's height and is capped; checked at 420 px tall |

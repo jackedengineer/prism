@@ -2,6 +2,7 @@ import { whatToDo } from "@prism/client";
 import { PAGES } from "@prism/protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Account, SessionManager } from "../data/session";
+import { Icon } from "./icon";
 
 const DEV_SIGN_IN = import.meta.env.VITE_DEV_SIGN_IN === "1";
 // The browser tests set their own, in development builds only.
@@ -16,19 +17,36 @@ const GSI_SCRIPT = "https://accounts.google.com/gsi/client";
  */
 export function SignIn(props: SignInProps) {
   return (
-    <main className="sign-in" aria-labelledby="sign-in-title">
-      <p className="brand">Prism</p>
-      <div className="sign-in-card">
-        <h1 className="sign-in-lede">Ask Claude. Keep every answer, on your phone and the web.</h1>
-        <h2 id="sign-in-title">Sign in or create an account</h2>
-        <SignInWays {...props} />
-        <p className="terms">
-          By continuing you confirm you are 18 or over and accept the{" "}
-          <a href={PAGES.terms}>Terms</a>. Read how we handle your data in the{" "}
-          <a href={PAGES.privacy}>Privacy policy</a>.
+    <div className="sign-in-page">
+      <main className="sign-in" aria-labelledby="sign-in-title">
+        <p className="brand">
+          <span className="mark" aria-hidden="true">
+            <Icon name="prism" small />
+          </span>
+          Prism
         </p>
-      </div>
-    </main>
+        <div className="sign-in-card">
+          <h1 className="sign-in-lede">
+            Ask Claude. Keep every answer, on your phone and the web.
+          </h1>
+          <h2 id="sign-in-title">Sign in or create an account</h2>
+          {props.signedOut && (
+            <p className="sign-in-note" role="status">
+              You’re signed out. Your threads are no longer kept on this browser.
+            </p>
+          )}
+          <SignInWays {...props} />
+          <p className="terms">
+            By continuing you confirm you are 18 or over and accept the{" "}
+            <a href={PAGES.terms}>Terms</a>. Read how we handle your data in the{" "}
+            <a href={PAGES.privacy}>Privacy policy</a>.
+          </p>
+        </div>
+      </main>
+      <footer className="sign-in-foot">
+        <a href={PAGES.support}>Help</a>
+      </footer>
+    </div>
   );
 }
 
@@ -41,6 +59,8 @@ export type GoogleMissing = "no_script" | "no_nonce" | "no_button";
 interface SignInProps {
   sessions: SessionManager;
   onSignedIn: (a: Account) => void;
+  /** Someone signed out here a moment ago: say that it worked. */
+  signedOut?: boolean | undefined;
   /** Called once if Google's button doesn't show, so a page nobody can sign in on is heard of. */
   onGoogleMissing?: ((why: GoogleMissing) => void) | undefined;
 }
@@ -210,10 +230,11 @@ function GoogleButton(props: {
         });
         id.renderButton(el.current, {
           type: "standard",
-          theme: matchMedia("(prefers-color-scheme: dark)").matches ? "filled_black" : "outline",
+          // What you act with is the opposite of the page (ADR 0005), Google's button too.
+          theme: matchMedia("(prefers-color-scheme: dark)").matches ? "outline" : "filled_black",
           size: "large",
           text: "continue_with",
-          shape: "rectangular",
+          shape: "pill",
           logo_alignment: "left",
           width: Math.min(400, el.current.clientWidth || 320),
         });

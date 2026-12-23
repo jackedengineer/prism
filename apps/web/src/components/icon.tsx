@@ -29,6 +29,14 @@ const PATHS = {
   /** A suggestion goes into the tray. */
   into: <path d="M17 7 7 17M7 9v8h8" />,
   prism: <path d="M12 4.5 20.5 19h-17Z" />,
+  person: (
+    <>
+      <circle cx="12" cy="8.5" r="3.5" />
+      <path d="M5 19.5c1.2-3.1 3.8-4.7 7-4.7s5.8 1.6 7 4.7" />
+    </>
+  ),
+  /** This row opens a menu, above or below it. */
+  updown: <path d="m8 9.5 4-4 4 4M8 14.5l4 4 4-4" />,
   alert: (
     <>
       <path d="M12 3.5 21.5 20h-19zM12 9.5v5" />

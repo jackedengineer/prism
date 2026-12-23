@@ -37,6 +37,34 @@
 - [x] Phone update published to the preview channel (Expo Go and preview builds, staging)
 - [ ] A new production Android build, once the phone Tray has been tried on a device: production builds take no over-the-air updates
 
+# Step 7 todo: the web app on a wide window
+
+## Task 1: Who is signed in
+- [x] An account row at the foot of the sidebar: mark, address, sync line; right at once and offline
+- [x] Its menu: who is signed in, Settings, Help, Sign out; Escape closes it and nothing else
+- [x] Sign out from the menu or Settings; asks only when unsent changes would be lost
+
+## Task 2: Earlier messages stay in view
+- [x] On a wide window a new message rests a third of the way down; a phone-sized window keeps the top
+- [x] The page still never scrolls by itself while an answer arrives
+
+## Task 3: The sidebar slides
+- [x] 240 ms with its column; unusable while leaving; threads in the tray at once
+- [x] Ctrl/Cmd+B and reduced motion change it at once
+
+## Task 4: Sign-in and sign-out
+- [x] Wide window: one column in the middle under the mark, help at the foot
+- [x] Google's button asked for as a pill, the opposite of the page, as wide as the column
+- [x] After signing in the screen is never empty; signed-out visitors don't see the app's frame first
+- [x] "You're signed out", said once
+
+### Checkpoint: checked in a browser, then shipped
+- [ ] Full browser suite, types, lint, unit tests and the first-load budget pass
+- [ ] Looked at in full Chromium: 1440 and 390 px, light and dark
+- [ ] Staging deploy passes, and Google's real button looked at there
+- [ ] Production deploy
+- [ ] Not checked: Safari, Firefox
+
 ## With the owner
 - [ ] Tray tried on a real phone: web, Android, iPhone (Expo Go)
   - Threads sheet: drag up from the tray (also starting on the message box), pull down from the top of the list, flick both ways

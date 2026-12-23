@@ -1,9 +1,10 @@
 import { companiesOf, isAllowed, whatToDo } from "@prism/client";
-import { useAnswering, useWorkspace } from "@prism/client/react";
-import { type AccountInfo, PAGES, SUPPORT_EMAIL } from "@prism/protocol";
+import { useAnswering } from "@prism/client/react";
+import { PAGES, SUPPORT_EMAIL } from "@prism/protocol";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useApp } from "../app-context";
+import { signedInAs, useSignOut, useWho } from "../components/account";
 import { CompanyFacts, CompanyLinks } from "../components/company-facts";
 import { Dialog } from "../components/dialog";
 import { Icon } from "../components/icon";
@@ -47,65 +48,22 @@ export function SettingsScreen() {
 }
 
 function Account() {
-  const { account, signOut } = useApp();
-  const [info, setInfo] = useState<AccountInfo | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [asking, setAsking] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const workspace = useWorkspace();
-
-  useEffect(() => {
-    let alive = true;
-    account.info().then(
-      (i) => alive && setInfo(i),
-      () => alive && setFailed(true),
-    );
-    return () => {
-      alive = false;
-    };
-  }, [account]);
-
-  const leave = () => {
-    setBusy(true);
-    void signOut();
-  };
-  const ask = async () => {
-    setBusy(true);
-    // A failed check counts as something unsent: asking is safer than losing it.
-    if (await workspace.allSent().catch(() => false)) return leave();
-    setBusy(false);
-    setAsking(true);
-  };
-
+  const { who, unreachable } = useWho();
+  const out = useSignOut();
   return (
     <section aria-labelledby="set-account">
       <h2 id="set-account">Account</h2>
       <p aria-live="polite">
-        {info
-          ? `Signed in as ${info.email ?? "a development account"}`
-          : failed
+        {who
+          ? signedInAs(who)
+          : unreachable
             ? "You’re signed in. Connect to see which account this is."
             : "Checking which account this is"}
       </p>
-      <button type="button" className="btn" disabled={busy} onClick={() => void ask()}>
-        Sign out
+      <button type="button" className="btn" disabled={out.busy} onClick={out.ask}>
+        {out.busy ? "Signing out" : "Sign out"}
       </button>
-      {asking && (
-        <Dialog title="Sign out and lose what hasn’t been sent?" onClose={() => setAsking(false)}>
-          <p>
-            Some changes made here haven’t reached the server yet. Signing out removes them. Wait
-            until the sync line says “Up to date” to keep them.
-          </p>
-          <div className="ask-yes">
-            <button type="button" className="btn btn-main" onClick={() => setAsking(false)}>
-              Stay signed in
-            </button>
-            <button type="button" className="btn" disabled={busy} onClick={leave}>
-              Sign out anyway
-            </button>
-          </div>
-        </Dialog>
-      )}
+      {out.dialog}
     </section>
   );
 }

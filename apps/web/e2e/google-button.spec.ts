@@ -30,7 +30,8 @@ async function google(
           contentType: "text/javascript",
           body: `window.google = { accounts: { id: {
             initialize() {},
-            renderButton(el) {
+            renderButton(el, opts) {
+              window.googleAskedFor = opts;
               const box = document.createElement("div");
               const standIn = document.createElement("div");
               standIn.innerHTML = '<div role="button" tabindex="0">Placeholder</div>';
@@ -90,6 +91,28 @@ for (const path of ["/", PAGES.deleteAccount]) {
     expect(await space.boundingBox()).toEqual(before); // nothing below it moved
     await page.clock.fastForward(11_000);
     expect(reports).toEqual([]); // nothing to report, so error reporting never loads
+  });
+}
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`asks Google for a button shaped like ours, the opposite of the ${scheme} page`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await google(page, "draws");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    await page.waitForFunction(() => "finishGoogle" in window);
+    const asked = await page.evaluate(
+      () =>
+        (window as unknown as { googleAskedFor: Record<string, string | number> }).googleAskedFor,
+    );
+    expect(asked.shape).toBe("pill");
+    // What you act with is the opposite of the page (ADR 0005): dark on light, light on dark.
+    expect(asked.theme).toBe(scheme === "light" ? "filled_black" : "outline");
+    // As wide as the column it is in, so nothing beside it is left over.
+    const column = await page.locator(".sign-in-card").boundingBox();
+    expect(asked.width).toBe(Math.round(column?.width ?? 0));
   });
 }
 
