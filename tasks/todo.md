@@ -137,6 +137,7 @@ Not checked: the signed-in app on staging or production; Safari, Firefox.
 - [x] Found: on an iPhone the sign-in page stops at Google's button, which signs in through a pop-up; Google says redirect is required on iOS
 - [x] On iPhone and iPad the page goes to Google's sign-in page and returns with the token (ADR 0008), with what was typed kept
 - [x] Unit tests and browser tests for leaving, returning, saying no, a refused token and a foreign link
+- [x] On staging and production (23 December): an iPhone-sized browser gets our button and reaches Google; Google still answers `redirect_uri_mismatch`
 - [ ] With the owner: add `/google-return` on both sites to the Google client's authorised redirect URIs
 - [ ] With the owner: sign in from Expo Go on the iPhone, and from Safari on the iPhone
 - [ ] Publish phone updates to the production channel when production is deployed, so the installed app keeps up
