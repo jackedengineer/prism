@@ -115,6 +115,10 @@ const services = {
   },
 };
 
+// The router works out its first screen before anything is drawn. Drawn first, it shows
+// nothing for a frame: an empty screen between the frame and the app.
+await router.load();
+
 // After the sign-in page, the app is drawn in its place in one step: no empty screen between.
 (signInScreen ?? createRoot(root)).render(
   <StrictMode>
