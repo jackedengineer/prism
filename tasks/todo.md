@@ -143,6 +143,6 @@ Not checked: the signed-in app on staging or production; Safari, Firefox.
 - [ ] With the owner: sign in from Safari on the iPhone at prism.jacked.dev; install the new Android build
 - [x] Production deploys publish the phone update to the production channel, only for builds with the same native code (ADR 0009)
 - [x] One publish script for both channels; CI runs it for production up to publishing
-- [ ] A production build made with the new rule, and its runtime equal to the one the deploy computes
+- [ ] A production build made with the new rule (started 23 December, 25d347aa), and its runtime equal to the one the deploy computes
 - [ ] With the owner: the new build installed, and a later change seen arriving in it
 
