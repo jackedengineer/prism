@@ -112,4 +112,4 @@ jobs:
         run: |
           npx -y eas-cli@latest build:list --platform android --limit 3 --non-interactive --json > "$RUNNER_TEMP/builds.json"
           # The runtime is what an update must match to reach the build (ADR 0009).
-          jq -r '.[] | "build \(.id) \(.buildProfile) \(.status) \(.gitCommitHash[0:7]) runtime \(.runtimeVersion // "?") \(.createdAt)"' "$RUNNER_TEMP/builds.json"
+          jq -r '.[] | "build \(.id) \(.buildProfile) \(.status) \(.gitCommitHash[0:7]) runtime \(.runtime.version // "?") \(.createdAt)"' "$RUNNER_TEMP/builds.json"
