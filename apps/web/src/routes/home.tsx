@@ -35,8 +35,8 @@ export function HomeScreen() {
     () => ({
       threadId: null,
       ready: true,
-      send: async (text, modelId) => {
-        const threadId = await actions.startThread(text, modelId);
+      send: async (text, models) => {
+        const threadId = await actions.startThread(text, models);
         await navigate({ to: "/t/$threadId", params: { threadId } });
       },
       live: null,

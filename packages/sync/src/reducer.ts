@@ -133,9 +133,16 @@ export async function applyOp(tx: SqlTx, op: Op, meta: ApplyMeta): Promise<boole
       const t = await live(op.threadId);
       if (!t || t.head !== op.promptMessageId) return false;
       await tx.run(
-        `INSERT INTO runs (id, thread_id, prompt_message_id, answer_message_id, model_id, status)
-         VALUES (?, ?, ?, ?, ?, 'queued')`,
-        [op.runId, op.threadId, op.promptMessageId, op.answerMessageId, op.modelId],
+        `INSERT INTO runs (id, thread_id, prompt_message_id, answer_message_id, model_id, status, beside)
+         VALUES (?, ?, ?, ?, ?, 'queued', ?)`,
+        [
+          op.runId,
+          op.threadId,
+          op.promptMessageId,
+          op.answerMessageId,
+          op.modelId,
+          op.beside ? 1 : 0,
+        ],
       );
       return true;
     }

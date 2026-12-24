@@ -342,3 +342,104 @@ describe("answers from Anthropic, end to end", () => {
     d.close();
   });
 });
+
+describe("several models on one question", () => {
+  const SIMS = ["sim/echo", "sim/fail-early", "sim/cutoff", "sim/stall"];
+
+  /** A question in a new thread, and a way to ask one more model about it. */
+  const question = (store: WorkspaceStore) => {
+    const device = uuidv7();
+    const threadId = uuidv7();
+    const q = ops.append(device, threadId, null, "Which is right?");
+    store.apply(ops.createThread(device, threadId));
+    store.apply(q);
+    const questionId = q.type === "message.append" ? q.message.id : "";
+    return (modelId: string, beside = true) =>
+      store.apply(ops.startRun(device, threadId, questionId, modelId, uuidv7(), beside));
+  };
+
+  it("starts an answer from each of up to four models, and refuses a fifth", () =>
+    withStore({}, ({ store, allow }) => {
+      allow();
+      const ask = question(store);
+      for (const id of SIMS) {
+        const r = ask(id);
+        expect(r.ok && r.effects.some((e) => e.kind === "dispatchRun")).toBe(true);
+      }
+      expect(ask(OPUS)).toMatchObject({ ok: false, error: { code: "bad_request" } });
+    }));
+
+  it("records which answers were asked for beside others, for the answer's log line", () =>
+    withStore({}, ({ store }) => {
+      const device = uuidv7();
+      const threadId = uuidv7();
+      const q = ops.append(device, threadId, null, "Which is right?");
+      store.apply(ops.createThread(device, threadId));
+      store.apply(q);
+      const questionId = q.type === "message.append" ? q.message.id : "";
+      const [alone, beside] = [uuidv7(), uuidv7()];
+      store.apply(ops.startRun(device, threadId, questionId, "sim/echo", alone));
+      store.apply(ops.startRun(device, threadId, questionId, "sim/cutoff", beside, true));
+      expect(store.findRun(alone)?.beside).toBe(false);
+      expect(store.findRun(beside)?.beside).toBe(true);
+    }));
+
+  it("lets a model already among them be asked again", () =>
+    withStore({}, ({ store }) => {
+      const ask = question(store);
+      for (const id of SIMS) ask(id);
+      expect(ask("sim/cutoff").ok).toBe(true);
+    }));
+
+  it("counts only the answers on show: asking again without beside starts over", () =>
+    withStore({}, ({ store, allow }) => {
+      allow();
+      const ask = question(store);
+      for (const id of SIMS) ask(id);
+      expect(ask(OPUS, false).ok).toBe(true);
+      expect(ask("sim/echo").ok).toBe(true);
+    }));
+
+  it("says in a full copy which answers were asked for beside the others", () =>
+    withStore({}, ({ store }) => {
+      const ask = question(store);
+      ask("sim/echo", false);
+      ask("sim/cutoff");
+      const rows = store.snapshot().runs.map((r) => [r.model_id, r.beside]);
+      expect(rows).toEqual([
+        ["sim/echo", 0],
+        ["sim/cutoff", 1],
+      ]);
+    }));
+
+  it("holds each answer against today's allowance on its own", () =>
+    withStore({ dailyLimitMicros: 300_000 }, ({ store, allow }) => {
+      allow();
+      const ask = question(store);
+      const first = ask(OPUS);
+      const second = ask("anthropic/claude-sonnet-5-6");
+      expect(first.ok && first.refused).toBeUndefined();
+      expect(second.ok && second.refused).toBe("daily_limit");
+    }));
+
+  it("saves the models to ask together only as two to four known models, each once", () =>
+    withStore({}, ({ store }) => {
+      const set = (value: string) => store.apply(setting(uuidv7(), "compareModels", value)).ok;
+      expect(set("sim/echo,sim/cutoff")).toBe(true);
+      expect(set("")).toBe(true);
+      expect(set("sim/echo")).toBe(false);
+      expect(set("sim/echo,sim/echo")).toBe(false);
+      expect(set("sim/echo,nobody/nothing")).toBe(false);
+      expect(set([...SIMS, OPUS].join(","))).toBe(false);
+    }));
+});
+
+describe("which models are listed", () => {
+  it("lists the simulated models it is told to where no company is set up, never in production", () => {
+    const named = { SIMULATED_MODELS: "sim/echo, sim/cutoff, anthropic/claude-opus-5-6, x" };
+    expect(policyFrom(named).offered).toEqual(["sim/echo", "sim/cutoff"]);
+    expect(policyFrom({}).offered).toEqual(["sim/echo"]);
+    expect(policyFrom({ ...named, ENVIRONMENT: "production" }).offered).toEqual([]);
+    expect(policyFrom({ ...named, AI_COMPANIES: "anthropic" }).offered).not.toContain("sim/echo");
+  });
+});

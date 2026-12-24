@@ -21,6 +21,8 @@ export interface LiveAnswer {
   /** The server has the request. False while the message waits to send. */
   sent: boolean;
   status: RunStatus | null;
+  /** Several models are answering the same question: how many, and how many have ended. */
+  compare?: { total: number; ended: number };
 }
 
 /** What the tray's actions do to one answer. */
@@ -30,8 +32,13 @@ export interface AnswerHandle {
   question: string;
   /** Only an answer the server has saved can be reported: the report quotes the server's copy. */
   canReport: boolean;
-  /** Answers again with another model. Only at the thread's open end. */
+  /**
+   * Asks a model the same question, only at the thread's open end. One that has answered it
+   * answers again in place of its answer; another's answer goes beside the ones there.
+   */
   retry?: (modelId: string) => Promise<void>;
+  /** The models that have answered the question, or are answering it. */
+  models: readonly string[];
 }
 
 /** What the screen behind the tray gives it. */
@@ -40,7 +47,10 @@ export interface TrayScreen {
   threadId: string | null;
   /** The screen can take a message. False for the moment a thread is still being read. */
   ready: boolean;
-  send: (text: string, modelId: string) => Promise<void>;
+  /** Sends to one model, or to several at once. */
+  send: (text: string, models: readonly string[]) => Promise<void>;
+  /** The model whose answer the next message replies to, where several answered. */
+  replyTo?: string | undefined;
   live: LiveAnswer | null;
   stop: () => void;
   answer: (runId: string) => AnswerHandle | null;

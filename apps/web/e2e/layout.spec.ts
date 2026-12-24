@@ -277,3 +277,19 @@ test("the page never scrolls by itself while an answer arrives; a button jumps t
     .poll(() => scroller.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight))
     .toBeLessThan(48);
 });
+
+test("the page can't be slid out from under the tray", async ({ page }) => {
+  // The tray keeps panels and the threads sheet below the fold. Bringing one "into view", as
+  // a browser does for a focused element and a script can, must not move the page.
+  await ready(page);
+  const moved = await page.evaluate(() => {
+    const stage = document.querySelector(".stage");
+    if (!stage) throw new Error("no stage");
+    stage.scrollTop = 400;
+    document.querySelector(".tray-sheet")?.scrollIntoView();
+    return stage.scrollTop;
+  });
+  expect(moved).toBe(0);
+  const top = await page.locator(".page").evaluate((el) => el.getBoundingClientRect().top);
+  expect(top).toBe(0);
+});

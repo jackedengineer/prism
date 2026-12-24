@@ -29,6 +29,8 @@ export class SimNetwork {
   private clock = 1_700_000_000_000;
   /** Runs the server started; tests finish them with `completeRun`. */
   readonly startedRuns: string[] = [];
+  /** Runs the server was asked to stop, in order. */
+  readonly stoppedRuns: string[] = [];
 
   /** `env` is what decides which models answer, as in a deployment. Simulated ones by default. */
   constructor(env: Parameters<typeof policyFrom>[0] = {}) {
@@ -40,7 +42,10 @@ export class SimNetwork {
       store: this.store,
       peers: () => [...this.links.values()].filter((l) => l.up).map((l) => this.peer(l)),
       onEffects: (effects) => {
-        for (const e of effects) if (e.kind === "dispatchRun") this.startedRuns.push(e.runId);
+        for (const e of effects) {
+          if (e.kind === "dispatchRun") this.startedRuns.push(e.runId);
+          else if (e.kind === "stopRun") this.stoppedRuns.push(e.runId);
+        }
       },
       log: createLogger({ service: "sim", sink: memorySink(), level: "error" }),
       metrics: noopMetrics,

@@ -3,6 +3,8 @@ export interface SentMessage {
   messageId: string;
   /** The answer it asked for, so Stop works before the thread has been read. */
   runId: string;
+  /** Every answer it asked for, when several models were asked at once. */
+  runIds?: readonly string[];
   text: string;
 }
 

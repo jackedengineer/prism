@@ -89,6 +89,8 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE runs ADD COLUMN held_micros INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE runs ADD COLUMN held_day TEXT;
   `,
+  // 4: an answer asked for beside the question's other answers, not in their place.
+  "ALTER TABLE runs ADD COLUMN beside INTEGER NOT NULL DEFAULT 0",
 ];
 
 export function migrate(sql: Sql): number {

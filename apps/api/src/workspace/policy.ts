@@ -25,6 +25,11 @@ export interface PolicyEnv {
   /** Companies whose keys the runner has, comma-separated. Set by the deploy. */
   AI_COMPANIES?: string;
   DAILY_LIMIT_MICROS?: string;
+  /**
+   * Simulated models to list where no company is set up, comma-separated, so that asking
+   * several models at once can be tried without one. Never in production.
+   */
+  SIMULATED_MODELS?: string;
 }
 
 export function policyFrom(env: PolicyEnv): AnswerPolicy {
@@ -36,7 +41,12 @@ export function policyFrom(env: PolicyEnv): AnswerPolicy {
   );
   const real = MODELS.filter((m) => m.provider !== "sim" && companies.has(m.provider));
   const simulated = env.ENVIRONMENT !== "production";
-  const offered = real.length > 0 ? real.map((m) => m.id) : simulated ? [SIMULATED_MODEL] : [];
+  const listed = (env.SIMULATED_MODELS ?? "")
+    .split(",")
+    .map((id) => id.trim())
+    .filter((id) => modelInfo(id)?.provider === "sim");
+  const standIns = listed.length > 0 ? listed : [SIMULATED_MODEL];
+  const offered = real.length > 0 ? real.map((m) => m.id) : simulated ? standIns : [];
   const limit = Number(env.DAILY_LIMIT_MICROS || Number.NaN);
   return {
     offered,

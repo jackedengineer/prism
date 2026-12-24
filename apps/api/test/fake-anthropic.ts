@@ -34,6 +34,8 @@ export async function fakeAnthropic(request: Request): Promise<Response> {
   // The real API can quote the request back in an error, so this one always does.
   if (problem) return failure(400, "invalid_request_error", `${problem}: ${asked}`);
   if (asked.includes("[overloaded]")) return failure(529, "overloaded_error", asked);
+  // One model of several asked at once: "[haiku:overloaded]" fails only Haiku.
+  if (said(asked, body.model, "overloaded")) return failure(529, "overloaded_error", asked);
   if (asked.includes("[no-credit]")) return failure(402, "billing_error", asked);
   if (asked.includes("[rate-limited]")) return failure(429, "rate_limit_error", asked);
   return sse(scenario(asked, body), request.signal);
@@ -157,15 +159,20 @@ function scenario(asked: string, body: Body): { events: Event[]; hang?: boolean;
     if (before.endsWith("The first half, "))
       return { events: [start(), ...words("and the second half."), ...end("end_turn")] };
   }
+  // Which model wrote it, where several are asked the same thing; "[sonnet:slow]" takes its time.
+  const text = asked.includes("[who]")
+    ? `This is ${model}, after ${body.messages.length} messages.`
+    : `Claude read ${body.messages.length} messages. You asked: ${asked}`;
   return {
-    events: [
-      start(),
-      ...thinking,
-      ...words(`Claude read ${body.messages.length} messages. You asked: ${asked}`),
-      ...end("end_turn"),
-    ],
-    gapMs: 5,
+    events: [start(), ...thinking, ...words(text), ...end("end_turn")],
+    gapMs: said(asked, model, "slow") ? 400 : 5,
   };
+}
+
+/** "[opus:slow]" in the question is addressed to the model whose id has "opus" in it. */
+function said(asked: string, model: string, what: string): boolean {
+  const m = asked.match(new RegExp(`\\[(\\w+):${what}\\]`, "g")) ?? [];
+  return m.some((tag) => model.includes(tag.slice(1, tag.indexOf(":"))));
 }
 
 function validate(b: Body): string | null {

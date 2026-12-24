@@ -1,5 +1,7 @@
 import {
+  type ComparedAnswer,
   isWorking,
+  modelsToAsk,
   openEnd,
   partsText,
   type ThreadMessage,
@@ -10,7 +12,8 @@ import {
   turns,
 } from "@prism/client";
 import { useAnswering, useLiveQuery } from "@prism/client/react";
-import { motion, space } from "@prism/tokens";
+import { modelInfo } from "@prism/models";
+import { motion, size, space } from "@prism/tokens";
 import { Link } from "@tanstack/react-router";
 import {
   useCallback,
@@ -25,6 +28,7 @@ import { useApp } from "../app-context";
 import { AiNote } from "../components/ai-note";
 import { useAllowance } from "../components/allowance";
 import { Answer } from "../components/answer";
+import { Compare } from "../components/compare";
 import { CopyButton } from "../components/copy-button";
 import { Icon } from "../components/icon";
 import { Markdown } from "../components/markdown";
@@ -46,17 +50,19 @@ import { springEasing } from "../tray/spring";
 
 /** Where a message you just sent comes to rest, below the bar. */
 const TOP_GAP = space.medium;
+/** Between two answers side by side (the same as `.compare` in app.css). */
+const COLUMN_GAP = space.section;
 
 /** One thing in the thread, top to bottom. A sent message becomes a turn under the same id. */
 type Row =
   | { kind: "turn"; id: string; text: string; turn: Extract<Turn, { kind: "turn" }> }
-  | { kind: "sent"; id: string; text: string }
+  | { kind: "sent"; id: string; text: string; asked: number }
   | { kind: "message"; id: string; message: ThreadMessage };
 
 export function ThreadScreen() {
   const { threadId } = threadRoute.useParams();
   const { actions, streams } = useApp();
-  const { permittedModel } = useAnswering();
+  const { permittedModel, options } = useAnswering();
   const tray = useTray();
   const view = useLiveQuery((store) => threadView(store, threadId), [threadId]);
   const scroller = useRef<HTMLDivElement>(null);
@@ -64,6 +70,12 @@ export function ThreadScreen() {
   const [atEnd, setAtEnd] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [announce, setAnnounce] = useState("");
+  // Where several models answered: which model's answer is in front, for each question, and
+  // which questions that were replied to are showing their other answers again. Only on this
+  // screen: looking is not a change.
+  const [fronts, setFronts] = useState<ReadonlyMap<string, string>>(new Map());
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const [width, setWidth] = useState(0);
 
   const last = view?.path.at(-1);
   // What this tab just sent shows at once, while the thread's read catches up (brief: on screen
@@ -72,10 +84,25 @@ export function ThreadScreen() {
   const shownIds = useMemo(() => (view ? new Set(view.path.map((m) => m.id)) : null), [view]);
   // Kept while its inputs are the same: the tray is told about this screen whenever what it
   // hands over changes, so a new list on every render would have the two re-render each other.
-  const { unshown, answering, stopRunId } = useMemo(() => openEnd(view, sent), [view, sent]);
+  const { unshown, answering, stopRunId, stopRunIds } = useMemo(
+    () => openEnd(view, sent),
+    [view, sent],
+  );
   const head = view?.thread.head_message_id;
   const headAnswer = head ? view?.answers.get(head) : undefined;
-  const headStatus = headAnswer?.status;
+  const headCompared = head ? view?.compared.get(head) : undefined;
+  const headFront =
+    head && headCompared ? inFront(headCompared, fronts.get(head), headAnswer) : undefined;
+  // A reply goes to the answer in front once it is saved; until then to the one the thread
+  // leads with. The message box names whichever it is.
+  const replyTarget = headFront?.saved
+    ? headFront
+    : headCompared?.find((a) => a.runId === headAnswer?.runId && a.saved);
+  const replyToMessage = replyTarget?.answerMessageId;
+  const replyToModel = replyTarget?.modelId;
+  const headStatus = (headCompared ?? []).some((a) => a.status === "done")
+    ? "done"
+    : headAnswer?.status;
 
   // Seen it: clear the unread mark here and on the user's other devices (§8).
   useEffect(() => {
@@ -108,34 +135,49 @@ export function ThreadScreen() {
       if (t.kind === "message") out.push({ kind: "message", id: t.message.id, message: t.message });
       else out.push({ kind: "turn", id: t.message.id, text: firstText(t.message) ?? "", turn: t });
     }
-    for (const m of unshown) out.push({ kind: "sent", id: m.messageId, text: m.text });
+    for (const m of unshown)
+      out.push({ kind: "sent", id: m.messageId, text: m.text, asked: m.runIds?.length ?? 1 });
     return out;
   }, [view, unshown]);
 
   // ---- What the tray needs from this thread ----
-  const working = headAnswer && isWorking(headAnswer.status) ? headAnswer : undefined;
+  // The pill follows the answer in front while it is being written, else the first that is.
+  const atHead = headCompared ?? (headAnswer ? [headAnswer] : []);
+  const working =
+    (headFront && isWorking(headFront.status) ? headFront : undefined) ??
+    atHead.find((a) => isWorking(a.status));
+  const liveRun = working?.runId ?? stopRunId;
   const liveModel = working?.modelId;
   const liveSent = working?.sent ?? false;
   const liveStatus = working?.status ?? null;
-  const live = useMemo<LiveAnswer | null>(
-    () =>
-      answering
-        ? { runId: stopRunId, modelId: liveModel, sent: liveSent, status: liveStatus }
-        : null,
-    [answering, stopRunId, liveModel, liveSent, liveStatus],
-  );
+  const asked = headCompared?.length ?? unshown.at(-1)?.runIds?.length ?? 0;
+  const ended = headCompared?.filter((a) => !isWorking(a.status)).length ?? 0;
+  const live = useMemo<LiveAnswer | null>(() => {
+    if (!answering) return null;
+    const one = { runId: liveRun, modelId: liveModel, sent: liveSent, status: liveStatus };
+    return asked > 1 ? { ...one, compare: { total: asked, ended } } : one;
+  }, [answering, liveRun, liveModel, liveSent, liveStatus, asked, ended]);
 
   const answerFor = useCallback(
     (runId: string): AnswerHandle | null => {
       for (const row of rows) {
-        if (row.kind !== "turn" || row.turn.answer?.runId !== runId) continue;
-        const { answer, saved, message, isLatest } = row.turn;
+        if (row.kind !== "turn") continue;
+        const { compared, message, isLatest } = row.turn;
+        const beside = compared?.find((a) => a.runId === runId);
+        const answer = beside ?? (row.turn.answer?.runId === runId ? row.turn.answer : undefined);
+        if (!answer) continue;
+        const saved = beside ? beside.saved : row.turn.saved;
         const savedText = saved ? partsText(saved) : null;
         const text =
           savedText ?? (answer.status === "blocked" ? "" : streams.get(runId).current.text);
-        const handle: AnswerHandle = { text, question: row.text, canReport: !!savedText };
+        const models = (compared ?? [answer]).map((a) => a.modelId);
+        const handle: AnswerHandle = { text, question: row.text, canReport: !!savedText, models };
         if (isLatest && view) {
-          handle.retry = (modelId) => actions.retry(view.thread.id, message.id, modelId);
+          // A model that has answered answers again in its own place; another goes beside.
+          handle.retry = (modelId) =>
+            models.includes(modelId)
+              ? actions.retry(view.thread.id, message.id, modelId, !!compared)
+              : actions.askBeside(view.thread.id, message.id, modelId);
         }
         return handle;
       }
@@ -193,20 +235,19 @@ export function ThreadScreen() {
   // For a moment after another thread is opened, the last one's read is still here.
   const current = view?.thread.id === threadId;
   const send = useCallback(
-    async (text: string, modelId: string) => {
+    async (text: string, models: readonly string[]) => {
       // The composer only sends when this thread has been read; if not, it keeps the text.
       if (!view || !current) throw new Error("thread not read yet");
-      await actions.reply(view, text, modelId);
+      await actions.reply(view, text, models, replyToMessage);
     },
-    [view, current, actions],
+    [view, current, actions, replyToMessage],
   );
-  const stop = useCallback(() => {
-    if (stopRunId) void actions.stop(stopRunId);
-  }, [stopRunId, actions]);
+  // Every answer still being written stops together.
+  const stop = useCallback(() => void actions.stop(...stopRunIds), [stopRunIds, actions]);
   const ready = !!view && current;
   const screen = useMemo<TrayScreen>(
-    () => ({ threadId, ready, send, live, stop, answer: answerFor }),
-    [threadId, ready, send, live, stop, answerFor],
+    () => ({ threadId, ready, send, live, stop, answer: answerFor, replyTo: replyToModel }),
+    [threadId, ready, send, live, stop, answerFor, replyToModel],
   );
   // The tray waits until it is known what the thread is doing: a message box that turned
   // into the pill a moment later would take the first words typed into it. A thread that
@@ -237,7 +278,7 @@ export function ThreadScreen() {
       e.preventDefault();
       switch (action.type) {
         case "stop":
-          if (stopRunId) void actions.stop(stopRunId);
+          void actions.stop(...stopRunIds);
           return;
         case "clearTextSelection":
           selection?.removeAllRanges();
@@ -259,7 +300,7 @@ export function ThreadScreen() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [items, selectedId, answering, stopRunId, actions]);
+  }, [items, selectedId, answering, stopRunIds, actions]);
 
   // The selected message takes focus, so screen readers and the next key start there.
   useEffect(() => {
@@ -269,9 +310,28 @@ export function ThreadScreen() {
     el?.scrollIntoView({ block: "nearest", behavior: scrollBehavior() });
   }, [selectedId]);
 
-  // A new thread starts with nothing selected.
+  // A new thread starts with nothing selected, and each comparison as it is read.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset only when the thread changes.
-  useEffect(() => setSelectedId(null), [threadId]);
+  useEffect(() => {
+    setSelectedId(null);
+    setFronts(new Map());
+    setOpened(new Set());
+  }, [threadId]);
+
+  // How much room answers have side by side. Before the first paint, so a comparison is drawn
+  // once, in the layout it keeps.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the scroller exists once the thread is read.
+  useLayoutEffect(() => {
+    const box = scroller.current;
+    if (!box) return;
+    setWidth(box.clientWidth);
+    const watch = new ResizeObserver(() => setWidth(box.clientWidth));
+    watch.observe(box);
+    return () => watch.disconnect();
+  }, [view === undefined]);
+  /** Side by side only while every column can be read (brief A4): else one at a time. */
+  const sideBySide = (count: number) =>
+    width >= count * size.compareColumnMin + (count - 1) * COLUMN_GAP + 2 * space.page;
 
   // Whether the end of what has been written is in view. Measured from the words themselves,
   // not the scroll height: the newest message keeps empty room under it for its answer.
@@ -337,13 +397,29 @@ export function ThreadScreen() {
             }
             const turn = row.kind === "turn" ? row.turn : undefined;
             const answer = turn?.answer;
+            // Several models answered: all of them at the open end; after a reply, the one
+            // replied to, with the others a press away.
+            const compared = turn?.compared;
+            const comparing = !!compared && (turn?.isLatest || opened.has(row.id));
+            const others = compared?.filter((a) => a.runId !== answer?.runId) ?? [];
+            const here = compared ?? (answer ? [answer] : []);
+            // A message on its way to several models already sits where their columns will
+            // be, so its words land in the right place (they fly there from the tray).
+            const asked =
+              row.kind === "sent"
+                ? row.asked
+                : !answer && turn?.isLatest && options
+                  ? modelsToAsk(options).length
+                  : 0;
+            const columns = compared ? (comparing ? compared.length : 0) : asked > 1 ? asked : 0;
             return (
               <section
                 key={row.id}
                 className="turn"
                 data-message-id={row.id}
                 data-room={room.id === row.id || undefined}
-                data-chosen={(answer && chosen === answer.runId) || undefined}
+                data-chosen={here.some((a) => a.runId === chosen) || undefined}
+                data-columns={columns && sideBySide(columns) ? columns : undefined}
               >
                 <UserMessage
                   id={row.id}
@@ -352,7 +428,42 @@ export function ThreadScreen() {
                   selected={selectedId === row.id}
                 />
                 {turn && view && <StaleWaiting threadId={view.thread.id} message={turn.message} />}
-                {turn && answer && view && (
+                {turn && compared && comparing && view && (
+                  <Compare
+                    answers={compared}
+                    columns={sideBySide(compared.length)}
+                    front={inFront(compared, fronts.get(row.id), answer).runId}
+                    onFront={(runId) => {
+                      const model = compared.find((a) => a.runId === runId)?.modelId;
+                      if (model) setFronts((was) => new Map(was).set(row.id, model));
+                    }}
+                    replying={turn.isLatest}
+                    kept={turn.isLatest ? undefined : answer?.runId}
+                  >
+                    {(a) => (
+                      <Answer
+                        answer={a}
+                        named={sideBySide(compared.length)}
+                        selectId={answerSelectId(a.runId)}
+                        selected={selectedId === answerSelectId(a.runId)}
+                        chosen={chosen === a.runId}
+                        onActions={() => tray.dispatch({ type: "select", runId: a.runId })}
+                        saved={a.saved}
+                        isLatest={turn.isLatest}
+                        onRetry={async () => {
+                          // The same model again: only its own answer is replaced.
+                          if (await permittedModel(a.modelId))
+                            await actions.retry(view.thread.id, row.id, a.modelId, true);
+                        }}
+                        onContinue={async () => {
+                          if (await permittedModel(a.modelId))
+                            await actions.continueAnswer(view.thread.id, a, true);
+                        }}
+                      />
+                    )}
+                  </Compare>
+                )}
+                {turn && answer && view && !comparing && (
                   <Answer
                     answer={answer}
                     selectId={answerSelectId(answer.runId)}
@@ -370,6 +481,26 @@ export function ThreadScreen() {
                         await actions.continueAnswer(view.thread.id, answer);
                     }}
                   />
+                )}
+                {turn && compared && !turn.isLatest && others.length > 0 && (
+                  <div className="compare-also">
+                    <button
+                      type="button"
+                      className="btn-quiet"
+                      aria-expanded={comparing}
+                      onClick={() =>
+                        setOpened((was) => {
+                          const next = new Set(was);
+                          if (!next.delete(row.id)) next.add(row.id);
+                          return next;
+                        })
+                      }
+                    >
+                      {comparing
+                        ? "Show only the answer you replied to"
+                        : `${names(others)} also answered`}
+                    </button>
+                  </div>
                 )}
               </section>
             );
@@ -404,6 +535,27 @@ export function ThreadScreen() {
 
 const answerSelectId = (runId: string) => `a:${runId}`;
 
+/** The answer in front of a comparison: the model chosen here, else the one the thread leads with. */
+function inFront(
+  answers: readonly ComparedAnswer[],
+  modelId: string | undefined,
+  lead: { runId: string } | undefined,
+): ComparedAnswer {
+  const front =
+    answers.find((a) => a.modelId === modelId) ??
+    answers.find((a) => a.runId === lead?.runId) ??
+    answers[0];
+  if (!front) throw new Error("a comparison has answers");
+  return front;
+}
+
+/** "Opus", "Opus and Haiku", "Opus, Sonnet and Haiku". */
+function names(answers: readonly ComparedAnswer[]): string {
+  const all = answers.map((a) => modelInfo(a.modelId)?.short ?? a.modelId);
+  const lastName = all.pop() ?? "";
+  return all.length > 0 ? `${all.join(", ")} and ${lastName}` : lastName;
+}
+
 /** Questions and answers in reading order, with the text C copies (answers: saved text). */
 function selectable(view: ThreadView) {
   const out: { id: string; text: string }[] = [];
@@ -411,7 +563,12 @@ function selectable(view: ThreadView) {
     if (m.role === "user") {
       out.push({ id: m.id, text: firstText(m) ?? "" });
       const answer = view.answers.get(m.id);
-      if (answer) {
+      const beside = m.id === view.thread.head_message_id ? view.compared.get(m.id) : undefined;
+      if (beside) {
+        // The open end of a comparison: every answer, in the order they are shown.
+        for (const a of beside)
+          out.push({ id: answerSelectId(a.runId), text: a.saved ? partsText(a.saved) : "" });
+      } else if (answer) {
         const next = view.path[i + 1];
         const saved = next?.id === answer.answerMessageId ? firstText(next) : undefined;
         out.push({ id: answerSelectId(answer.runId), text: saved ?? "" });

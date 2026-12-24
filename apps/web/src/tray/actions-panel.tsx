@@ -3,7 +3,8 @@ import { Icon, type IconName } from "../components/icon";
 import { type AnswerHandle, useTray } from "./context";
 
 /**
- * What can be done with the answer that was tapped: copy it, ask another model, report it.
+ * What can be done with the answer that was tapped: copy it, ask another model (its answer
+ * goes beside this one), report it.
  * Reporting opens the same dialog as before (its steps are what the stores' rules were
  * checked against); the tray only leads to it.
  */
@@ -56,7 +57,7 @@ export function ActionsPanel(props: {
       {answer?.retry && (
         <Action
           icon="retry"
-          label="Try another model"
+          label="Ask another model"
           wide
           onClick={() => dispatch({ type: "retry" })}
         />

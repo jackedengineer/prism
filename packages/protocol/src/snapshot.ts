@@ -38,6 +38,8 @@ export const RunRow = z.object({
   status: RunStatus,
   usage: z.string().nullable(),
   error: z.string().nullable(),
+  /** 1 when it was asked for beside the question's other answers. Absent from older servers. */
+  beside: z.number().int().optional(),
 });
 export type RunRow = z.infer<typeof RunRow>;
 

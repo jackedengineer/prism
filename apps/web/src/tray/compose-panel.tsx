@@ -1,4 +1,4 @@
-import { carry } from "@prism/client";
+import { carry, chipLabel, modelsToAsk } from "@prism/client";
 import { useAnswering, useDraft } from "@prism/client/react";
 import { modelInfo } from "@prism/models";
 import { motion } from "@prism/tokens";
@@ -36,7 +36,7 @@ export function ComposePanel(props: {
   onSent: (hadFocus: boolean) => void;
 }) {
   const { actions, deviceId, log } = useApp();
-  const { options, permittedModel } = useAnswering();
+  const { options, permittedModels } = useAnswering();
   const { screen, dispatch, flights, onFill } = useTray();
   const field = useRef<HTMLTextAreaElement>(null);
   const [sending, setSending] = useState(false);
@@ -126,12 +126,12 @@ export function ComposePanel(props: {
     }
     setSending(true);
     try {
-      const modelId = await permittedModel();
-      if (!modelId) return; // said no: nothing was sent, and the text stays in the box
+      const models = await permittedModels();
+      if (!models) return; // said no: nothing was sent, and the text stays in the box
       flights.depart(value, el);
       draft.clear();
       props.onSent(hadFocus && !coarsePointer());
-      await screen.send(value, modelId);
+      await screen.send(value, models);
     } catch (err) {
       flights.stay();
       draft.setText(value); // nothing is lost
@@ -166,9 +166,11 @@ export function ComposePanel(props: {
     void send();
   };
 
-  const model = options ? modelInfo(options.modelId) : undefined;
+  // One model, or every model the message goes to at once: the chip always says how many.
+  const asked = options ? modelsToAsk(options).flatMap((id) => modelInfo(id) ?? []) : [];
   const noModels = options?.models?.length === 0;
-  const name = threadId ? "Reply" : "Ask anything";
+  const replyTo = screen?.replyTo ? modelInfo(screen.replyTo)?.short : undefined;
+  const name = !threadId ? "Ask anything" : replyTo ? `Reply to ${replyTo}` : "Reply";
 
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: the whole resting row is the text box for a pointer; keys reach the box itself.
@@ -226,9 +228,10 @@ export function ComposePanel(props: {
         onClick={() => (guest ? guest.signIn("model") : dispatch({ type: "models" }))}
       >
         <span className="sr-only">
-          Model: {noModels ? "No model available" : (model?.label ?? "")}
+          {asked.length > 1 ? "Models: " : "Model: "}
+          {noModels ? "No model available" : asked.map((m) => m.label).join(", ")}
         </span>
-        <span aria-hidden="true">{noModels ? "No model" : (model?.short ?? "")}</span>
+        <span aria-hidden="true">{noModels ? "No model" : chipLabel(asked)}</span>
         <Icon name="down" small />
       </button>
       <button type="submit" className="tray-send" title="Send (Enter)" disabled={!canSend}>

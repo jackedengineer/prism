@@ -13,6 +13,7 @@ import {
 } from "react";
 import type { Actions } from "./actions";
 import { type AnswerOptions, answerOptions, mustAllow } from "./answer-options";
+import { toggleCompared } from "./compare";
 import { draftReducer, emptyBox } from "./draft";
 import { liveRead } from "./live-read";
 import type { Rejection, TabSyncStatus, Workspace } from "./workspace";
@@ -108,8 +109,20 @@ export interface Answering {
    * is the chosen model.
    */
   permittedModel: (modelId?: string) => Promise<string | null>;
+  /**
+   * The models the next message goes to: the chosen one, or every one chosen to answer at
+   * once, after asking for permission for each company among them. Null if the person said no
+   * to any: then nothing is sent.
+   */
+  permittedModels: () => Promise<readonly string[] | null>;
   /** Chooses the model for the next messages, on every device. */
   chooseModel: (modelId: string) => Promise<void>;
+  /**
+   * Ticks a model on or off among those every next message goes to at once; null turns asking
+   * several on or off. Each press works on the choice as the one before left it, however fast
+   * they come. Fewer than two ticked is one model again: the one left.
+   */
+  toggleCompare: (modelId: string | null) => Promise<void>;
   /** Takes permission back: nothing goes to the company until the person says yes again. */
   disallowCompany: (id: CompanyId) => Promise<void>;
 }
@@ -189,14 +202,46 @@ export function AnsweringProvider(props: {
     [ws, actions, change],
   );
 
+  const permittedModels = useCallback(async () => {
+    await changing.current;
+    const before = current.current ?? (await answerOptions(ws.store));
+    if (before.compare.length < 2) {
+      const one = await permittedModel();
+      return one ? [one] : null;
+    }
+    for (const id of before.compare) if (!(await permittedModel(id))) return null;
+    // The server's list may have arrived while we asked: only what it still offers.
+    const offered = (current.current ?? before).models;
+    const ids = offered
+      ? before.compare.filter((id) => offered.some((m) => m.id === id))
+      : before.compare;
+    return ids.length > 0 ? ids : null;
+  }, [ws, permittedModel]);
+
+  const toggleCompare = useCallback(
+    (modelId: string | null) =>
+      change(
+        changing.current.then(async () => {
+          const now = current.current ?? (await answerOptions(ws.store));
+          const next = toggleCompared(now, modelId);
+          await actions.chooseCompare(next);
+          const left = now.compare.find((id) => id !== modelId);
+          if (modelId && next.length === 0 && left) await actions.chooseModel(left);
+        }),
+      ),
+    [ws, actions, change],
+  );
+
   const value = useMemo(
     () => ({
       options,
       permittedModel,
+      permittedModels,
+      toggleCompare,
       chooseModel: (id: string) => change(actions.chooseModel(id)),
       disallowCompany: (id: CompanyId) => change(actions.disallowCompany(id)),
     }),
-    [options, permittedModel, change, actions],
+    [options, permittedModel, permittedModels, toggleCompare, change, actions],
   );
   return (
     <AnsweringContext.Provider value={value}>

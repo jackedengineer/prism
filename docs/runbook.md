@@ -70,7 +70,8 @@ GROUP BY model ORDER BY dollars DESC
 - **Limits.** Each person can spend $1 a day (UTC), `DAILY_LIMIT_MICROS` on the API. The most an answer could cost is held when it starts, so parallel answers can't pass the limit. The Console's workspace limit is the backstop for everyone together.
 - **Turn real answers off.** Remove the `ANTHROPIC_API_KEY` secret and run the deploy: the apps go back to the simulated model within one reconnect. To stop spending at once, disable the key in the Claude Console.
 - **Prices, models and what the permission screen says** live in `packages/models`, with the date they were checked. When Anthropic's terms change what the screen says, change the words and `consentVersion` together: everyone is then asked again before anything more is sent.
-- **Locally.** Answers are simulated unless both `.dev.vars` files say otherwise. `apps/web/e2e/claude.spec.ts` runs the real provider code against a stand-in, free of charge.
+- **Several models on one question** (ADR 0010). One message can start up to four answers; each is admitted, charged and logged as its own run, and `run.dispatched` carries `beside: true` for those asked for next to others. A person saying "it only asked one of them" is usually a refusal on the others: look for `run.refused` with the same thread in the same second (allowance, permission, or a fifth model). The set of models to ask is the synced setting `compareModels`; an empty value means one at a time.
+- **Locally.** Answers are simulated unless both `.dev.vars` files say otherwise. `apps/web/e2e/claude.spec.ts` and `compare.spec.ts` run the real provider code against a stand-in, free of charge; in a question there, `[who]` makes each model say which it is and `[haiku:overloaded]` or `[opus:slow]` addresses one of them. With no company set up, `SIMULATED_MODELS=sim/echo,sim/cutoff` offers more than one simulated model.
 
 ## Follow one answer
 

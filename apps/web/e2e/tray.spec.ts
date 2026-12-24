@@ -115,13 +115,13 @@ test.describe("on a phone", () => {
     await expect(tray(page)).toHaveAttribute("data-shape", "actions");
     await expect(more).toHaveAttribute("aria-expanded", "true");
     await expect(page.locator(".turn[data-chosen]")).toHaveCount(1);
-    for (const name of ["Copy", "Try another model", "Report", "Close"]) {
+    for (const name of ["Copy", "Ask another model", "Report", "Close"]) {
       await expect(actions(page).getByRole("button", { name, exact: true })).toBeVisible();
     }
 
-    await actions(page).getByRole("button", { name: "Try another model" }).tap();
+    await actions(page).getByRole("button", { name: "Ask another model" }).tap();
     await expect(tray(page)).toHaveAttribute("data-shape", "models");
-    await expect(models(page).getByRole("heading")).toHaveText("Answer again with");
+    await expect(models(page).getByRole("heading")).toHaveText("Ask again with");
     await models(page).getByRole("button", { name: "Close", exact: true }).tap();
     await expect(tray(page)).toHaveAttribute("data-shape", "actions");
     // Both close buttons are at the tray's lower right now. A second tap there before the
@@ -348,7 +348,7 @@ test.describe("on a phone", () => {
       await expect(actions(page).getByRole("button", { name: "Report" })).toBeVisible();
       await page.waitForTimeout(400);
       expect(await axe(page)).toEqual([]);
-      await actions(page).getByRole("button", { name: "Try another model" }).tap();
+      await actions(page).getByRole("button", { name: "Ask another model" }).tap();
       await expect(models(page).getByRole("radio").first()).toBeVisible();
       await page.waitForTimeout(400);
       expect(await axe(page)).toEqual([]);
@@ -378,7 +378,7 @@ test.describe("on a phone", () => {
     await expect(actions(page).getByRole("button", { name: "Report" })).toBeVisible();
     await page.waitForTimeout(500);
     expect(await fits()).toBe(true);
-    await actions(page).getByRole("button", { name: "Try another model" }).tap();
+    await actions(page).getByRole("button", { name: "Ask another model" }).tap();
     await expect(models(page).getByRole("radio").first()).toBeVisible();
     await page.waitForTimeout(500);
     expect(await fits()).toBe(true);

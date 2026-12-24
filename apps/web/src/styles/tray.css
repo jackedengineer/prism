@@ -41,7 +41,10 @@
     position: relative;
     min-width: 0;
     min-height: 0;
-    overflow: hidden;
+    /* Clipped, and not a box that can scroll: the tray keeps panels and the threads sheet
+       below the fold, and a key or a script that brings one of them "into view" would
+       otherwise slide the whole page up and leave it there. */
+    overflow: clip;
     /* What shows around the page when it steps back behind the threads sheet. */
     background: #000;
   }
@@ -508,7 +511,8 @@
     margin-inline-end: calc(6px - var(--tray-row));
   }
   .tray-models-list,
-  .tray-models-list > [role="radiogroup"] {
+  .tray-models-list > [role="radiogroup"],
+  .tray-models-list > [role="group"] {
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -564,6 +568,38 @@
   .tray-model[aria-checked="true"] .tray-tick {
     opacity: 1;
     transform: none;
+  }
+  /* One model or several at once: the same row as a model, with a switch where its tick is. */
+  .tray-switch {
+    grid-template-columns: minmax(0, 1fr) 44px;
+  }
+  .tray-switch-track {
+    position: relative;
+    grid-area: 1 / 2 / span 2;
+    width: 44px;
+    height: 26px;
+    border-radius: 13px;
+    background: var(--tray-grab);
+    transition: background-color var(--time-press) ease;
+  }
+  .tray-switch-thumb {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--on-tray);
+    transition:
+      transform var(--time-appear) var(--ease-out),
+      background-color var(--time-press) ease;
+  }
+  .tray-switch[aria-checked="true"] .tray-switch-track {
+    background: var(--accent);
+  }
+  .tray-switch[aria-checked="true"] .tray-switch-thumb {
+    background: var(--on-accent);
+    transform: translateX(18px);
   }
   .tray-models-note,
   .tray-models-foot {
@@ -836,6 +872,10 @@
       transform: none !important;
       /* biome-ignore lint/complexity/noImportantStyles: as above. */
       filter: none !important;
+    }
+    /* The switch still shows which way it is; it gets there at once. */
+    .tray-switch-thumb {
+      transition: none;
     }
     .tray button:active,
     .tray a:active {

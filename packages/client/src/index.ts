@@ -6,6 +6,7 @@ export * from "./allowance";
 export * from "./answer-options";
 export * from "./blocks";
 export * from "./carry";
+export * from "./compare";
 export * from "./draft";
 export * from "./guest";
 export * from "./lead";

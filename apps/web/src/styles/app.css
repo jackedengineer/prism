@@ -1067,6 +1067,166 @@
     animation: fade-in var(--time-word) var(--ease-out) backwards;
   }
 
+  /*
+   * Several models' answers to one question (brief A4). Side by side while each column has
+   * the room to be read (thread.tsx measures it); otherwise one at a time, under a row that
+   * names each model. The model in front, the one a reply goes to, is pressed in.
+   */
+  .compare,
+  .compare-also {
+    width: min(var(--measure), 100% - var(--space-page) * 2);
+    margin-inline: auto;
+  }
+  .user-message + .compare,
+  .stale + .compare {
+    margin-top: var(--space-medium);
+  }
+  .turn[data-columns="2"] {
+    --count: 2;
+  }
+  .turn[data-columns="3"] {
+    --count: 3;
+  }
+  .turn[data-columns="4"] {
+    --count: 4;
+  }
+  /* Your message ends where the last column does. */
+  .turn[data-columns] .user-message {
+    width: min(
+      calc(var(--count) * 34rem + (var(--count) - 1) * var(--space-section) + var(--space-small)),
+      100% -
+      var(--space-base) *
+      2
+    );
+  }
+  .compare[data-layout="columns"] {
+    display: grid;
+    grid-template-columns: repeat(var(--count), minmax(0, 1fr));
+    align-items: start;
+    gap: var(--space-section);
+    /* Each column up to a comfortable line, never past the measure. */
+    width: min(
+      calc(var(--count) * 34rem + (var(--count) - 1) * var(--space-section)),
+      100% -
+      var(--space-page) *
+      2
+    );
+  }
+  .compare-col {
+    min-width: 0;
+  }
+  .compare .answer {
+    width: auto;
+    margin-inline: 0;
+  }
+  /* Whose answer this is stays in view while a long one is read. */
+  .compare-head {
+    position: sticky;
+    top: var(--space-medium);
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: var(--space-small);
+    min-height: var(--control-height);
+    margin: 0 calc(var(--space-medium) * -1) var(--space-small);
+    padding-inline: 0 var(--space-medium);
+    background: var(--page);
+  }
+  /* A heading starts where the text under it does; a pill's words do. */
+  .compare-head:has(> h3) {
+    padding-inline-start: var(--space-medium);
+  }
+  .compare-tabs {
+    display: flex;
+    gap: var(--space-tight);
+    margin: 0 calc(var(--space-medium) * -1) var(--space-medium);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .compare-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .compare-pick {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-small);
+    min-height: var(--tap);
+    padding: 0 var(--space-medium);
+    border-radius: var(--radius-pill);
+    color: var(--text-soft);
+    font-size: var(--type-ui-size);
+    line-height: var(--type-ui-line);
+    font-weight: var(--weight-strong);
+    white-space: nowrap;
+    transition:
+      transform var(--time-press) var(--ease-out),
+      background-color var(--time-press) ease,
+      color var(--time-press) ease;
+  }
+  button.compare-pick:active {
+    transform: scale(var(--press-scale));
+  }
+  /* A choice among them: each has an outline, and the one in front is filled. */
+  button.compare-pick {
+    box-shadow: inset 0 0 0 var(--border) var(--line);
+  }
+  .compare-pick[aria-pressed="true"],
+  .compare-pick[aria-selected="true"] {
+    background: var(--surface);
+    box-shadow: none;
+    color: var(--text);
+  }
+  h3.compare-pick {
+    padding-inline-start: 0;
+    color: var(--text);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    button.compare-pick:hover {
+      color: var(--text);
+    }
+  }
+  .compare-state,
+  .compare-kept {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-tight);
+    color: var(--text-muted);
+    font-size: var(--type-meta-size);
+    line-height: var(--type-meta-line);
+    font-weight: var(--weight-regular);
+    white-space: nowrap;
+  }
+  .compare-state:not([data-working]) > .icon {
+    color: var(--danger);
+  }
+  /* In the row of names there is room for the mark, not the word; a screen reader gets both. */
+  .compare-tabs .compare-state-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .compare-dot {
+    width: var(--space-small);
+    height: var(--space-small);
+    border-radius: var(--radius-round);
+    background: currentColor;
+    animation: compare-pulse 900ms var(--ease-in-out) infinite alternate;
+  }
+  .compare-panel > .compare-kept {
+    margin-bottom: var(--space-small);
+  }
+  .compare-also {
+    margin-top: var(--space-tight);
+  }
+  .compare-also > .btn-quiet {
+    margin-inline-start: calc(var(--space-medium) * -1);
+    color: var(--text-muted);
+  }
+
   /* Stopped, interrupted, failed: what happened and what to do, never only colour. */
   .answer-notice {
     display: grid;
@@ -2146,5 +2306,10 @@
   from {
     opacity: 0;
     transform: translateY(var(--rise, 10px));
+  }
+}
+@keyframes compare-pulse {
+  from {
+    opacity: 0.3;
   }
 }

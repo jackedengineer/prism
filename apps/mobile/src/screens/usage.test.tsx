@@ -153,6 +153,7 @@ it("an answer's receipt names the model that wrote it, and no amount of money", 
           usage: { inputTokens: 1200, outputTokens: 900, costMicros: 12_300 },
           error: null,
           sent: true,
+          beside: false,
         }}
         saved={[{ type: "text", text: "A tariff is a tax on imports." }]}
         question="What is a tariff?"

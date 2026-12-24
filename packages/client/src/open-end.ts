@@ -1,5 +1,11 @@
 import type { MessagePart, RunStatus } from "@prism/protocol";
-import type { ThreadAnswer, ThreadMessage, ThreadState, ThreadView } from "./queries";
+import type {
+  ComparedAnswer,
+  ThreadAnswer,
+  ThreadMessage,
+  ThreadState,
+  ThreadView,
+} from "./queries";
 import type { SentMessage } from "./sent";
 
 /** What each thread state says in a list row. Idle says nothing. */
@@ -24,9 +30,13 @@ export interface OpenEnd {
   unshown: readonly SentMessage[];
   /** An answer is coming at the end: it can be stopped, and nothing else sent meanwhile. */
   answering: boolean;
-  /** The answer Stop stops. */
+  /** The answer Stop stops: the first of `stopRunIds`. */
   stopRunId: string | undefined;
+  /** Every answer Stop stops: all that are still being written at the end. */
+  stopRunIds: readonly string[];
 }
+
+const NONE: readonly string[] = [];
 
 /** The end of a thread, where the composer is: what is still arriving and what Stop stops. */
 export function openEnd(
@@ -38,10 +48,14 @@ export function openEnd(
   const latestSent = unshown.at(-1);
   const head = view?.thread.head_message_id ?? null;
   const headAnswer = head ? view?.answers.get(head) : undefined;
+  const atHead = (head && view?.compared.get(head)) || (headAnswer ? [headAnswer] : []);
+  const working = atHead.filter((a) => isWorking(a.status)).map((a) => a.runId);
+  const stopRunIds = latestSent ? (latestSent.runIds ?? [latestSent.runId]) : working;
   return {
     unshown,
-    answering: latestSent !== undefined || (headAnswer ? isWorking(headAnswer.status) : false),
-    stopRunId: latestSent?.runId ?? headAnswer?.runId,
+    answering: latestSent !== undefined || working.length > 0,
+    stopRunId: latestSent?.runId ?? working[0] ?? headAnswer?.runId,
+    stopRunIds: stopRunIds.length > 0 ? stopRunIds : NONE,
   };
 }
 
@@ -52,6 +66,8 @@ export type Turn =
       answer: ThreadAnswer | undefined;
       /** The answer's saved parts, once the answer message is on the main path. */
       saved: MessagePart[] | null;
+      /** Every answer, `answer` among them, when several models answered this question. */
+      compared: ComparedAnswer[] | null;
       /** The thread's open end, where Try again and Continue apply. */
       isLatest: boolean;
     }
@@ -66,7 +82,14 @@ export function turns(view: ThreadView): Turn[] {
       const answer = view.answers.get(m.id);
       const next = view.path[i + 1];
       const saved = answer && next?.id === answer.answerMessageId ? next.parts : null;
-      out.push({ kind: "turn", message: m, answer, saved, isLatest: m.id === head });
+      out.push({
+        kind: "turn",
+        message: m,
+        answer,
+        saved,
+        compared: view.compared.get(m.id) ?? null,
+        isLatest: m.id === head,
+      });
       return;
     }
     const prev = view.path[i - 1];

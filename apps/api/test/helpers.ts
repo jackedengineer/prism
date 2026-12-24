@@ -153,6 +153,7 @@ export const ops = {
     promptMessageId: string,
     modelId = "sim/echo",
     runId = uuidv7(),
+    beside = false,
   ): ClientOp => ({
     ...env(deviceId),
     type: "run.start",
@@ -161,6 +162,7 @@ export const ops = {
     promptMessageId,
     answerMessageId: uuidv7(),
     modelId,
+    ...(beside ? { beside: true as const } : {}),
   }),
   stopRun: (deviceId: string, runId: string): ClientOp => ({
     ...env(deviceId),

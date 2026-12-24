@@ -147,7 +147,7 @@ export function Chat(props: { initialThreadId?: string | null }) {
   /** The thread on screen no longer exists: it was deleted on another device, or never was. */
   const gone = threadId !== null && view === null;
   const end = openEnd(view, sent);
-  const { unshown, stopRunId } = end;
+  const { unshown, stopRunIds } = end;
   const answering = end.answering && !gone;
   // Until the thread has been read it is not known what it is doing. The tray waits: a
   // message box that turned into the pill a moment later would leave the keyboard up over
@@ -471,10 +471,12 @@ export function Chat(props: { initialThreadId?: string | null }) {
               nextModelId={options?.modelId}
               landRef={landAt("status")}
               onStop={
-                stopRunId
+                stopRunIds.length > 0
                   ? () => {
                       tap();
-                      void actions.stop(stopRunId).catch(failed("run.stop_failed"));
+                      // Every answer still being written: a question asked of several
+                      // models on the web stops as one.
+                      void actions.stop(...stopRunIds).catch(failed("run.stop_failed"));
                     }
                   : null
               }

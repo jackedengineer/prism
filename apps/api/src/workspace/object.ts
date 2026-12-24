@@ -299,6 +299,7 @@ export class WorkspaceObject extends DurableObject<AppEnv> {
         log.info("run.dispatched", {
           contextMessages: context.length,
           continues: run.continueMessageId !== null,
+          beside: run.beside,
         });
         // Stopped or deleted while the call was in flight: the stop or purge may have reached
         // the Run object before it existed, so repeat it now.

@@ -74,7 +74,8 @@ export const DraftDelete = z.object({
 });
 
 /**
- * `defaultModel`: a model id. `consent.<company>`: the version of the wording the person said
+ * `defaultModel`: a model id. `compareModels`: the models every message goes to at once, as
+ * ids with commas between them, or empty when one model answers. `consent.<company>`: the version of the wording the person said
  * yes to, or empty once they take it back. The server refuses any other key; devices accept
  * them, so a setting added later doesn't stop an older app from syncing.
  */
@@ -107,7 +108,16 @@ export const RunStart = z.object({
    * text and the model carries on from there; only the new words are charged.
    */
   continueMessageId: Id.optional(),
+  /**
+   * Shown next to the answers this question already has, not in their place: several models
+   * asked at once, or another model asked for a second opinion. Without it a new answer takes
+   * the place of what is shown, as trying again does. Older apps leave it out.
+   */
+  beside: z.literal(true).optional(),
 });
+
+/** How many models may answer one question side by side (architecture §10, Comparing). */
+export const MAX_COMPARED = 4;
 export const RunStop = z.object({ ...Envelope, type: z.literal("run.stop"), runId: Id });
 
 export const ClientOp = z.discriminatedUnion("type", [

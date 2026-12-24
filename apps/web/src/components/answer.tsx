@@ -44,6 +44,8 @@ export function Answer(props: {
   onActions: () => void;
   /** Its actions are open. */
   chosen: boolean;
+  /** Its model is named above it, as in a column of a comparison: the receipt doesn't repeat it. */
+  named?: boolean;
   /** For keyboard selection (J, K, C, Esc). */
   selectId?: string;
   selected?: boolean;
@@ -96,7 +98,7 @@ export function Answer(props: {
       {!working && (
         <footer className="answer-footer" data-fresh={sawWriting || undefined}>
           <p className="receipt">
-            <span>{model}</span>
+            {(servedBy || !props.named) && <span>{model}</span>}
             {servedBy && <span>Answered because {asked} declined</span>}
           </p>
           {text && (

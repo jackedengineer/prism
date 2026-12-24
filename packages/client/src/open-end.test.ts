@@ -23,6 +23,7 @@ const answer = (
   usage: null,
   error: null,
   sent: true,
+  beside: false,
 });
 function view(
   path: ThreadMessage[],
@@ -33,6 +34,7 @@ function view(
     thread: { id: "t", title, head_message_id: path.at(-1)?.id ?? null } as ThreadView["thread"],
     path,
     answers: new Map(answers.map((a) => [a.promptMessageId, a])),
+    compared: new Map(),
     hasBranches: false,
   };
 }
@@ -84,6 +86,7 @@ describe("turns", () => {
         message: v.path[0],
         answer: v.answers.get("q1"),
         saved: v.path[1]?.parts,
+        compared: null,
         isLatest: false,
       },
       {
@@ -91,6 +94,7 @@ describe("turns", () => {
         message: v.path[2],
         answer: v.answers.get("q2"),
         saved: null,
+        compared: null,
         isLatest: true,
       },
     ]);

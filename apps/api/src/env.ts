@@ -21,6 +21,8 @@ export type AppEnv = Omit<Env, "WORKSPACE" | "RUN"> & {
   AI_COMPANIES?: string;
   /** What one person's answers may cost in a UTC day, in micro-dollars. */
   DAILY_LIMIT_MICROS?: string;
+  /** Development and tests only: simulated models to offer, to try asking several at once. */
+  SIMULATED_MODELS?: string;
   /** Runner only. */
   ANTHROPIC_API_KEY?: string;
   /** Development and tests only: a stand-in for Anthropic's server. */

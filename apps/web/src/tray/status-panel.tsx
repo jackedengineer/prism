@@ -1,4 +1,4 @@
-import { type AnswerPhase, countWords, statusLabel } from "@prism/client";
+import { type AnswerPhase, comparingLabel, countWords, statusLabel } from "@prism/client";
 import { useAnswering, useSyncStatus } from "@prism/client/react";
 import { modelInfo } from "@prism/models";
 import { type Ref, useEffect, useRef, useState } from "react";
@@ -52,9 +52,17 @@ export function StatusPanel(props: {
           ? "starting"
           : "thinking";
   const model = modelInfo(live?.modelId ?? options?.modelId ?? "")?.short ?? "Prism";
-  const label = statusLabel({ model, phase, words });
-  // "Opus is thinking" and "Writing" swap with a fade; the count ticks in place.
-  const kind = phase === "writing" ? "writing" : label;
+  // Several models at once: how many have answered, not one model's words.
+  const comparing = live?.compare && phase !== "unsent" ? live.compare : null;
+  const label = comparing ? comparingLabel(comparing) : statusLabel({ model, phase, words });
+  // "Opus is thinking" and "Writing" swap with a fade; the counts tick in place.
+  const kind = comparing
+    ? comparing.ended === 0
+      ? label
+      : "answered"
+    : phase === "writing"
+      ? "writing"
+      : label;
 
   return (
     <div

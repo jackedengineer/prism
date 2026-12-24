@@ -102,3 +102,39 @@ The web moved ahead of the phone app in Steps 7 and 8, on the owner's instructio
 | None of this can be seen on a device from here | Component tests on every behaviour; the owner tries it in Expo Go before a production build |
 | The sign-in sheet hides the terms line at large text sizes | Everything in the sheet scrolls together, as the permission sheet does |
 | A guest's screens write to a database that isn't there | The guest workspace drops every write; the tests run the real screens over it |
+
+# Step 11: Compare side by side
+
+The reason to choose Prism (brief A4): one question, several models, the answers next to each other. The owner chose it on 24 December 2026 over search and attachments. The data model was built for it (architecture D4: answers to one question are siblings); nothing so far shows more than one.
+
+## What it covers
+
+1. **Ask several models at once.** The list of models has a switch, "Ask several at once". With it on, the rows are ticks instead of one choice (two to four; three exist today), the chip names them ("Opus + Sonnet", "3 models"), and Send asks them all. It stays on until it is turned off, on every device, like the choice of model.
+2. **A second opinion on an answer already there.** "Ask another model" in an answer's actions puts the new answer beside the one on screen, which is not asked for again. This replaces "Try another model", which hid the first answer.
+3. **Side by side on a wide window**: one column per answer under the question, each at least 360 px wide, each with its model and what it is doing. Narrower than that, and on the phone-sized window: one answer at full width, under a row that names every model and its state, with the first to start writing on show. Never by swiping.
+4. **One is replied to.** The answer in front (pressed column, or the tab on show) is the one the next message replies to, and the message box says so: "Reply to Sonnet". Sending keeps that answer as the thread's line. The others stay with the question: "Opus and Haiku also answered" opens them again.
+5. **Each answer fails or stops on its own.** One refused, failed or cut off says so in its place, with Try again or Continue for that model only. Stop stops them all. The pill counts: "Comparing · 1 of 3 answered".
+6. **The phone app shows the same threads correctly from the first day** (the kept answer; at an open comparison, the first answer), through the shared read. Its own comparison screen and the switch come next, after the owner has seen the web.
+
+## Decisions
+
+- **One new field on the wire**: `run.start` may say `beside: true`, "show this next to the answers already there". Without it a new answer replaces what is shown, as Try again always has. A group id (the architecture's `compare_group_id`) would need a second step to join an answer that already exists; "beside" covers both ways in with one rule. Older apps ignore the field and show the newest answer, as now.
+- **Which answer a thread's line goes through is read from the tree**, not stored: the one the next message replies to. Until there is one, the screen decides which is in front; nothing is written for looking.
+- **No Keep button yet.** Replying is keeping. A Keep that isn't a reply only folds the others away, which "also answered" does in reverse; it can come with Differences.
+- **Each answer is admitted on its own**, not all or none as the architecture says. Three answers where one is refused (today's allowance, a model down) are worth more than none, and the refused one says why where its answer would be. Recorded in ADR 0010.
+- **The compare set is a synced setting** (`compareModels`: model ids, or empty for off), checked by the server like `defaultModel`.
+
+## Not in this step
+
+- **Differences** and **Combine**. The brief's signature screen needs a test on ten to twenty real comparisons first (open since the design brief), and a second kind of run on the server.
+- Time and cost per answer: the owner asked for no amounts on messages; the server doesn't record how long an answer took.
+- The phone's comparison screen and switch (next, see 6), other companies' models, comparing an answer that isn't the thread's last.
+
+## Risks
+
+| Risk | What we do |
+| --- | --- |
+| Three answers at once spend the day's allowance three times as fast | The chip always says how many models the next message goes to; each answer is held against the allowance before it starts; the usage bar is one press away |
+| A thread read by the phone or an older tab shows a comparison wrongly | The shared read picks one answer for every question whatever the screen can draw; tests cover a comparison read through the single-answer path |
+| Columns too narrow to read | Columns only when each gets 360 px; otherwise the one-at-a-time layout, tested at both sizes |
+| The wrong answer is replied to | The message box names the model; the test sends a follow-up and checks its parent |

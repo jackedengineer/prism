@@ -55,6 +55,10 @@ export const MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE outbox ADD COLUMN sent_at INTEGER;
   `,
+  // An answer asked for beside the question's other answers, not in their place.
+  `
+  ALTER TABLE runs ADD COLUMN beside INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 /** Tables that mirror the server. Cleared when a fresh copy is loaded. */

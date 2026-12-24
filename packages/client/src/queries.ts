@@ -33,16 +33,17 @@ export async function threadList(store: LocalStore, deviceId: string): Promise<T
     const threads = await tx.all<ThreadRow>(
       "SELECT * FROM threads WHERE deleted_at IS NULL ORDER BY pinned DESC, last_activity_at DESC",
     );
-    const runs = await tx.all<{ thread_id: string; status: RunStatus }>(
-      // The newest run of each thread decides answering or failed.
-      `SELECT r.thread_id, r.status FROM runs r
+    const runs = await tx.all<Pick<RunRow, "thread_id" | "status" | "model_id" | "beside">>(
+      // The answers to each thread's newest question decide answering or failed.
+      `SELECT r.thread_id, r.status, r.model_id, r.beside FROM runs r
        JOIN messages m ON m.id = r.prompt_message_id
        WHERE m.created_seq = (
          SELECT MAX(m2.created_seq) FROM runs r2 JOIN messages m2 ON m2.id = r2.prompt_message_id
          WHERE r2.thread_id = r.thread_id
-       )`,
+       )
+       ORDER BY r.id`,
     );
-    const latestRun = new Map(runs.map((r) => [r.thread_id, r.status]));
+    const latestRun = newestStatus(runs);
     const drafts = new Set(
       (
         await tx.all<{ thread_key: string }>(
@@ -73,6 +74,32 @@ export async function threadList(store: LocalStore, deviceId: string): Promise<T
       };
     });
   });
+}
+
+/**
+ * What each thread's newest question has come to. One answer: its status. Several beside each
+ * other: answering while any is being written, then done if any finished, else how the last
+ * one ended.
+ */
+function newestStatus(
+  runs: readonly Pick<RunRow, "thread_id" | "status" | "model_id" | "beside">[],
+): Map<string, RunStatus> {
+  const byThread = new Map<string, Map<string, RunStatus>>();
+  for (const r of runs) {
+    let models = byThread.get(r.thread_id);
+    if (!models || !r.beside) {
+      models = new Map();
+      byThread.set(r.thread_id, models);
+    }
+    models.set(r.model_id, r.status);
+  }
+  const out = new Map<string, RunStatus>();
+  for (const [threadId, models] of byThread) {
+    const all = [...models.values()];
+    const status = all.find(isWorking) ?? all.find((s) => s === "done") ?? all.at(-1);
+    if (status) out.set(threadId, status);
+  }
+  return out;
 }
 
 /** Thread ids with changes this device hasn't had confirmed yet. */
@@ -118,6 +145,8 @@ export interface ThreadAnswer {
   error: string | null;
   /** The server has the request, so its live stream exists. False while it waits to send. */
   sent: boolean;
+  /** Asked for beside the question's other answers, not in their place. */
+  beside: boolean;
   /**
    * How a later try ended when it wrote nothing. This answer stays on screen, because the
    * later one has nothing to show in its place.
@@ -125,12 +154,24 @@ export interface ThreadAnswer {
   lastTry?: { status: RunStatus; error: string | null };
 }
 
+/** One of several answers to the same question. */
+export interface ComparedAnswer extends ThreadAnswer {
+  /** Its saved parts, once the server has saved it. */
+  saved: MessagePart[] | null;
+}
+
 export interface ThreadView {
   thread: ThreadRow;
   /** The main path, root first: head back to the first message (architecture D4). */
   path: ThreadMessage[];
-  /** Answers keyed by the message they answer. */
+  /**
+   * The one answer the thread's line goes through for each question, keyed by the question.
+   * Where several models answered: the one that was replied to, or until then the first with
+   * something to show.
+   */
   answers: Map<string, ThreadAnswer>;
+  /** Questions several models answered: every answer, in the order they were asked for. */
+  compared: Map<string, ComparedAnswer[]>;
   /** True if the thread has messages off the main path. */
   hasBranches: boolean;
 }
@@ -169,19 +210,10 @@ export async function threadView(store: LocalStore, threadId: string): Promise<T
       threadId,
     ]);
     const byId = new Map(rows.map((r) => [r.id, r]));
-    const answers = new Map<string, ThreadAnswer>();
+    // Every answer on show for each question: one, or one for each model asked beside it.
+    const shown = new Map<string, ThreadAnswer[]>();
     for (const r of runs) {
-      const earlier = answers.get(r.prompt_message_id);
-      const wroteNothing =
-        !isWorking(r.status) && r.status !== "done" && !byId.has(r.answer_message_id);
-      if (earlier && wroteNothing && byId.has(earlier.answerMessageId)) {
-        answers.set(r.prompt_message_id, {
-          ...earlier,
-          lastTry: { status: r.status, error: r.error },
-        });
-        continue;
-      }
-      answers.set(r.prompt_message_id, {
+      const answer: ThreadAnswer = {
         runId: r.id,
         promptMessageId: r.prompt_message_id,
         answerMessageId: r.answer_message_id,
@@ -190,9 +222,47 @@ export async function threadView(store: LocalStore, threadId: string): Promise<T
         usage: r.usage ? (JSON.parse(r.usage) as Usage) : null,
         error: r.error,
         sent: !pendingRuns.has(r.id),
-      });
+        beside: !!r.beside,
+      };
+      const list = shown.get(r.prompt_message_id) ?? [];
+      shown.set(r.prompt_message_id, list);
+      // Beside the others it takes its own model's place, or a new one. Otherwise it takes
+      // the place of everything there, as trying again always has.
+      const same = list.findIndex((a) => a.modelId === r.model_id);
+      const at = !r.beside ? list.length - 1 : same;
+      const earlier = list[at];
+      const wroteNothing =
+        !isWorking(r.status) && r.status !== "done" && !byId.has(r.answer_message_id);
+      if (earlier && wroteNothing && byId.has(earlier.answerMessageId)) {
+        list[at] = { ...earlier, lastTry: { status: r.status, error: r.error } };
+      } else if (!r.beside) {
+        list.splice(0, list.length, answer);
+      } else if (same >= 0) {
+        list[same] = answer;
+      } else {
+        list.push(answer);
+      }
     }
-    const path = mainPath(byId, thread.head_message_id, answers);
+    const line = lineFrom(byId, thread.head_message_id);
+    const onLine = new Set(line.map((m) => m.id));
+    const answers = new Map<string, ThreadAnswer>();
+    const compared = new Map<string, ComparedAnswer[]>();
+    for (const [promptId, list] of shown) {
+      const replied = list.find((a) => onLine.has(a.answerMessageId));
+      const something = list.find((a) => isWorking(a.status) || byId.has(a.answerMessageId));
+      const lead = replied ?? something ?? list[0];
+      if (lead) answers.set(promptId, lead);
+      if (list.length > 1) {
+        compared.set(
+          promptId,
+          list.map((a) => {
+            const saved = byId.get(a.answerMessageId);
+            return { ...a, saved: saved ? partsOf(saved) : null };
+          }),
+        );
+      }
+    }
+    const path = mainPath(byId, line, answers);
     return {
       thread,
       path: path.map((m) => ({
@@ -204,20 +274,14 @@ export async function threadView(store: LocalStore, threadId: string): Promise<T
         withdrawable: pendingAt.has(m.id) && !sentMessages.has(m.id),
       })),
       answers,
+      compared,
       hasBranches: rows.length > path.length,
     };
   });
 }
 
-/**
- * Walks from the head to the root. The head is the latest user message; its answer, when
- * saved, hangs below it and is added at the end.
- */
-function mainPath(
-  byId: Map<string, MessageRow>,
-  head: string | null,
-  answers: Map<string, ThreadAnswer>,
-): MessageRow[] {
+/** Walks from the head, the latest user message, to the root. Root first. */
+function lineFrom(byId: Map<string, MessageRow>, head: string | null): MessageRow[] {
   const out: MessageRow[] = [];
   const seen = new Set<string>();
   let cursor = head ? byId.get(head) : undefined;
@@ -226,7 +290,16 @@ function mainPath(
     out.push(cursor);
     cursor = cursor.parent_id ? byId.get(cursor.parent_id) : undefined;
   }
-  out.reverse();
+  return out.reverse();
+}
+
+/** The line to the head, and the head's answer at the end once it is saved. */
+function mainPath(
+  byId: Map<string, MessageRow>,
+  line: readonly MessageRow[],
+  answers: Map<string, ThreadAnswer>,
+): MessageRow[] {
+  const out = [...line];
   const last = out.at(-1);
   const answer = last ? answers.get(last.id) : undefined;
   const saved = answer ? byId.get(answer.answerMessageId) : undefined;

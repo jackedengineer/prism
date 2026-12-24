@@ -35,6 +35,23 @@ it("offers Stop instead of Send while an answer is coming", async () => {
   services.app.workspace.close();
 });
 
+it("stops every answer still coming when the question went to several models", async () => {
+  // Asked from the web, where several models can be chosen; the phone shows it and can stop it.
+  const services = await testServices();
+  const id = await services.actions.startThread("Stop us both", ["sim/echo", "sim/cutoff"]);
+  const stop = jest.spyOn(services.actions, "stop");
+  await render(
+    <Signed services={services}>
+      <Chat initialThreadId={id} />
+    </Signed>,
+  );
+  await fireEvent.press(await screen.findByRole("button", { name: "Stop" }));
+  expect(stop).toHaveBeenCalledTimes(1);
+  expect(stop.mock.calls[0]).toHaveLength(2);
+  expect(new Set(stop.mock.calls[0]).size).toBe(2);
+  services.app.workspace.close();
+});
+
 it("says so when the thread doesn't exist, and offers the way Home", async () => {
   const services = await testServices();
   await render(

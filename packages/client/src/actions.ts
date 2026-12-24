@@ -1,6 +1,7 @@
 import { COMPANIES, CONSENT_PREFIX, type CompanyId } from "@prism/models";
 import type { ClientOp } from "@prism/protocol";
 import { uuidv7 } from "uuidv7";
+import { COMPARE_KEY } from "./answer-options";
 import type { ThreadAnswer, ThreadView } from "./queries";
 import { type SentMessage, SentMessages } from "./sent";
 import type { Timings } from "./timings";
@@ -35,32 +36,47 @@ export class Actions {
    * Starts a thread with its first message and asks for an answer. Returns the thread id at
    * once, so the screen can move there while the changes are still being sent.
    */
-  async startThread(text: string, modelId: string): Promise<string> {
+  async startThread(text: string, models: string | readonly string[]): Promise<string> {
     const threadId = uuidv7();
     const messageId = uuidv7();
-    const answer = run(threadId, messageId, modelId);
-    await this.sending({ threadId, messageId, runId: answer.runId, text }, () =>
+    const answers = runs(threadId, messageId, models);
+    await this.sending(sentMessage(threadId, messageId, answers, text), () =>
       this.save(
         { type: "thread.create", threadId, title: null },
         message(threadId, messageId, null, text),
-        answer,
+        ...answers,
         { type: "draft.delete", threadId: null },
       ),
     );
     return threadId;
   }
 
-  /** Replies at the open end of a thread: to the latest answer if it was saved, else the head. */
-  async reply(view: ThreadView, text: string, modelId: string): Promise<void> {
+  /**
+   * Replies at the open end of a thread: to the latest answer if it was saved, else the head.
+   * Where several models answered, `replyTo` is the answer message the reply is to: the thread
+   * goes on through it, and the others stay with their question. Several models are asked at
+   * once, their answers beside each other.
+   */
+  async reply(
+    view: ThreadView,
+    text: string,
+    models: string | readonly string[],
+    replyTo?: string,
+  ): Promise<void> {
     const { thread } = view;
     const head = thread.head_message_id;
     const answer = head ? view.answers.get(head) : undefined;
     const answered = answer && view.path.some((m) => m.id === answer.answerMessageId);
-    const parentId = answered ? answer.answerMessageId : head;
+    const named = head ? view.compared.get(head)?.find((a) => a.answerMessageId === replyTo) : null;
+    const parentId = named?.saved
+      ? named.answerMessageId
+      : answered
+        ? answer.answerMessageId
+        : head;
     const messageId = uuidv7();
-    const next = run(thread.id, messageId, modelId);
-    await this.sending({ threadId: thread.id, messageId, runId: next.runId, text }, () =>
-      this.save(message(thread.id, messageId, parentId, text), next, {
+    const next = runs(thread.id, messageId, models);
+    await this.sending(sentMessage(thread.id, messageId, next, text), () =>
+      this.save(message(thread.id, messageId, parentId, text), ...next, {
         type: "draft.delete",
         threadId: thread.id,
       }),
@@ -82,15 +98,29 @@ export class Actions {
     }
   }
 
-  /** Asks again for an answer to the same message, for example after a failure. */
-  async retry(threadId: string, promptMessageId: string, modelId: string): Promise<void> {
-    await this.save(run(threadId, promptMessageId, modelId));
+  /**
+   * Asks again for an answer to the same message, for example after a failure. The new answer
+   * takes the place of what is shown; with `beside`, where several models answered, only of
+   * its own model's answer.
+   */
+  async retry(
+    threadId: string,
+    promptMessageId: string,
+    modelId: string,
+    beside = false,
+  ): Promise<void> {
+    await this.save(run(threadId, promptMessageId, modelId, beside));
+  }
+
+  /** Asks one more model the same question. Its answer goes beside the ones already there. */
+  async askBeside(threadId: string, promptMessageId: string, modelId: string): Promise<void> {
+    await this.save(run(threadId, promptMessageId, modelId, true));
   }
 
   /** Asks the same model to carry on from an answer that stopped early. */
-  async continueAnswer(threadId: string, answer: ThreadAnswer): Promise<void> {
+  async continueAnswer(threadId: string, answer: ThreadAnswer, beside = false): Promise<void> {
     await this.save({
-      ...run(threadId, answer.promptMessageId, answer.modelId),
+      ...run(threadId, answer.promptMessageId, answer.modelId, beside),
       continueMessageId: answer.answerMessageId,
     });
   }
@@ -159,6 +189,11 @@ export class Actions {
     await this.save({ type: "setting.set", key: "defaultModel", value: modelId });
   }
 
+  /** The models every next message goes to at once; none for one model at a time. */
+  async chooseCompare(modelIds: readonly string[]): Promise<void> {
+    await this.save({ type: "setting.set", key: COMPARE_KEY, value: modelIds.join(",") });
+  }
+
   /** Records a yes to the words on the permission screen (brief A7). */
   async allowCompany(id: CompanyId): Promise<void> {
     await this.save({
@@ -173,8 +208,10 @@ export class Actions {
     await this.save({ type: "setting.set", key: CONSENT_PREFIX + id, value: "" });
   }
 
-  async stop(runId: string): Promise<void> {
-    await this.save({ type: "run.stop", runId });
+  /** Stops answers that are being written: one, or every one of a comparison together. */
+  async stop(...runIds: string[]): Promise<void> {
+    if (runIds.length === 0) return;
+    await this.save(...runIds.map((runId) => ({ type: "run.stop" as const, runId })));
   }
 
   async markRead(threadId: string): Promise<void> {
@@ -212,11 +249,9 @@ function message(
   };
 }
 
-function run(
-  threadId: string,
-  promptMessageId: string,
-  modelId: string,
-): Extract<Body<ClientOp>, { type: "run.start" }> {
+type RunStart = Extract<Body<ClientOp>, { type: "run.start" }>;
+
+function run(threadId: string, promptMessageId: string, modelId: string, beside = false): RunStart {
   return {
     type: "run.start",
     runId: uuidv7(),
@@ -224,5 +259,30 @@ function run(
     promptMessageId,
     answerMessageId: uuidv7(),
     modelId,
+    ...(beside ? { beside: true as const } : {}),
   };
+}
+
+/** One answer, or one from each model, beside each other. */
+function runs(
+  threadId: string,
+  promptMessageId: string,
+  models: string | readonly string[],
+): RunStart[] {
+  const ids = typeof models === "string" ? [models] : [...new Set(models)];
+  if (ids.length === 0) throw new Error("no model to ask");
+  return ids.map((id) => run(threadId, promptMessageId, id, ids.length > 1));
+}
+
+function sentMessage(
+  threadId: string,
+  messageId: string,
+  answers: readonly RunStart[],
+  text: string,
+): SentMessage {
+  const [first] = answers;
+  if (!first) throw new Error("no model to ask");
+  const m: SentMessage = { threadId, messageId, runId: first.runId, text };
+  if (answers.length > 1) m.runIds = answers.map((a) => a.runId);
+  return m;
 }

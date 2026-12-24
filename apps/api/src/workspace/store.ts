@@ -13,6 +13,7 @@ import {
   type Change,
   type ClientOp,
   type ErrorBody,
+  MAX_COMPARED,
   type Message,
   type MessagePart,
   type RunStatus,
@@ -87,6 +88,8 @@ export interface RunRecord {
   trace: string | null;
   /** The answer this one carries on from, if any. */
   continueMessageId: string | null;
+  /** Asked for next to the answers already there, not in their place. */
+  beside: boolean;
 }
 
 /**
@@ -414,9 +417,12 @@ export class WorkspaceStore {
         ) {
           reject("bad_request", "Only an earlier answer to this question can be continued.");
         }
+        if (op.beside && this.modelsBeside(op.promptMessageId, op.modelId) >= MAX_COMPARED) {
+          reject("bad_request", `A question can have answers from ${MAX_COMPARED} models at most.`);
+        }
         this.sql.exec(
-          `INSERT INTO runs (id, thread_id, prompt_message_id, answer_message_id, model_id, status, start_seq, trace, updated_at, continue_message_id)
-           VALUES (?, ?, ?, ?, ?, 'queued', 0, ?, ?, ?)`,
+          `INSERT INTO runs (id, thread_id, prompt_message_id, answer_message_id, model_id, status, start_seq, trace, updated_at, continue_message_id, beside)
+           VALUES (?, ?, ?, ?, ?, 'queued', 0, ?, ?, ?, ?)`,
           op.runId,
           op.threadId,
           op.promptMessageId,
@@ -425,6 +431,7 @@ export class WorkspaceStore {
           traceparent,
           now,
           op.continueMessageId ?? null,
+          op.beside ? 1 : 0,
         );
         const refused = blocked ? "blocked" : this.admit(op.runId, op.modelId, now);
         if (refused) return { kind: "applied", refused };
@@ -544,12 +551,43 @@ export class WorkspaceStore {
       if (!isKnownModel(value)) reject("bad_request", "That model isn't available.");
       return;
     }
+    if (key === "compareModels") {
+      // Empty turns it off. Otherwise two to four models, each once.
+      const ids = value === "" ? [] : value.split(",");
+      const ok =
+        ids.length === 0 ||
+        (ids.length >= 2 &&
+          ids.length <= MAX_COMPARED &&
+          new Set(ids).size === ids.length &&
+          ids.every(isKnownModel));
+      if (!ok) reject("bad_request", "Those models can't be asked together.");
+      return;
+    }
     const company = key.startsWith(CONSENT_PREFIX) ? key.slice(CONSENT_PREFIX.length) : "";
     const current = isCompanyId(company) ? COMPANIES[company].consentVersion : null;
     if (current === null) reject("bad_request", "That setting doesn't exist.");
     // A yes counts only for the words we use now. An older app shows older words.
     if (value !== "" && value !== current)
       reject("bad_request", "Update the app to see what is sent now, then choose.", "update_app");
+  }
+
+  /**
+   * How many other models' answers this question is showing: those asked for since the last
+   * answer that took the place of everything before it. Ids are UUIDv7, so they sort by time,
+   * as the apps read them.
+   */
+  private modelsBeside(promptMessageId: string, modelId: string): number {
+    return this.sql
+      .exec<{ n: number }>(
+        `SELECT COUNT(DISTINCT model_id) AS n FROM runs
+         WHERE prompt_message_id = ? AND model_id != ?
+           AND id >= COALESCE(
+             (SELECT MAX(id) FROM runs WHERE prompt_message_id = ? AND beside = 0), '')`,
+        promptMessageId,
+        modelId,
+        promptMessageId,
+      )
+      .one().n;
   }
 
   /**
@@ -655,6 +693,7 @@ export class WorkspaceStore {
         status: RunStatus;
         trace: string | null;
         continue_message_id: string | null;
+        beside: number;
       }>("SELECT * FROM runs WHERE id = ?", runId)
       .toArray()[0];
     return r
@@ -667,6 +706,7 @@ export class WorkspaceStore {
           status: r.status,
           trace: r.trace,
           continueMessageId: r.continue_message_id,
+          beside: r.beside === 1,
         }
       : null;
   }
@@ -758,7 +798,7 @@ export class WorkspaceStore {
       messages: this.sql.exec("SELECT * FROM messages ORDER BY created_seq").toArray(),
       runs: this.sql
         .exec(
-          "SELECT id, thread_id, prompt_message_id, answer_message_id, model_id, status, usage, error FROM runs",
+          "SELECT id, thread_id, prompt_message_id, answer_message_id, model_id, status, usage, error, beside FROM runs",
         )
         .toArray(),
       drafts: this.sql.exec("SELECT * FROM drafts").toArray(),

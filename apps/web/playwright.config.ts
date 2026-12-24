@@ -21,10 +21,15 @@ export default defineConfig({
   projects: [
     {
       name: "simulated",
-      testIgnore: "claude.spec.ts",
+      testIgnore: ["claude.spec.ts", "compare.spec.ts"],
       use: { baseURL: "http://localhost:5173" },
     },
-    { name: "claude", testMatch: "claude.spec.ts", use: { baseURL: "http://localhost:5174" } },
+    {
+      // Three models to choose from, so asking several at once is tested here too.
+      name: "claude",
+      testMatch: ["claude.spec.ts", "compare.spec.ts"],
+      use: { baseURL: "http://localhost:5174" },
+    },
   ],
   webServer: [
     {

@@ -148,3 +148,19 @@ Not checked: the signed-in app on staging or production; Safari, Firefox.
 - [x] First production deploy with a phone update (23 December, 4ea4103): published for Android runtime fd8c3103, the runtime of build 25d347aa, with no warning
 - [ ] With the owner: the new build installed, and a later change seen arriving in it
 
+
+# Step 11: Compare side by side
+
+- [x] Wire: `run.start` takes `beside`; server and devices store it; snapshot carries it; an older app's read still works
+- [x] Server: the `compareModels` setting; at most four models beside each other on one question
+- [x] Shared read: every answer to a compared question, which one the thread's line goes through, `turns` and `openEnd` over several answers
+- [x] Shared actions: send to several, ask another model beside, reply to the one in front, try again and continue inside a comparison, stop all
+- [x] Shared: the pill's words while several are written; the chip's words for several models
+- [x] Web: the switch and ticks in the list of models
+- [x] Web: columns on a wide window, one at a time when narrow; "Reply to …"; "also answered"
+- [x] Web: browser tests at both sizes, with keyboard and screen-reader names
+- [x] Phone: threads with comparisons read correctly; Stop stops them all
+- [x] ADR 0010, runbook, `pnpm check`, `pnpm test`, browser tests, size budget
+- [ ] With the owner: comparing tried on staging, in a real browser, with real answers
+- [ ] Then: the phone's own comparison screen and switch (its composer still sends to one model)
+- [ ] Later: Differences and Combine, after a test on 10 to 20 real comparisons

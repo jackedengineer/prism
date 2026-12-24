@@ -148,7 +148,8 @@ export class LocalStore {
       for (const t of DATA_TABLES) await tx.run(`DELETE FROM ${t}`);
       for (const r of snap.threads) await insertRow(tx, "threads", r);
       for (const r of snap.messages) await insertRow(tx, "messages", r);
-      for (const r of snap.runs) await insertRow(tx, "runs", r);
+      // An older server's copy has no `beside`: the column's default stands.
+      for (const r of snap.runs) await insertRow(tx, "runs", { ...r, beside: r.beside ?? 0 });
       for (const r of snap.drafts) await insertRow(tx, "drafts", r);
       for (const [key, value] of Object.entries(snap.settings)) {
         await tx.run("INSERT INTO settings (key, value) VALUES (?, ?)", [key, value]);

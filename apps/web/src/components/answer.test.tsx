@@ -14,6 +14,7 @@ const answer = (status: ThreadAnswer["status"]): ThreadAnswer => ({
   usage: null,
   error: null,
   sent: true,
+  beside: false,
 });
 
 const buttons = (status: ThreadAnswer["status"], hasText: boolean, isLatest = true) =>

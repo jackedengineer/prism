@@ -7,6 +7,7 @@ import {
   type ModelInfo,
   modelInfo,
 } from "@prism/models";
+import { MAX_COMPARED } from "@prism/protocol";
 import type { LocalStore } from "@prism/sync";
 
 /** What the next message can go to, from data on this device, so it works offline too. */
@@ -15,11 +16,14 @@ export interface AnswerOptions {
   models: readonly ModelInfo[] | null;
   /** The model the next message goes to. */
   modelId: string;
+  /** The models it goes to at once, when several were chosen; else none. */
+  compare: readonly string[];
   /** The version of the wording the person said yes to, for each company they allowed. */
   consents: Readonly<Partial<Record<string, string>>>;
 }
 
 const DEFAULT_MODEL_KEY = "defaultModel";
+export const COMPARE_KEY = "compareModels";
 
 export async function answerOptions(store: LocalStore): Promise<AnswerOptions> {
   const settings = await store.read((tx) =>
@@ -33,9 +37,16 @@ export async function answerOptions(store: LocalStore): Promise<AnswerOptions> {
     }) ?? null;
   const chosen = settings.find((s) => s.key === DEFAULT_MODEL_KEY)?.value ?? DEFAULT_MODEL;
   const usable = models === null || models.some((m) => m.id === chosen);
+  // Only models this device can name and the server still offers. Fewer than two is not a
+  // comparison.
+  const wanted = (settings.find((s) => s.key === COMPARE_KEY)?.value ?? "")
+    .split(",")
+    .filter((id) => (models ? models.some((m) => m.id === id) : modelInfo(id) !== undefined));
+  const compare = [...new Set(wanted)].slice(0, MAX_COMPARED);
   return {
     models,
     modelId: usable ? chosen : (models?.[0]?.id ?? DEFAULT_MODEL),
+    compare: compare.length > 1 ? compare : [],
     consents: Object.fromEntries(
       settings
         .filter((s) => s.key.startsWith(CONSENT_PREFIX) && s.value !== "")
